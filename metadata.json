@@ -1,0 +1,6 @@
+{
+  "name": "RobVox",
+  "description": "Leitura, narração e tradução de PDFs — 100% no seu dispositivo, com biblioteca local no IndexedDB, 3 temas visuais e modo leitura limpa.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

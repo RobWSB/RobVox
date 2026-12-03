@@ -1,0 +1,591 @@
+@import "tailwindcss";
+
+/*
+ * RobVox 3-Profile Visual System (data-theme)
+ * WCAG AA+ compliant surfaces, text, accents, elevation shadows, and dedicated UI/Reading font stacks.
+ */
+:root,
+[data-theme="editorial"] {
+  --rv-bg: #FAF8F5;
+  --rv-surface: #F1EDE4;
+  --rv-surface-elevated: #FFFDF9;
+  --rv-surface-hover: #E7E0D3;
+  --rv-border: #E2DACB;
+  --rv-text: #22201E;
+  --rv-text-muted: #5C554C;
+  --rv-accent: #0F766E;
+  --rv-accent-hover: #0B5E58;
+  --rv-accent-soft: #E0F2F0;
+  --rv-accent-contrast: #FFFFFF;
+  --rv-secondary-accent: #0F766E;
+  --rv-danger: #B91C1C;
+  --rv-danger-soft: #FEE2E2;
+  --rv-warning: #92400E;
+  --rv-warning-soft: #FEF3C7;
+  --rv-font-ui: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --rv-font-reading: 'Literata', Georgia, Cambria, serif;
+  --rv-karaoke-bg: rgba(15, 118, 110, 0.16);
+  --rv-karaoke-text: #22201E;
+  --rv-karaoke-ring: rgba(15, 118, 110, 0.35);
+  --rv-karaoke-shadow: none;
+  --rv-shadow-card: 0 2px 8px rgba(34, 32, 30, 0.05), 0 8px 24px rgba(34, 32, 30, 0.04);
+  --rv-shadow-float: 0 8px 28px rgba(34, 32, 30, 0.12), 0 2px 6px rgba(34, 32, 30, 0.06);
+  --rv-cover-shadow: 0 8px 20px rgba(34, 32, 30, 0.14), 0 2px 6px rgba(34, 32, 30, 0.08);
+  --rv-letter-spacing-body: 0em;
+  --rv-brand-dark: #0E1117;
+  --rv-brand-teal: #0F766E;
+  --rv-brand-cyan: #38BDF8;
+  --rv-brand-gradient: linear-gradient(135deg, #0F766E 0%, #0EA5A4 48%, #38BDF8 100%);
+  --rv-brand-bar-gradient: linear-gradient(90deg, #0F766E 0%, #38BDF8 100%);
+  --rv-brand-btn-bg: linear-gradient(135deg, #0F766E 0%, #0E7490 58%, #0284C7 100%);
+  --rv-brand-btn-hover: linear-gradient(135deg, #0B5E58 0%, #0B5E75 58%, #0369A1 100%);
+  --rv-brand-btn-fg: #FFFFFF;
+  --rv-brand-btn-shadow: 0 8px 22px rgba(15, 118, 110, 0.28), inset 0 1px 0 rgba(56, 189, 248, 0.38);
+  color-scheme: light;
+}
+
+[data-theme="editorial"][data-sepia="true"] {
+  --rv-bg: #F4ECD8;
+  --rv-surface: #EAE0C7;
+  --rv-surface-elevated: #F8F2E2;
+  --rv-surface-hover: #E0D4B7;
+  --rv-border: #D2C3A2;
+  --rv-text: #22201E;
+  --rv-text-muted: #594F3E;
+  --rv-accent-soft: #DCEBE7;
+  --rv-karaoke-bg: rgba(15, 118, 110, 0.16);
+  --rv-karaoke-text: #22201E;
+}
+
+[data-theme="audio-dark"] {
+  --rv-bg: #0E1117;
+  --rv-surface: #1A1F2C;
+  --rv-surface-elevated: #22293A;
+  --rv-surface-hover: #2A3246;
+  --rv-border: #2C354A;
+  --rv-text: #F3F4F6;
+  --rv-text-muted: #A7B1C4;
+  --rv-accent: #38BDF8;
+  --rv-accent-hover: #7DD3FC;
+  --rv-accent-soft: #132A3C;
+  --rv-accent-contrast: #08121E;
+  --rv-secondary-accent: #22C55E;
+  --rv-danger: #F87171;
+  --rv-danger-soft: #3B181C;
+  --rv-warning: #FBBF24;
+  --rv-warning-soft: #33270D;
+  --rv-font-ui: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --rv-font-reading: 'Lexend', -apple-system, BlinkMacSystemFont, sans-serif;
+  --rv-karaoke-bg: rgba(56, 189, 248, 0.18);
+  --rv-karaoke-text: #FFFFFF;
+  --rv-karaoke-ring: rgba(56, 189, 248, 0.45);
+  --rv-karaoke-shadow: 0 0 18px rgba(56, 189, 248, 0.22);
+  --rv-shadow-card: 0 4px 16px rgba(0, 0, 0, 0.32), 0 1px 4px rgba(0, 0, 0, 0.2);
+  --rv-shadow-float: 0 12px 32px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.35);
+  --rv-cover-shadow: 0 10px 24px rgba(0, 0, 0, 0.48), 0 2px 8px rgba(0, 0, 0, 0.3);
+  --rv-letter-spacing-body: 0.01em;
+  --rv-brand-btn-bg: linear-gradient(135deg, #14B8A6 0%, #22D3EE 52%, #38BDF8 100%);
+  --rv-brand-btn-hover: linear-gradient(135deg, #2DD4BF 0%, #38BDF8 55%, #7DD3FC 100%);
+  --rv-brand-btn-fg: #08121E;
+  --rv-brand-btn-shadow: 0 8px 24px rgba(56, 189, 248, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  color-scheme: dark;
+}
+
+[data-theme="study"] {
+  --rv-bg: #FFFFFF;
+  --rv-surface: #F1F5F9;
+  --rv-surface-elevated: #FFFFFF;
+  --rv-surface-hover: #E2E8F0;
+  --rv-border: #D5DEE9;
+  --rv-text: #0F172A;
+  --rv-text-muted: #475569;
+  --rv-accent: #0F766E;
+  --rv-accent-hover: #0B5E58;
+  --rv-accent-soft: #E0F2FE;
+  --rv-accent-contrast: #FFFFFF;
+  --rv-secondary-accent: #0284C7;
+  --rv-danger: #B91C1C;
+  --rv-danger-soft: #FEE2E2;
+  --rv-warning: #92400E;
+  --rv-warning-soft: #FEF3C7;
+  --rv-font-ui: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --rv-font-reading: 'Source Serif 4', Georgia, Cambria, serif;
+  --rv-karaoke-bg: #FEF08A;
+  --rv-karaoke-text: #0F172A;
+  --rv-karaoke-ring: rgba(202, 138, 4, 0.45);
+  --rv-karaoke-shadow: none;
+  --rv-shadow-card: 0 2px 10px rgba(15, 23, 42, 0.05), 0 6px 20px rgba(15, 23, 42, 0.03);
+  --rv-shadow-float: 0 10px 28px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.06);
+  --rv-cover-shadow: 0 8px 18px rgba(15, 23, 42, 0.12), 0 2px 5px rgba(15, 23, 42, 0.06);
+  --rv-letter-spacing-body: 0em;
+  --rv-brand-btn-bg: linear-gradient(135deg, #0F766E 0%, #0E7490 58%, #0284C7 100%);
+  --rv-brand-btn-hover: linear-gradient(135deg, #0B5E58 0%, #0B5E75 58%, #0369A1 100%);
+  --rv-brand-btn-fg: #FFFFFF;
+  --rv-brand-btn-shadow: 0 8px 20px rgba(14, 116, 144, 0.24), inset 0 1px 0 rgba(56, 189, 248, 0.35);
+  color-scheme: light;
+}
+
+@theme inline {
+  --color-rv-bg: var(--rv-bg);
+  --color-rv-surface: var(--rv-surface);
+  --color-rv-elevated: var(--rv-surface-elevated);
+  --color-rv-hover: var(--rv-surface-hover);
+  --color-rv-border: var(--rv-border);
+  --color-rv-text: var(--rv-text);
+  --color-rv-muted: var(--rv-text-muted);
+  --color-rv-accent: var(--rv-accent);
+  --color-rv-accent-hover: var(--rv-accent-hover);
+  --color-rv-accent-soft: var(--rv-accent-soft);
+  --color-rv-accent-contrast: var(--rv-accent-contrast);
+  --color-rv-secondary: var(--rv-secondary-accent);
+  --color-rv-danger: var(--rv-danger);
+  --color-rv-danger-soft: var(--rv-danger-soft);
+  --color-rv-warning: var(--rv-warning);
+  --color-rv-warning-soft: var(--rv-warning-soft);
+  --font-ui: var(--rv-font-ui);
+  --font-reading: var(--rv-font-reading);
+}
+
+html,
+body {
+  background-color: var(--rv-bg);
+  color: var(--rv-text);
+  font-family: var(--rv-font-ui);
+  letter-spacing: var(--rv-letter-spacing-body);
+  transition: background-color 200ms ease, color 200ms ease;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+  min-height: 100%;
+  overflow-x: hidden;
+}
+
+/* Native app chrome prevents accidental text highlight while preserving selection on reading content */
+.rv-app-shell,
+button,
+nav,
+header {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.rv-selectable-content {
+  user-select: text;
+  -webkit-user-select: text;
+  -webkit-touch-callout: default;
+}
+
+/* Subtle elevation helpers aligned to each visual profile */
+.rv-card-shadow {
+  box-shadow: var(--rv-shadow-card);
+}
+
+.rv-float-shadow {
+  box-shadow: var(--rv-shadow-float);
+}
+
+.rv-cover-shadow {
+  box-shadow: var(--rv-cover-shadow);
+}
+
+/* Official RobVox Brand Gradient Utilities (#0F766E -> #38BDF8 on #0E1117) */
+.rv-brand-cta {
+  background-image: var(--rv-brand-btn-bg);
+  color: var(--rv-brand-btn-fg);
+  box-shadow: var(--rv-brand-btn-shadow);
+  transition: filter 180ms ease, transform 150ms ease, box-shadow 180ms ease;
+}
+
+.rv-brand-cta:hover:not(:disabled) {
+  background-image: var(--rv-brand-btn-hover);
+  filter: brightness(1.03);
+}
+
+.rv-brand-progress {
+  background-image: var(--rv-brand-bar-gradient);
+}
+
+.rv-brand-surface {
+  background: radial-gradient(circle at 22% 14%, #162130 0%, #0E1117 68%);
+  border: 1px solid rgba(56, 189, 248, 0.22);
+  color: #F3F4F6;
+}
+
+.rv-brand-text-gradient {
+  background-image: linear-gradient(95deg, #2DD4BF 0%, #38BDF8 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Safe area utilities */
+.pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+
+.pb-safe {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+.pb-safe-bar {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* Focus ring accessibility */
+:focus-visible {
+  outline: 2px solid var(--rv-accent);
+  outline-offset: 2px;
+}
+
+/* Compositor-only native-feeling animations */
+@keyframes rv-sheet-up {
+  from {
+    opacity: 0;
+    transform: translateY(20px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes rv-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes rv-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes rv-shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.rv-animate-sheet {
+  animation: rv-sheet-up 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.rv-animate-backdrop {
+  animation: rv-fade-in 160ms ease-out both;
+}
+
+.rv-animate-toast {
+  animation: rv-toast-in 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Prevent browser pull-to-refresh inside the Reader viewport so top-pull turns pages cleanly */
+.rv-reader-scroll {
+  overscroll-behavior-y: contain;
+  overscroll-behavior-x: none;
+}
+
+@keyframes rv-page-in-next {
+  from {
+    opacity: 0.45;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes rv-page-in-prev {
+  from {
+    opacity: 0.45;
+    transform: translateY(-16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes rv-page-in-h-next {
+  from {
+    opacity: 0.45;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes rv-page-in-h-prev {
+  from {
+    opacity: 0.45;
+    transform: translateX(-24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.rv-page-enter-next {
+  animation: rv-page-in-next 210ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.rv-page-enter-prev {
+  animation: rv-page-in-prev 210ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.rv-page-enter-h-next {
+  animation: rv-page-in-h-next 210ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.rv-page-enter-h-prev {
+  animation: rv-page-in-h-prev 210ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Realistic 3D CSS Book Page Turn (Modo Leitura — compositor-only transform & opacity) */
+.rv-book-stage {
+  perspective: 1800px;
+  perspective-origin: 50% 45%;
+  transform-style: preserve-3d;
+  overflow-x: hidden;
+}
+
+.rv-book-leaf {
+  background-color: var(--rv-bg);
+  transform-origin: 0% 50%;
+  transform-style: preserve-3d;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  will-change: transform, opacity;
+}
+
+@keyframes rv-book-turn-forward {
+  0% {
+    transform: rotateY(0deg) translateZ(1px);
+    opacity: 1;
+  }
+  65% {
+    transform: rotateY(-76deg) translateZ(1px);
+    opacity: 0.96;
+  }
+  100% {
+    transform: rotateY(-102deg) translateZ(1px);
+    opacity: 0;
+  }
+}
+
+@keyframes rv-book-turn-backward {
+  0% {
+    transform: rotateY(-96deg) translateZ(1px);
+    opacity: 0.28;
+  }
+  30% {
+    transform: rotateY(-58deg) translateZ(1px);
+    opacity: 0.96;
+  }
+  100% {
+    transform: rotateY(0deg) translateZ(1px);
+    opacity: 1;
+  }
+}
+
+@keyframes rv-book-under-reveal {
+  0% {
+    opacity: 0.34;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes rv-book-under-cover {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 0.28;
+  }
+}
+
+@keyframes rv-book-crease-sweep-fwd {
+  0% {
+    opacity: 0.08;
+  }
+  45% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.2;
+  }
+}
+
+@keyframes rv-book-crease-sweep-bwd {
+  0% {
+    opacity: 0.95;
+  }
+  55% {
+    opacity: 0.65;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.rv-book-leaf-forward {
+  box-shadow: 14px 0 36px rgba(0, 0, 0, 0.28);
+  animation: rv-book-turn-forward 420ms cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
+}
+
+.rv-book-leaf-backward {
+  box-shadow: 14px 0 36px rgba(0, 0, 0, 0.26);
+  animation: rv-book-turn-backward 420ms cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
+}
+
+.rv-book-under-forward {
+  background: linear-gradient(
+    90deg,
+    rgba(0, 0, 0, 0.42) 0%,
+    rgba(0, 0, 0, 0.16) 28%,
+    rgba(0, 0, 0, 0) 68%
+  );
+  animation: rv-book-under-reveal 420ms cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
+}
+
+.rv-book-under-backward {
+  background: linear-gradient(
+    90deg,
+    rgba(0, 0, 0, 0.36) 0%,
+    rgba(0, 0, 0, 0.12) 32%,
+    rgba(0, 0, 0, 0) 70%
+  );
+  animation: rv-book-under-cover 420ms cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
+}
+
+.rv-book-crease-forward {
+  background: linear-gradient(
+    90deg,
+    rgba(0, 0, 0, 0.18) 0%,
+    rgba(255, 255, 255, 0.06) 8%,
+    rgba(0, 0, 0, 0) 42%,
+    rgba(0, 0, 0, 0.22) 100%
+  );
+  animation: rv-book-crease-sweep-fwd 420ms cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
+}
+
+.rv-book-crease-backward {
+  background: linear-gradient(
+    90deg,
+    rgba(0, 0, 0, 0.16) 0%,
+    rgba(255, 255, 255, 0.06) 10%,
+    rgba(0, 0, 0, 0) 46%,
+    rgba(0, 0, 0, 0.2) 100%
+  );
+  animation: rv-book-crease-sweep-bwd 420ms cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
+}
+
+.rv-skeleton {
+  background: linear-gradient(
+    90deg,
+    var(--rv-surface) 25%,
+    var(--rv-surface-hover) 50%,
+    var(--rv-surface) 75%
+  );
+  background-size: 200% 100%;
+  animation: rv-shimmer 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
+/* PDF.js TextLayer styling for accurate selectable text alignment */
+.rv-text-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  line-height: 1;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  z-index: 2;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.rv-text-layer :is(span, br) {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+}
+
+.rv-text-layer ::selection {
+  background: color-mix(in srgb, var(--rv-accent) 32%, transparent);
+  color: transparent;
+}
+
+.rv-text-layer .endOfContent {
+  display: block;
+  position: absolute;
+  inset: 100% 0 0;
+  z-index: 0;
+  cursor: default;
+  user-select: none;
+}
+
+.rv-text-layer .endOfContent.active {
+  top: 0;
+}
+
+/* Karaoke synchronized sentence highlight */
+.rv-karaoke-sentence {
+  border-radius: 0.35rem;
+  padding: 0.08em 0.16em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  transition: background-color 180ms ease, color 180ms ease, box-shadow 180ms ease;
+}
+
+@media (hover: hover) {
+  .rv-karaoke-sentence:hover {
+    background-color: color-mix(in srgb, var(--rv-accent) 10%, transparent);
+  }
+}
+
+.rv-karaoke-active {
+  background-color: var(--rv-karaoke-bg);
+  color: var(--rv-karaoke-text);
+  box-shadow: 0 0 0 1px var(--rv-karaoke-ring), var(--rv-karaoke-shadow);
+}
+
+/* Hide scrollbars on horizontal filter rails while keeping touch scroll fluid */
+.rv-no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.rv-no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

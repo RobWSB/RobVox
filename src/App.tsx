@@ -1,0 +1,866 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { LibraryView } from './components/LibraryView';
+import { ReaderView } from './components/ReaderView';
+import { SettingsModal, type SelectiveCacheCounts } from './components/SettingsModal';
+import { AppShellNav, type AppNavTab } from './components/AppShellNav';
+import { FloatingMiniPlayer } from './components/FloatingMiniPlayer';
+import { InstallBanner } from './components/InstallBanner';
+import { InteractiveTutorialModal } from './components/InteractiveTutorialModal';
+import { ToastHost, type ToastMessage } from './components/ToastHost';
+import {
+  readSeenFlag,
+  TUTORIAL_SEEN_STORAGE_KEY,
+  writeSeenFlag,
+} from './utils/onboardingState';
+import { AppInstallProvider, useAppInstall } from './contexts/AppInstallContext';
+import { TranslationProvider } from './contexts/TranslationContext';
+import { TTSProvider, useTTS } from './contexts/TTSContext';
+import {
+  clearAllGlossaryEntries,
+  clearAllTranslationPacks,
+  clearAllVoicePacks,
+  clearTranslationCache,
+  deleteBook,
+  getAllBooks,
+  getAllGlossaryEntries,
+  getAllTranslationPacks,
+  getAllVoicePacks,
+  getBookBlob,
+  getPreferences,
+  getStorageSummary,
+  getTranslationCacheCount,
+  requestPersistentStorage,
+  saveBookWithBlob,
+  saveGlossaryEntry,
+  savePreferences,
+  updateBook,
+} from './services/storage';
+import { inspectPdfForImport } from './services/pdfEngine';
+import {
+  consumeSharedPdfsFromCache,
+  registerRobVoxServiceWorker,
+} from './services/pwa';
+import { createStarterSamplePdfs } from './utils/samplePdfGenerator';
+import {
+  buildRobVoxBackupPayload,
+  MAX_BACKUP_FILE_BYTES,
+  parseAndValidateRobVoxBackup,
+} from './utils/backupSchema';
+import {
+  computeSha256Hex,
+  extractSafeTitle,
+  sanitizeFileName,
+  validatePdfFileSize,
+  validatePdfMagicBytes,
+} from './utils/security';
+import { calculateProgressPercent } from './utils/libraryFilters';
+import {
+  DEFAULT_PREFERENCES,
+  type BookRecord,
+  type StorageSummary,
+  type UserPreferences,
+} from './types/robvox';
+
+function createBookId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `book-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+}
+
+interface RobVoxShellProps {
+  preferences: UserPreferences;
+  books: BookRecord[];
+  loadingLibrary: boolean;
+  importing: boolean;
+  toast: ToastMessage | null;
+  activeReader: { book: BookRecord; blob: Blob; autoPlay?: boolean } | null;
+  settingsOpen: boolean;
+  tutorialOpen: boolean;
+  storageSummary: StorageSummary;
+  cacheCounts: SelectiveCacheCounts;
+  onDismissToast: () => void;
+  onShowToast: (type: ToastMessage['type'], message: string) => void;
+  onImportFiles: (files: FileList | File[]) => Promise<number>;
+  onOpenBook: (book: BookRecord, options?: { autoPlay?: boolean }) => Promise<void>;
+  onCloseReader: () => void;
+  onUpdateBook: (book: BookRecord) => Promise<void>;
+  onDeleteBook: (bookId: string) => Promise<void>;
+  onReaderProgressChange: (
+    page: number,
+    totalPages: number,
+    hasTextLayer: boolean,
+    sentenceIndex?: number
+  ) => void;
+  onReaderBookMetaUpdate: (patch: Partial<BookRecord>) => void;
+  onUpdatePreferences: (patch: Partial<UserPreferences>) => void;
+  onOpenSettings: () => void;
+  onCloseSettings: () => void;
+  onOpenTutorial: () => void;
+  onCloseTutorial: () => void;
+  onRefreshStorage: () => Promise<void>;
+  onRequestPersistence: () => Promise<void>;
+  onExportBackup: () => Promise<void>;
+  onImportBackupFile: (file: File) => Promise<{ ok: boolean; message: string }>;
+  onClearSelectiveCache: (
+    target: 'translations' | 'translationPacks' | 'voicePacks' | 'glossary'
+  ) => Promise<void>;
+}
+
+function RobVoxShell({
+  preferences,
+  books,
+  loadingLibrary,
+  importing,
+  toast,
+  activeReader,
+  settingsOpen,
+  tutorialOpen,
+  storageSummary,
+  cacheCounts,
+  onDismissToast,
+  onShowToast,
+  onImportFiles,
+  onOpenBook,
+  onCloseReader,
+  onUpdateBook,
+  onDeleteBook,
+  onReaderProgressChange,
+  onReaderBookMetaUpdate,
+  onUpdatePreferences,
+  onOpenSettings,
+  onCloseSettings,
+  onOpenTutorial,
+  onCloseTutorial,
+  onRefreshStorage,
+  onRequestPersistence,
+  onExportBackup,
+  onImportBackupFile,
+  onClearSelectiveCache,
+}: RobVoxShellProps) {
+  const tts = useTTS();
+  const appInstall = useAppInstall();
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Floating Mini-Player shows on the Shelf whenever a narration session is playing or paused
+  const miniPlayerBook =
+    !activeReader && tts.hasMiniPlayerSession && tts.sessionBook
+      ? books.find((b) => b.id === tts.sessionBook?.id) ?? tts.sessionBook
+      : null;
+
+  const installBannerVisible =
+    !activeReader &&
+    !miniPlayerBook &&
+    !settingsOpen &&
+    !tutorialOpen &&
+    !loadingLibrary &&
+    !appInstall.installGateOpen &&
+    !appInstall.plusLimitOpen &&
+    appInstall.shouldShowBanner;
+
+  const openGateForReason = (reason: 'none' | 'install-required' | 'plus-limit-reached') => {
+    if (reason === 'install-required') {
+      appInstall.openInstallGate();
+    } else if (reason === 'plus-limit-reached') {
+      appInstall.openPlusLimitModal();
+    }
+  };
+
+  const currentAccess = appInstall.checkImportAccess(1);
+  const allowMultiPicker =
+    currentAccess.remainingSlots === null || currentAccess.remainingSlots > 1;
+
+  const handleGuardedTriggerImport = () => {
+    const access = appInstall.checkImportAccess(1);
+    if (!access.allowed) {
+      openGateForReason(access.gateReason);
+      return;
+    }
+    fileInputRef.current?.click();
+  };
+
+  const handleGuardedImportFiles = async (fileList: FileList | File[]) => {
+    const files = Array.from(fileList);
+    if (files.length === 0) return;
+
+    const access = appInstall.checkImportAccess(files.length);
+    if (!access.allowed) {
+      openGateForReason(access.gateReason);
+      return;
+    }
+
+    const allowedFiles = files.slice(0, access.maxFilesToProcess);
+    const importedCount = await onImportFiles(allowedFiles);
+    if (importedCount > 0) {
+      appInstall.recordSuccessfulImport(importedCount);
+    }
+    if (access.gateAfterBatch !== 'none' && importedCount > 0) {
+      openGateForReason(access.gateAfterBatch);
+    }
+  };
+
+  const activeNavTab: AppNavTab = settingsOpen
+    ? 'settings'
+    : activeReader
+      ? 'reader'
+      : 'shelf';
+
+  const handleSelectNavTab = (tab: AppNavTab) => {
+    if (tab === 'settings') {
+      onOpenSettings();
+      return;
+    }
+    if (settingsOpen) {
+      onCloseSettings();
+    }
+    if (tab === 'shelf') {
+      if (activeReader) {
+        onCloseReader();
+      }
+      return;
+    }
+    if (tab === 'reader') {
+      if (activeReader) return;
+      const targetBook =
+        miniPlayerBook ??
+        [...books].sort((a, b) => (b.lastReadAt ?? 0) - (a.lastReadAt ?? 0))[0] ??
+        null;
+      if (targetBook) {
+        void onOpenBook(targetBook);
+      } else {
+        onShowToast('info', 'Importe seu primeiro PDF para abrir o leitor.');
+      }
+    }
+  };
+
+  const handleDeleteWithSessionCleanup = async (bookId: string) => {
+    if (tts.sessionBook?.id === bookId) {
+      tts.clearSession();
+    }
+    await onDeleteBook(bookId);
+    onShowToast('info', 'PDF removido da estante.');
+  };
+
+  return (
+    <>
+      {/* Global hidden native PDF picker guarded by centralized 3-stage plan limits */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".pdf,application/pdf"
+        multiple={allowMultiPicker}
+        aria-label="Selecionar arquivos PDF"
+        data-testid="pdf-file-input"
+        className="sr-only"
+        onChange={(e) => {
+          if (e.target.files && e.target.files.length > 0) {
+            void handleGuardedImportFiles(e.target.files);
+            e.target.value = '';
+          }
+        }}
+      />
+
+      {activeReader ? (
+        <ReaderView
+          book={activeReader.book}
+          blob={activeReader.blob}
+          autoStartNarration={Boolean(activeReader.autoPlay)}
+          preferences={preferences}
+          tutorialOpen={tutorialOpen}
+          onBack={onCloseReader}
+          onProgressChange={onReaderProgressChange}
+          onUpdateBookMeta={onReaderBookMetaUpdate}
+          onUpdatePreferences={onUpdatePreferences}
+          onOpenSettings={onOpenSettings}
+          onOpenTutorial={onOpenTutorial}
+          onShowToast={onShowToast}
+        />
+      ) : (
+        <>
+          <LibraryView
+            books={books}
+            loading={loadingLibrary}
+            importing={importing}
+            hasMiniPlayer={Boolean(miniPlayerBook)}
+            preferences={preferences}
+            onTriggerImport={handleGuardedTriggerImport}
+            onImportFiles={(files) => void handleGuardedImportFiles(files)}
+            onOpenBook={(book, opts) => void onOpenBook(book, opts)}
+            onUpdateBook={(book) => void onUpdateBook(book)}
+            onDeleteBook={(bookId) => void handleDeleteWithSessionCleanup(bookId)}
+            onChangeTheme={(theme) => onUpdatePreferences({ theme })}
+            onToggleSepia={() =>
+              onUpdatePreferences({ editorialSepia: !preferences.editorialSepia })
+            }
+            onChangeViewMode={(libraryView) => onUpdatePreferences({ libraryView })}
+            onOpenTutorial={onOpenTutorial}
+          />
+
+          {/* Spotify-style Floating Mini-Player when returning to Shelf with active/paused audio */}
+          {miniPlayerBook && (
+            <FloatingMiniPlayer
+              book={miniPlayerBook}
+              currentPage={tts.sessionPage}
+              totalPages={tts.sessionTotalPages}
+              onReturnToReader={() => void onOpenBook(miniPlayerBook)}
+              onDismiss={() => tts.clearSession()}
+            />
+          )}
+
+          {/* First-visit non-intrusive floating Install Banner (browser-only) */}
+          <InstallBanner visible={installBannerVisible} />
+
+          {/* Native App Shell Navigation (Mobile Bottom Bar + FAB / Desktop Navigation Rail) */}
+          <AppShellNav
+            activeTab={activeNavTab}
+            hasReaderBook={books.length > 0}
+            hasMiniPlayer={Boolean(miniPlayerBook)}
+            hasInstallBanner={installBannerVisible}
+            importing={importing}
+            theme={preferences.theme}
+            editorialSepia={preferences.editorialSepia}
+            onSelectTab={handleSelectNavTab}
+            onTriggerImport={handleGuardedTriggerImport}
+            onChangeTheme={(theme) => onUpdatePreferences({ theme })}
+            onToggleSepia={() =>
+              onUpdatePreferences({ editorialSepia: !preferences.editorialSepia })
+            }
+          />
+        </>
+      )}
+
+      <SettingsModal
+        open={settingsOpen}
+        onClose={onCloseSettings}
+        preferences={preferences}
+        storage={storageSummary}
+        booksCount={books.length}
+        cacheCounts={cacheCounts}
+        onUpdatePreferences={onUpdatePreferences}
+        onRefreshStorage={() => void onRefreshStorage()}
+        onRequestPersistence={() => void onRequestPersistence()}
+        onExportBackup={onExportBackup}
+        onImportBackupFile={onImportBackupFile}
+        onClearSelectiveCache={onClearSelectiveCache}
+        onOpenTutorial={() => {
+          onCloseSettings();
+          onOpenTutorial();
+        }}
+      />
+
+      <InteractiveTutorialModal open={tutorialOpen} onClose={onCloseTutorial} />
+
+      <ToastHost
+        toast={toast}
+        onDismiss={onDismissToast}
+        elevatedAboveMiniPlayer={Boolean(miniPlayerBook) || Boolean(activeReader)}
+      />
+    </>
+  );
+}
+
+export default function App() {
+  const [preferences, setPreferences] = useState<UserPreferences>(DEFAULT_PREFERENCES);
+  const [books, setBooks] = useState<BookRecord[]>([]);
+  const [loadingLibrary, setLoadingLibrary] = useState(true);
+  const [importing, setImporting] = useState(false);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+
+  const [activeReader, setActiveReader] = useState<{
+    book: BookRecord;
+    blob: Blob;
+    autoPlay?: boolean;
+  } | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [tutorialOpen, setTutorialOpen] = useState(false);
+  const tutorialAutoCheckedRef = useRef(false);
+  const [storageSummary, setStorageSummary] = useState<StorageSummary>({
+    usageBytes: 0,
+    quotaBytes: 0,
+    percentUsed: 0,
+    persisted: false,
+    supported: true,
+  });
+  const [cacheCounts, setCacheCounts] = useState<SelectiveCacheCounts>({
+    translations: 0,
+    translationPacks: 0,
+    voicePacks: 0,
+    glossary: 0,
+  });
+
+  // Show the interactive tutorial automatically once on the very first launch
+  useEffect(() => {
+    if (loadingLibrary || tutorialAutoCheckedRef.current) return;
+    tutorialAutoCheckedRef.current = true;
+    if (!readSeenFlag(TUTORIAL_SEEN_STORAGE_KEY)) {
+      setTutorialOpen(true);
+    }
+  }, [loadingLibrary]);
+
+  const handleCloseTutorial = useCallback(() => {
+    writeSeenFlag(TUTORIAL_SEEN_STORAGE_KEY, true);
+    setTutorialOpen(false);
+  }, []);
+
+  const handleOpenTutorial = useCallback(() => {
+    setTutorialOpen(true);
+  }, []);
+
+  const showToast = useCallback((type: ToastMessage['type'], message: string) => {
+    setToast({ id: Date.now() + Math.random(), type, message });
+  }, []);
+
+  // Sync data-theme & data-sepia onto <html> for instant 200ms theme switching
+  useEffect(() => {
+    const root = document.documentElement;
+    root.setAttribute('data-theme', preferences.theme);
+    if (preferences.theme === 'editorial' && preferences.editorialSepia) {
+      root.setAttribute('data-sepia', 'true');
+    } else {
+      root.removeAttribute('data-sepia');
+    }
+  }, [preferences.theme, preferences.editorialSepia]);
+
+  const refreshStorage = useCallback(async () => {
+    const [summary, transCount, transPacks, voicePacks, glossaryEntries] = await Promise.all([
+      getStorageSummary(),
+      getTranslationCacheCount().catch(() => 0),
+      getAllTranslationPacks().catch(() => []),
+      getAllVoicePacks().catch(() => []),
+      getAllGlossaryEntries().catch(() => []),
+    ]);
+    setStorageSummary(summary);
+    setCacheCounts({
+      translations: transCount,
+      translationPacks: transPacks.length,
+      voicePacks: voicePacks.length,
+      glossary: glossaryEntries.length,
+    });
+  }, []);
+
+  const handleUpdatePreferences = useCallback((patch: Partial<UserPreferences>) => {
+    setPreferences((prev) => {
+      const next = { ...prev, ...patch };
+      void savePreferences(next);
+      return next;
+    });
+  }, []);
+
+  const handleImportFiles = useCallback(
+    async (fileList: FileList | File[]): Promise<number> => {
+      const files = Array.from(fileList);
+      if (files.length === 0) return 0;
+
+      setImporting(true);
+
+      let importedCount = 0;
+      const rejectionReasons: string[] = [];
+
+      for (const file of files) {
+        const safeName = sanitizeFileName(file.name);
+
+        // 1. Validate configurable file size ceiling before reading full bytes
+        const sizeCheck = validatePdfFileSize(file.size, preferences.maxPdfSizeMb);
+        if (!sizeCheck.valid) {
+          rejectionReasons.push(`${safeName}: ${sizeCheck.reason}`);
+          continue;
+        }
+
+        // 2. Strictly validate PDF header
+        try {
+          const headerBuffer = await file.slice(0, 8).arrayBuffer();
+          const headerBytes = new Uint8Array(headerBuffer);
+          if (!validatePdfMagicBytes(headerBytes)) {
+            rejectionReasons.push('Arquivo inválido — selecione um PDF.');
+            continue;
+          }
+
+          // 3. Parse locally with PDF.js (isEvalSupported: false), compute hash & generate cover
+          const fullBuffer = await file.arrayBuffer();
+          const [pdfInfo, pdfHash] = await Promise.all([
+            inspectPdfForImport(fullBuffer),
+            computeSha256Hex(fullBuffer),
+          ]);
+
+          const blob = new Blob([fullBuffer], { type: 'application/pdf' });
+          const record: BookRecord = {
+            id: createBookId(),
+            pdfHash,
+            title: extractSafeTitle(file.name),
+            originalFileName: safeName,
+            fileSizeBytes: blob.size,
+            totalPages: pdfInfo.totalPages,
+            currentPage: 1,
+            currentSentenceIndex: 0,
+            progressPercent: 0,
+            coverDataUrl: pdfInfo.coverDataUrl,
+            folder: '',
+            tags: [],
+            isFavorite: false,
+            hasTextLayer: pdfInfo.hasTextLayer,
+            addedAt: Date.now(),
+            lastReadAt: null,
+          };
+
+          await saveBookWithBlob(record, blob);
+          setBooks((prev) => [record, ...prev]);
+          importedCount += 1;
+        } catch {
+          rejectionReasons.push(
+            `${safeName}: não foi possível abrir este arquivo (pode estar danificado ou protegido por senha).`
+          );
+        }
+      }
+
+      await refreshStorage();
+      setImporting(false);
+
+      if (rejectionReasons.length > 0 && importedCount === 0) {
+        showToast('error', rejectionReasons[0]);
+      } else if (rejectionReasons.length > 0 && importedCount > 0) {
+        showToast(
+          'error',
+          `${importedCount} PDF(s) salvo(s) na estante. ${rejectionReasons[0]}`
+        );
+      } else if (importedCount > 0) {
+        showToast(
+          'success',
+          importedCount === 1
+            ? 'PDF salvo na estante.'
+            : `${importedCount} PDFs salvos na estante.`
+        );
+      }
+      return importedCount;
+    },
+    [preferences.maxPdfSizeMb, refreshStorage, showToast]
+  );
+
+  // Register offline-first Service Worker & consume any PDFs shared via Android Share Target
+  useEffect(() => {
+    void registerRobVoxServiceWorker();
+    void consumeSharedPdfsFromCache().then((sharedFiles) => {
+      if (sharedFiles.length > 0) {
+        void handleImportFiles(sharedFiles);
+      }
+    });
+  }, [handleImportFiles]);
+
+  // Bootstrap preferences, local library, and first-run starter sample PDFs
+  useEffect(() => {
+    let active = true;
+
+    async function bootstrap() {
+      try {
+        const [loadedPrefs, loadedBooks] = await Promise.all([
+          getPreferences(),
+          getAllBooks(),
+        ]);
+        if (!active) return;
+
+        setPreferences(loadedPrefs);
+
+        if (!loadedPrefs.seededSamples && loadedBooks.length === 0) {
+          const samples = createStarterSamplePdfs();
+          const seededRecords: BookRecord[] = [];
+          const now = Date.now();
+
+          for (let idx = 0; idx < samples.length; idx += 1) {
+            const sample = samples[idx];
+            try {
+              const buffer = await sample.blob.arrayBuffer();
+              const [info, pdfHash] = await Promise.all([
+                inspectPdfForImport(buffer),
+                computeSha256Hex(buffer),
+              ]);
+              const isEnglishSample =
+                sample.title.toLowerCase().includes('deep focus') ||
+                sample.fileName.toLowerCase().includes('deep') ||
+                sample.tags.some((t) => t.toLowerCase().includes('ingl'));
+              const record: BookRecord = {
+                id: createBookId(),
+                pdfHash,
+                title: sample.title,
+                originalFileName: sample.fileName,
+                fileSizeBytes: sample.blob.size,
+                totalPages: info.totalPages,
+                currentPage: 1,
+                currentSentenceIndex: 0,
+                progressPercent: idx === 0 ? 33 : 0,
+                coverDataUrl: info.coverDataUrl,
+                folder: sample.folder,
+                tags: sample.tags,
+                isFavorite: sample.isFavorite,
+                hasTextLayer: info.hasTextLayer,
+                detectedLanguage: isEnglishSample ? 'en' : 'pt-BR',
+                addedAt: now - idx * 1000,
+                lastReadAt: idx === 0 ? now - 180000 : null,
+              };
+              await saveBookWithBlob(record, sample.blob);
+              seededRecords.push(record);
+            } catch {
+              // Skip if sample inspection fails unexpectedly
+            }
+          }
+
+          const updatedPrefs: UserPreferences = { ...loadedPrefs, seededSamples: true };
+          await savePreferences(updatedPrefs);
+          if (!active) return;
+
+          setPreferences(updatedPrefs);
+          setBooks(seededRecords);
+        } else {
+          setBooks(loadedBooks);
+        }
+
+        await refreshStorage();
+      } finally {
+        if (active) {
+          setLoadingLibrary(false);
+        }
+      }
+    }
+
+    bootstrap();
+    return () => {
+      active = false;
+    };
+  }, [refreshStorage]);
+
+  const handleOpenBook = useCallback(
+    async (book: BookRecord, options?: { autoPlay?: boolean }) => {
+      const blob = await getBookBlob(book.id);
+      if (!blob) {
+        showToast('error', 'Este arquivo não foi encontrado no armazenamento do aparelho.');
+        return;
+      }
+
+      const updated: BookRecord = {
+        ...book,
+        lastReadAt: Date.now(),
+        progressPercent:
+          book.progressPercent > 0
+            ? book.progressPercent
+            : calculateProgressPercent(book.currentPage, book.totalPages),
+      };
+
+      await updateBook(updated);
+      setBooks((prev) => prev.map((b) => (b.id === updated.id ? updated : b)));
+      setActiveReader({ book: updated, blob, autoPlay: options?.autoPlay });
+    },
+    [showToast]
+  );
+
+  const handleUpdateBook = useCallback(async (updated: BookRecord) => {
+    await updateBook(updated);
+    setBooks((prev) => prev.map((b) => (b.id === updated.id ? updated : b)));
+  }, []);
+
+  const handleDeleteBook = useCallback(
+    async (bookId: string) => {
+      await deleteBook(bookId);
+      setBooks((prev) => prev.filter((b) => b.id !== bookId));
+      if (activeReader?.book.id === bookId) {
+        setActiveReader(null);
+      }
+      await refreshStorage();
+    },
+    [activeReader, refreshStorage]
+  );
+
+  const handleReaderProgressChange = useCallback(
+    (page: number, totalPages: number, hasTextLayer: boolean, sentenceIndex?: number) => {
+      setActiveReader((current) => {
+        if (!current) return null;
+        const progressPercent = calculateProgressPercent(page, totalPages);
+        const updated: BookRecord = {
+          ...current.book,
+          currentPage: page,
+          totalPages,
+          currentSentenceIndex:
+            typeof sentenceIndex === 'number'
+              ? sentenceIndex
+              : current.book.currentSentenceIndex ?? 0,
+          progressPercent,
+          hasTextLayer,
+          lastReadAt: Date.now(),
+        };
+        void updateBook(updated);
+        setBooks((prev) => prev.map((b) => (b.id === updated.id ? updated : b)));
+        return { ...current, book: updated };
+      });
+    },
+    []
+  );
+
+  const handleReaderBookMetaUpdate = useCallback((patch: Partial<BookRecord>) => {
+    setActiveReader((current) => {
+      if (!current) return null;
+      const updated: BookRecord = { ...current.book, ...patch };
+      void updateBook(updated);
+      setBooks((prev) => prev.map((b) => (b.id === updated.id ? updated : b)));
+      return { ...current, book: updated };
+    });
+  }, []);
+
+  const handleExportBackup = useCallback(async () => {
+    const [allBooks, allGlossary] = await Promise.all([getAllBooks(), getAllGlossaryEntries()]);
+    const payload = buildRobVoxBackupPayload(preferences, allBooks, allGlossary);
+    const json = JSON.stringify(payload, null, 2);
+    const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const stamp = new Date().toISOString().slice(0, 10);
+    a.href = url;
+    a.download = `robvox-backup-${stamp}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showToast('success', 'Cópia de segurança exportada com sucesso.');
+  }, [preferences, showToast]);
+
+  const handleImportBackupFile = useCallback(
+    async (file: File): Promise<{ ok: boolean; message: string }> => {
+      if (file.size > MAX_BACKUP_FILE_BYTES) {
+        return {
+          ok: false,
+          message: 'O arquivo escolhido é grande demais para uma cópia de segurança (máx. 5 MB).',
+        };
+      }
+
+      const rawText = await file.text();
+      const parsed = parseAndValidateRobVoxBackup(rawText);
+      if (!parsed.valid || !parsed.payload) {
+        return {
+          ok: false,
+          message: parsed.error ?? 'Arquivo de cópia de segurança inválido.',
+        };
+      }
+
+      const { preferences: restoredPrefs, books: restoredBooks, glossary: restoredGlossary } =
+        parsed.payload;
+
+      const mergedPrefs: UserPreferences = {
+        ...preferences,
+        ...restoredPrefs,
+        level3ApiKey: preferences.level3ApiKey,
+      };
+      await savePreferences(mergedPrefs);
+      setPreferences(mergedPrefs);
+
+      let matchedBooks = 0;
+      const currentBooks = await getAllBooks();
+      const updatedBooks = currentBooks.map((book) => {
+        const match = restoredBooks.find(
+          (rb) =>
+            rb.id === book.id ||
+            (rb.pdfHash && book.pdfHash && rb.pdfHash === book.pdfHash) ||
+            rb.originalFileName === book.originalFileName
+        );
+        if (!match) return book;
+        matchedBooks += 1;
+        const safePage = Math.min(book.totalPages, Math.max(1, match.currentPage));
+        const mergedBook: BookRecord = {
+          ...book,
+          title: match.title,
+          currentPage: safePage,
+          currentSentenceIndex: match.currentSentenceIndex,
+          progressPercent: calculateProgressPercent(safePage, book.totalPages),
+          folder: match.folder,
+          tags: match.tags,
+          isFavorite: match.isFavorite,
+          detectedLanguage: match.detectedLanguage ?? book.detectedLanguage,
+          languageOverride: match.languageOverride ?? null,
+          lastReadAt: match.lastReadAt ?? book.lastReadAt,
+        };
+        void updateBook(mergedBook);
+        return mergedBook;
+      });
+      setBooks(updatedBooks);
+
+      for (const entry of restoredGlossary) {
+        await saveGlossaryEntry(entry);
+      }
+
+      await refreshStorage();
+      const msg = `Cópia restaurada: ${matchedBooks} livro(s) sincronizado(s) e ${restoredGlossary.length} anotação(ões).`;
+      showToast('success', msg);
+      return { ok: true, message: msg };
+    },
+    [preferences, refreshStorage, showToast]
+  );
+
+  const handleClearSelectiveCache = useCallback(
+    async (target: 'translations' | 'translationPacks' | 'voicePacks' | 'glossary') => {
+      if (target === 'translations') {
+        await clearTranslationCache();
+      } else if (target === 'translationPacks') {
+        await clearAllTranslationPacks();
+      } else if (target === 'voicePacks') {
+        await clearAllVoicePacks();
+      } else if (target === 'glossary') {
+        await clearAllGlossaryEntries();
+      }
+      await refreshStorage();
+    },
+    [refreshStorage]
+  );
+
+  const handleRequestPersistence = useCallback(async () => {
+    await requestPersistentStorage();
+    await refreshStorage();
+  }, [refreshStorage]);
+
+  const handleOpenSettings = useCallback(() => {
+    void refreshStorage();
+    setSettingsOpen(true);
+  }, [refreshStorage]);
+
+  return (
+    <AppInstallProvider>
+      <TranslationProvider
+        preferences={preferences}
+        onUpdatePreferences={handleUpdatePreferences}
+        onStorageChanged={() => void refreshStorage()}
+      >
+      <TTSProvider
+        preferences={preferences}
+        onUpdatePreferences={handleUpdatePreferences}
+        onStorageChanged={() => void refreshStorage()}
+      >
+        <RobVoxShell
+          preferences={preferences}
+          books={books}
+          loadingLibrary={loadingLibrary}
+          importing={importing}
+          toast={toast}
+          activeReader={activeReader}
+          settingsOpen={settingsOpen}
+          tutorialOpen={tutorialOpen}
+          storageSummary={storageSummary}
+          cacheCounts={cacheCounts}
+          onDismissToast={() => setToast(null)}
+          onShowToast={showToast}
+          onImportFiles={handleImportFiles}
+          onOpenBook={handleOpenBook}
+          onCloseReader={() => setActiveReader(null)}
+          onUpdateBook={handleUpdateBook}
+          onDeleteBook={handleDeleteBook}
+          onReaderProgressChange={handleReaderProgressChange}
+          onReaderBookMetaUpdate={handleReaderBookMetaUpdate}
+          onUpdatePreferences={handleUpdatePreferences}
+          onOpenSettings={handleOpenSettings}
+          onCloseSettings={() => setSettingsOpen(false)}
+          onOpenTutorial={handleOpenTutorial}
+          onCloseTutorial={handleCloseTutorial}
+          onRefreshStorage={refreshStorage}
+          onRequestPersistence={handleRequestPersistence}
+          onExportBackup={handleExportBackup}
+          onImportBackupFile={handleImportBackupFile}
+          onClearSelectiveCache={handleClearSelectiveCache}
+        />
+      </TTSProvider>
+    </TranslationProvider>
+    </AppInstallProvider>
+  );
+}

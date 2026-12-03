@@ -1,0 +1,297 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  Library,
+  BookOpen,
+  Settings,
+  Plus,
+  Palette,
+  SunMedium,
+  Headphones,
+  GraduationCap,
+} from 'lucide-react';
+import { RobVoxLogo } from './RobVoxLogo';
+import type { ThemeProfile } from '../types/robvox';
+
+export type AppNavTab = 'shelf' | 'reader' | 'settings';
+
+interface AppShellNavProps {
+  activeTab: AppNavTab;
+  hasReaderBook: boolean;
+  hasMiniPlayer: boolean;
+  hasInstallBanner?: boolean;
+  importing: boolean;
+  theme: ThemeProfile;
+  editorialSepia: boolean;
+  onSelectTab: (tab: AppNavTab) => void;
+  onTriggerImport: () => void;
+  onChangeTheme: (theme: ThemeProfile) => void;
+  onToggleSepia: () => void;
+}
+
+const NAV_ITEMS: Array<{ id: AppNavTab; label: string; Icon: typeof Library }> = [
+  { id: 'shelf', label: 'Estante', Icon: Library },
+  { id: 'reader', label: 'Leitor', Icon: BookOpen },
+  { id: 'settings', label: 'Ajustes', Icon: Settings },
+];
+
+const THEME_QUICK_ITEMS: Array<{
+  id: ThemeProfile;
+  label: string;
+  desc: string;
+  swatch: string;
+  Icon: typeof BookOpen;
+}> = [
+  { id: 'editorial', label: 'Editorial', desc: 'Papel quente confortável', swatch: '#FAF8F5', Icon: BookOpen },
+  { id: 'audio-dark', label: 'Áudio Noturno', desc: 'Escuro suave para ouvir', swatch: '#0E1117', Icon: Headphones },
+  { id: 'study', label: 'Estudo Nítido', desc: 'Caderno claro de alto contraste', swatch: '#FFFFFF', Icon: GraduationCap },
+];
+
+export function AppShellNav({
+  activeTab,
+  hasReaderBook,
+  hasMiniPlayer,
+  hasInstallBanner = false,
+  importing,
+  theme,
+  editorialSepia,
+  onSelectTab,
+  onTriggerImport,
+  onChangeTheme,
+  onToggleSepia,
+}: AppShellNavProps) {
+  const [themePopoverOpen, setThemePopoverOpen] = useState(false);
+  const popoverRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!themePopoverOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (popoverRef.current && !popoverRef.current.contains(e.target as Node)) {
+        setThemePopoverOpen(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setThemePopoverOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    window.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      window.removeEventListener('keydown', handleEsc);
+    };
+  }, [themePopoverOpen]);
+
+  return (
+    <>
+      {/* Tablet & Desktop: Compact Material 3 Left Navigation Rail */}
+      <aside
+        aria-label="Navegação principal"
+        data-testid="desktop-nav-rail"
+        className="hidden md:flex fixed inset-y-0 left-0 z-40 w-[84px] flex-col items-center justify-between py-5 border-r border-rv-border bg-rv-elevated/95 backdrop-blur-xl select-none"
+      >
+        <div className="flex flex-col items-center gap-5 w-full">
+          {/* Brand Emblem */}
+          <button
+            type="button"
+            onClick={() => onSelectTab('shelf')}
+            aria-label="RobVox — Ir para a Estante"
+            className="w-12 h-12 rounded-2xl flex items-center justify-center hover:scale-105 active:scale-95 transition-transform cursor-pointer"
+          >
+            <RobVoxLogo size={42} className="rv-card-shadow rounded-xl" />
+          </button>
+
+          {/* Primary FAB (+) */}
+          <button
+            type="button"
+            onClick={onTriggerImport}
+            disabled={importing}
+            aria-label="Adicionar PDF à estante"
+            title="Adicionar PDF"
+            data-testid="rail-import-fab"
+            className="w-14 h-14 rounded-2xl rv-brand-cta flex items-center justify-center active:scale-95 transition-transform cursor-pointer disabled:opacity-60"
+          >
+            <Plus className="w-6 h-6 stroke-[2.4]" aria-hidden="true" />
+          </button>
+
+          {/* Primary Destinations */}
+          <nav className="flex flex-col items-center gap-2 w-full px-2 pt-2" aria-label="Abas do aplicativo">
+            {NAV_ITEMS.map(({ id, label, Icon }) => {
+              const isActive = activeTab === id;
+              const disabled = id === 'reader' && !hasReaderBook;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => onSelectTab(id)}
+                  aria-current={isActive ? 'page' : undefined}
+                  data-testid={`nav-rail-${id}`}
+                  className={`group w-full py-1.5 flex flex-col items-center justify-center gap-1 rounded-2xl active:scale-95 transition-transform cursor-pointer ${
+                    disabled ? 'opacity-65' : ''
+                  }`}
+                >
+                  <span
+                    className={`w-14 h-8 rounded-full flex items-center justify-center transition-colors ${
+                      isActive
+                        ? 'bg-rv-accent-soft text-rv-accent'
+                        : 'text-rv-muted group-hover:bg-rv-surface group-hover:text-rv-text'
+                    }`}
+                  >
+                    <Icon
+                      className={`w-5 h-5 ${isActive ? 'stroke-[2.3]' : 'stroke-[1.9]'}`}
+                      aria-hidden="true"
+                    />
+                  </span>
+                  <span
+                    className={`text-[11px] font-semibold tracking-tight leading-none ${
+                      isActive ? 'text-rv-text' : 'text-rv-muted'
+                    }`}
+                  >
+                    {label}
+                  </span>
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        {/* Bottom Quick Theme Popover Trigger */}
+        <div className="relative" ref={popoverRef}>
+          <button
+            type="button"
+            onClick={() => setThemePopoverOpen((v) => !v)}
+            aria-expanded={themePopoverOpen}
+            aria-label="Trocar estilo visual"
+            title="Estilo visual"
+            data-testid="rail-theme-button"
+            className={`w-12 h-12 rounded-2xl flex items-center justify-center active:scale-95 transition-transform cursor-pointer ${
+              themePopoverOpen
+                ? 'bg-rv-accent-soft text-rv-accent'
+                : 'text-rv-muted hover:text-rv-text hover:bg-rv-surface'
+            }`}
+          >
+            <Palette className="w-5 h-5" aria-hidden="true" />
+          </button>
+
+          {themePopoverOpen && (
+            <div
+              role="dialog"
+              aria-label="Escolher estilo visual"
+              data-testid="theme-popover"
+              className="absolute left-[76px] bottom-0 w-72 rounded-3xl border border-rv-border bg-rv-elevated p-3.5 rv-float-shadow rv-animate-sheet space-y-2 z-50"
+            >
+              <p className="text-xs font-semibold text-rv-muted px-2 pt-0.5">Estilo visual</p>
+              <div className="space-y-1.5">
+                {THEME_QUICK_ITEMS.map(({ id, label, desc, swatch, Icon }) => {
+                  const active = theme === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => onChangeTheme(id)}
+                      className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-left border active:scale-[0.98] transition-transform cursor-pointer ${
+                        active
+                          ? 'bg-rv-accent-soft/75 border-rv-accent text-rv-text'
+                          : 'bg-rv-surface/50 border-transparent hover:bg-rv-surface text-rv-text'
+                      }`}
+                    >
+                      <span
+                        className="w-8 h-8 rounded-xl border border-black/15 flex items-center justify-center shrink-0"
+                        style={{ backgroundColor: swatch }}
+                      >
+                        <Icon className="w-4 h-4 text-rv-accent" aria-hidden="true" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-semibold leading-tight">{label}</p>
+                        <p className="text-[11px] text-rv-muted truncate">{desc}</p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {theme === 'editorial' && (
+                <button
+                  type="button"
+                  aria-pressed={editorialSepia}
+                  onClick={onToggleSepia}
+                  className={`w-full mt-1 flex items-center justify-between gap-2 px-3 py-2.5 rounded-2xl border text-xs font-semibold active:scale-[0.98] transition-transform cursor-pointer ${
+                    editorialSepia
+                      ? 'bg-[#F4ECD8] text-[#22201E] border-rv-accent'
+                      : 'bg-rv-surface border-rv-border text-rv-text hover:bg-rv-hover'
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <SunMedium className="w-4 h-4 text-rv-accent" aria-hidden="true" />
+                    Papel Sépia
+                  </span>
+                  <span className="text-[11px] opacity-80">
+                    {editorialSepia ? 'Ativo' : 'Desligado'}
+                  </span>
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      </aside>
+
+      {/* Mobile: Floating Action Button (+) cleanly positioned above bottom bar / mini-player / install card */}
+      <button
+        type="button"
+        onClick={onTriggerImport}
+        disabled={importing}
+        aria-label="Adicionar PDF"
+        data-testid="mobile-import-fab"
+        className={`md:hidden fixed right-4 z-40 w-14 h-14 rounded-2xl rv-brand-cta flex items-center justify-center active:scale-95 transition-[bottom,transform] duration-200 cursor-pointer disabled:opacity-60 select-none ${
+          hasMiniPlayer
+            ? 'bottom-[calc(10.5rem+env(safe-area-inset-bottom))]'
+            : hasInstallBanner
+              ? 'bottom-[calc(15.25rem+env(safe-area-inset-bottom))]'
+              : 'bottom-[calc(5.25rem+env(safe-area-inset-bottom))]'
+        }`}
+      >
+        <Plus className="w-6 h-6 stroke-[2.5]" aria-hidden="true" />
+      </button>
+
+      {/* Mobile: Fixed Frosted-Glass Bottom Navigation Bar */}
+      <nav
+        aria-label="Navegação inferior"
+        data-testid="mobile-bottom-nav"
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-rv-elevated/88 backdrop-blur-xl border-t border-rv-border pb-safe-bar select-none"
+      >
+        <div className="grid grid-cols-3 h-16 max-w-md mx-auto px-2">
+          {NAV_ITEMS.map(({ id, label, Icon }) => {
+            const isActive = activeTab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => onSelectTab(id)}
+                aria-current={isActive ? 'page' : undefined}
+                data-testid={`mobile-nav-${id}`}
+                className="flex flex-col items-center justify-center gap-1 min-h-[44px] active:scale-95 transition-transform cursor-pointer"
+              >
+                <span
+                  className={`w-14 h-7 rounded-full flex items-center justify-center transition-colors ${
+                    isActive ? 'bg-rv-accent-soft text-rv-accent' : 'text-rv-muted'
+                  }`}
+                >
+                  <Icon
+                    className={`w-5 h-5 ${isActive ? 'stroke-[2.3]' : 'stroke-[1.9]'}`}
+                    aria-hidden="true"
+                  />
+                </span>
+                <span
+                  className={`text-[11px] font-semibold tracking-tight leading-none ${
+                    isActive ? 'text-rv-text' : 'text-rv-muted'
+                  }`}
+                >
+                  {label}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+    </>
+  );
+}

@@ -1,0 +1,80 @@
+import { useEffect, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { X } from 'lucide-react';
+
+interface BottomSheetProps {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  subtitle?: string;
+  children: ReactNode;
+  maxWidthClass?: string;
+}
+
+/**
+ * Adaptive surface: slides up smoothly as a touch-friendly bottom sheet on mobile
+ * and opens as a crisp centered dialog on tablet/desktop.
+ */
+export function BottomSheet({
+  open,
+  onClose,
+  title,
+  subtitle,
+  children,
+  maxWidthClass = 'md:max-w-xl',
+}: BottomSheetProps) {
+  useEffect(() => {
+    if (!open) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [open, onClose]);
+
+  if (!open || typeof document === 'undefined') return null;
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/50 backdrop-blur-[3px] md:p-6 rv-animate-backdrop select-none"
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        className={`w-full ${maxWidthClass} max-h-[88vh] flex flex-col bg-rv-elevated text-rv-text border-t md:border border-rv-border rounded-t-3xl md:rounded-3xl rv-float-shadow overflow-hidden rv-animate-sheet`}
+      >
+        {/* Mobile grab handle */}
+        <div className="md:hidden pt-3 pb-1 flex justify-center shrink-0" aria-hidden="true">
+          <span className="w-10 h-1.5 rounded-full bg-rv-border/90" />
+        </div>
+
+        {/* Sheet Header */}
+        <div className="flex items-start justify-between gap-4 px-5 py-4 border-b border-rv-border shrink-0">
+          <div className="min-w-0">
+            <h2 className="text-lg font-semibold tracking-tight text-rv-text truncate">{title}</h2>
+            {subtitle && <p className="text-xs text-rv-muted mt-0.5 leading-snug">{subtitle}</p>}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={`Fechar ${title}`}
+            className="min-h-[44px] min-w-[44px] -mr-2 -mt-1 flex items-center justify-center rounded-2xl text-rv-muted hover:text-rv-text hover:bg-rv-hover active:scale-95 transition-transform cursor-pointer shrink-0"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Scrollable body */}
+        <div className="overflow-y-auto px-5 py-5 pb-safe space-y-6">{children}</div>
+      </div>
+    </div>,
+    document.body
+  );
+}
