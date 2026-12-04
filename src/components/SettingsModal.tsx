@@ -28,6 +28,8 @@ import {
   CheckCircle2,
   LifeBuoy,
   BatteryCharging,
+  Copy,
+  Check,
 } from 'lucide-react';
 import { BottomSheet } from './BottomSheet';
 import { LegalDocumentModal } from './LegalDocumentModal';
@@ -131,6 +133,10 @@ export function SettingsModal({
   const {
     isInstalled,
     ownerModeActive,
+    serialNumber,
+    isBetaActive,
+    betaAccess,
+    distributionChannel,
     openPlusLimitModal,
     openOwnerModal,
     openSupportModal,
@@ -138,6 +144,7 @@ export function SettingsModal({
 
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
   const [openLegalKind, setOpenLegalKind] = useState<LegalDocumentKind | null>(null);
+  const [copiedSerial, setCopiedSerial] = useState(false);
   const [translationFeedback, setTranslationFeedback] = useState<string | null>(null);
   const [backupFeedback, setBackupFeedback] = useState<{
     type: 'success' | 'error';
@@ -150,6 +157,35 @@ export function SettingsModal({
 
   const backupInputRef = useRef<HTMLInputElement | null>(null);
   const secretTapTimestampsRef = useRef<number[]>([]);
+
+  const handleCopySerial = async () => {
+    if (!serialNumber) return;
+    try {
+      await navigator.clipboard.writeText(serialNumber);
+    } catch {
+      const textarea = document.createElement('textarea');
+      textarea.value = serialNumber;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+      } catch {
+        // ignore fallback error
+      }
+      document.body.removeChild(textarea);
+    }
+    setCopiedSerial(true);
+    window.setTimeout(() => setCopiedSerial(false), 2200);
+  };
+
+  const formattedBetaExpiry = betaAccess?.expiresAt
+    ? new Date(betaAccess.expiresAt).toLocaleDateString(
+        language === 'pt' ? 'pt-BR' : language,
+        { day: '2-digit', month: '2-digit', year: 'numeric' }
+      )
+    : null;
 
   const handleAuthorSecretTap = () => {
     const result = recordSecretTapTimestamp(secretTapTimestampsRef.current, Date.now());
@@ -460,7 +496,7 @@ export function SettingsModal({
               </button>
             </div>
 
-            {!isInstalled && (
+            {!isInstalled && distributionChannel !== 'play_store' && (
               <div
                 data-testid="settings-install-shortcut"
                 className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-rv-surface border border-rv-border"
@@ -625,12 +661,21 @@ export function SettingsModal({
                   <Sparkles className="w-4 h-4" aria-hidden="true" />
                 </span>
                 <div className="space-y-0.5 min-w-0">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <p className="text-sm font-bold text-white">{t('plusSettingsCardTitle')}</p>
-                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#38BDF8]">
-                      <Lock className="w-3 h-3" aria-hidden="true" />
-                      <span>{t('plusBadgeSoon')}</span>
-                    </span>
+                    {isBetaActive && formattedBetaExpiry ? (
+                      <span
+                        data-testid="settings-beta-badge"
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#38BDF8]/15 border border-[#38BDF8]/35 text-[11px] font-semibold text-[#38BDF8]"
+                      >
+                        {t('betaBadgeValidUntil', { date: formattedBetaExpiry })}
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#38BDF8]">
+                        <Lock className="w-3 h-3" aria-hidden="true" />
+                        <span>{t('plusBadgeSoon')}</span>
+                      </span>
+                    )}
                   </div>
                   <p className="text-xs text-[#D1D5DB] leading-snug">
                     {t('plusSettingsCardDesc')}
@@ -1504,6 +1549,35 @@ export function SettingsModal({
                   {APP_AUTHORSHIP.author}
                 </dd>
               </div>
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 pb-2 border-b border-white/10">
+                <dt className="text-[#9CA3AF] font-medium">{t('serialNumberLabel')}</dt>
+                <dd className="flex items-center gap-2">
+                  <code
+                    data-testid="about-serial-number"
+                    className="font-mono text-xs font-bold tracking-wider text-[#38BDF8]"
+                  >
+                    {serialNumber}
+                  </code>
+                  <button
+                    type="button"
+                    data-testid="about-copy-serial-btn"
+                    onClick={() => void handleCopySerial()}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-[11px] font-semibold text-white cursor-pointer active:scale-95 transition-transform"
+                  >
+                    {copiedSerial ? (
+                      <>
+                        <Check className="w-3 h-3 text-[#38BDF8]" aria-hidden="true" />
+                        <span>{t('serialCopiedToast')}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3 h-3 text-[#38BDF8]" aria-hidden="true" />
+                        <span>{t('serialCopyBtnShort')}</span>
+                      </>
+                    )}
+                  </button>
+                </dd>
+              </div>
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0.5 pb-2 border-b border-white/10">
                 <dt className="text-[#9CA3AF] font-medium">{t('aboutFieldProducedIn')}</dt>
                 <dd className="text-white font-semibold">{t('aboutProducedDate')}</dd>
@@ -1568,8 +1642,8 @@ export function SettingsModal({
             </button>
           </section>
 
-          {/* Install on Home Screen (hidden automatically once installed) */}
-          {!isInstalled && (
+          {/* Install on Home Screen (hidden automatically once installed or inside Play Store) */}
+          {!isInstalled && distributionChannel !== 'play_store' && (
             <section className="p-4 rounded-2xl bg-rv-surface border border-rv-border flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="space-y-0.5">
                 <p className="text-sm font-semibold text-rv-text">{t('settingsInstallTitle')}</p>

@@ -22,12 +22,14 @@ import {
   FileText,
   FileUp,
   HelpCircle,
+  Info,
   LayoutGrid,
   List,
   Palette,
   Pencil,
   Play,
   Search,
+  Settings,
   Star,
   TextCursorInput,
   Trash2,
@@ -35,7 +37,6 @@ import {
   X,
   Lock,
   AlertTriangle,
-  LifeBuoy,
 } from 'lucide-react';
 import { RobVoxLogo } from './RobVoxLogo';
 import { ThemeSwitcher } from './ThemeSwitcher';
@@ -82,10 +83,10 @@ interface LibraryViewProps {
   onToggleSepia: () => void;
   onChangeViewMode: (mode: LibraryViewMode) => void;
   onOpenTutorial: () => void;
+  onOpenSettings: () => void;
   onOpenCameraReader: () => void;
   onUpgradeToFullEdition: () => void;
   onDismissFullEditionInvite: () => void;
-  onOpenSupport?: () => void;
 }
 
 type CardMenuState =
@@ -93,7 +94,7 @@ type CardMenuState =
   | { book: BookRecord; mode: 'floating'; x: number; y: number };
 
 const FLOATING_MENU_WIDTH = 240;
-const FLOATING_MENU_HEIGHT = 228;
+const FLOATING_MENU_HEIGHT = 272;
 
 function getBookLanguageBadge(book: BookRecord): string {
   const code = book.languageOverride ?? book.detectedLanguage;
@@ -118,23 +119,26 @@ export function LibraryView({
   onToggleSepia,
   onChangeViewMode,
   onOpenTutorial,
+  onOpenSettings,
   onOpenCameraReader,
   onUpgradeToFullEdition,
   onDismissFullEditionInvite,
-  onOpenSupport,
 }: LibraryViewProps) {
   const { t } = useI18n();
   const {
     activePlan,
     monthlyUsage,
+    browserTrialUsage,
     canAccessFeature,
     checkDeleteSlotSwapWarning,
+    getBrowserTrialDeleteWarningKind,
   } = useAppInstall();
   const cameraAllowed = canAccessFeature('camera-reading').allowed;
   const [filter, setFilter] = useState<LibraryFilter>('all');
 
-  const filterTabs: Array<{ id: LibraryFilter; label: string }> = [
+  const filterTabs: Array<{ id: LibraryFilter; label: string; isFavorites?: boolean }> = [
     { id: 'all', label: t('shelfFilterAll') },
+    { id: 'favorites', label: t('shelfFilterFavorites'), isFavorites: true },
     { id: 'recent', label: t('shelfFilterRecent') },
     { id: 'reading', label: t('shelfFilterReading') },
     { id: 'completed', label: t('shelfFilterCompleted') },
@@ -467,38 +471,46 @@ export function LibraryView({
   const hasActiveFilters = filter !== 'all' || searchQuery.trim().length > 0;
 
   const bottomPaddingClass = hasMiniPlayer
-    ? 'pb-48 md:pb-28'
-    : 'pb-36 md:pb-16';
+    ? 'pb-[calc(12.5rem+env(safe-area-inset-bottom))] md:pb-28'
+    : 'pb-[calc(7.5rem+env(safe-area-inset-bottom))] md:pb-16';
 
   return (
     <div
-      className={`min-h-screen flex flex-col bg-rv-bg text-rv-text md:pl-[84px] rv-app-shell ${bottomPaddingClass}`}
+      className={`min-h-dvh flex flex-col bg-rv-bg text-rv-text md:pl-[84px] rv-app-shell ${bottomPaddingClass}`}
       onDragEnter={handleDragEnter}
       onDragLeave={handleDragLeave}
       onDragOver={handleDragOver}
       onDrop={handleDrop}
     >
-      {/* Mobile Minimal Native Top Bar (<= 56px, zero clutter) */}
+      {/* Mobile Minimal Native Top Bar: Logo left | Personalização -> Ajuda -> Engrenagem (Ajustes) right */}
       <header className="md:hidden sticky top-0 z-30 bg-rv-bg/90 backdrop-blur-xl border-b border-rv-border/70 pt-safe">
         <div className="h-14 px-4 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+            aria-label="RobVox"
+            data-testid="mobile-header-logo"
+            className="flex items-center gap-2.5 cursor-pointer active:opacity-80 transition-opacity"
+          >
             <RobVoxLogo size={32} className="shrink-0 rounded-lg" />
             <span className="text-lg font-bold tracking-tight text-rv-text">RobVox</span>
-          </div>
+          </button>
 
-          <div className="flex items-center gap-0.5 -mr-1.5">
-            {onOpenSupport && (
-              <button
-                type="button"
-                onClick={onOpenSupport}
-                aria-label={t('settingsSupportReportBtn')}
-                title={t('settingsSupportReportBtn')}
-                data-testid="mobile-support-button"
-                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-2xl text-rv-muted hover:text-rv-text hover:bg-rv-surface active:scale-95 transition-transform cursor-pointer"
-              >
-                <LifeBuoy className="w-5 h-5" aria-hidden="true" />
-              </button>
-            )}
+          <div
+            className="flex items-center gap-1 -mr-1.5"
+            data-testid="mobile-header-actions"
+          >
+            <button
+              type="button"
+              onClick={() => setMobileThemeSheetOpen(true)}
+              aria-label={t('navVisualStyle')}
+              title={t('navVisualStyle')}
+              data-testid="mobile-theme-button"
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-2xl text-rv-muted hover:text-rv-text hover:bg-rv-surface active:scale-95 transition-transform cursor-pointer"
+            >
+              <Palette className="w-5 h-5" aria-hidden="true" />
+            </button>
+
             <button
               type="button"
               onClick={onOpenTutorial}
@@ -512,12 +524,13 @@ export function LibraryView({
 
             <button
               type="button"
-              onClick={() => setMobileThemeSheetOpen(true)}
-              aria-label={t('navVisualStyle')}
-              data-testid="mobile-theme-button"
+              onClick={onOpenSettings}
+              aria-label={t('navSettings')}
+              title={t('navSettings')}
+              data-testid="mobile-settings-button"
               className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-2xl text-rv-muted hover:text-rv-text hover:bg-rv-surface active:scale-95 transition-transform cursor-pointer"
             >
-              <Palette className="w-5 h-5" aria-hidden="true" />
+              <Settings className="w-5 h-5" aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -752,6 +765,11 @@ export function LibraryView({
             <p className="text-xs text-rv-muted pt-1">
               {t('shelfEmptyDragHint')}
             </p>
+            {browserTrialUsage.visible && browserTrialUsage.isFirstImportPending && (
+              <p className="text-xs text-rv-accent/90 max-w-md leading-relaxed">
+                {t('browserTrialFirstImportTip')}
+              </p>
+            )}
           </section>
         ) : (
           <>
@@ -872,13 +890,21 @@ export function LibraryView({
                       aria-selected={active}
                       data-testid={`shelf-filter-${tab.id}`}
                       onClick={() => setFilter(tab.id)}
-                      className={`min-h-[38px] px-3.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 active:scale-95 transition-transform cursor-pointer ${
+                      className={`inline-flex items-center gap-1.5 min-h-[38px] px-3.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 active:scale-95 transition-transform cursor-pointer ${
                         active
                           ? 'bg-rv-accent text-rv-accent-contrast shadow-xs'
                           : 'text-rv-muted hover:text-rv-text hover:bg-rv-hover/60'
                       }`}
                     >
-                      {tab.label}
+                      {tab.isFavorites && (
+                        <Star
+                          className={`w-3.5 h-3.5 shrink-0 ${
+                            active ? 'fill-current' : 'text-[#FACC15]'
+                          }`}
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span>{tab.label}</span>
                     </button>
                   );
                 })}
@@ -898,21 +924,35 @@ export function LibraryView({
             {/* Book Collection Showcase (directly below main filters) */}
             <section aria-label={t('shelfTitle')}>
               {visibleBooks.length === 0 ? (
-                <div className="rounded-3xl border border-dashed border-rv-border bg-rv-surface/50 px-6 py-12 text-center space-y-3">
-                  <p className="text-base font-semibold text-rv-text">
-                    {t('shelfNoMatchTitle')}
-                  </p>
-                  <p className="text-sm text-rv-muted">
-                    {t('shelfNoMatchDesc')}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={clearAllFilters}
-                    className="min-h-[44px] px-5 rounded-2xl border border-rv-border bg-rv-elevated text-sm font-semibold text-rv-text hover:bg-rv-hover active:scale-95 transition-transform cursor-pointer"
+                filter === 'favorites' && !searchQuery.trim() ? (
+                  <div
+                    data-testid="shelf-empty-favorites"
+                    className="rounded-3xl border border-dashed border-rv-border bg-rv-surface/50 px-6 py-12 text-center flex flex-col items-center space-y-3"
                   >
-                    {t('shelfClearFilters')}
-                  </button>
-                </div>
+                    <span className="w-11 h-11 rounded-2xl bg-rv-elevated border border-rv-border flex items-center justify-center text-[#FACC15]">
+                      <Star className="w-5 h-5" aria-hidden="true" />
+                    </span>
+                    <p className="text-sm text-rv-muted max-w-sm leading-relaxed">
+                      {t('shelfEmptyFavorites')}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="rounded-3xl border border-dashed border-rv-border bg-rv-surface/50 px-6 py-12 text-center space-y-3">
+                    <p className="text-base font-semibold text-rv-text">
+                      {t('shelfNoMatchTitle')}
+                    </p>
+                    <p className="text-sm text-rv-muted">
+                      {t('shelfNoMatchDesc')}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={clearAllFilters}
+                      className="min-h-[44px] px-5 rounded-2xl border border-rv-border bg-rv-elevated text-sm font-semibold text-rv-text hover:bg-rv-hover active:scale-95 transition-transform cursor-pointer"
+                    >
+                      {t('shelfClearFilters')}
+                    </button>
+                  </div>
+                )
               ) : preferences.libraryView === 'grid' ? (
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
                   {visibleBooks.map((book) => {
@@ -928,10 +968,37 @@ export function LibraryView({
                         onPointerCancel={handleCardPointerEnd}
                         onPointerLeave={handleCardPointerEnd}
                         onContextMenu={(e) => handleCardContextMenu(book, e)}
-                        className={`rv-protected-card group flex flex-col rounded-2xl bg-rv-elevated border border-rv-border/80 rv-card-shadow overflow-hidden hover:border-rv-accent/55 transition-[transform,border-color] duration-150 ${
+                        className={`rv-protected-card relative group flex flex-col rounded-2xl bg-rv-elevated border border-rv-border/80 rv-card-shadow overflow-hidden hover:border-rv-accent/55 transition-[transform,border-color] duration-150 ${
                           isPressing ? 'scale-[0.97] border-rv-accent/70' : ''
                         }`}
                       >
+                        {/* Top-Left Favorite Star Button (crisp dark translucent circle, gold when favorited) */}
+                        <button
+                          type="button"
+                          data-card-inline-action="true"
+                          data-testid="card-favorite-btn"
+                          aria-label={
+                            book.isFavorite
+                              ? t('cardActionUnfavoriteAria', { title: book.title })
+                              : t('cardActionFavoriteAria', { title: book.title })
+                          }
+                          aria-pressed={book.isFavorite}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onUpdateBook({ ...book, isFavorite: !book.isFavorite });
+                          }}
+                          className="absolute top-2 left-2 z-10 w-8 h-8 rounded-full bg-black/55 backdrop-blur-sm border border-white/15 flex items-center justify-center active:scale-90 transition-transform cursor-pointer"
+                        >
+                          <Star
+                            className={`w-4 h-4 transition-colors ${
+                              book.isFavorite
+                                ? 'fill-[#FACC15] text-[#FACC15]'
+                                : 'text-white/85 hover:text-white'
+                            }`}
+                            aria-hidden="true"
+                          />
+                        </button>
+
                         <button
                           type="button"
                           onClick={(e) => handleCardActivate(book, e)}
@@ -964,18 +1031,11 @@ export function LibraryView({
                             >
                               {getBookLanguageBadge(book)}
                             </span>
-
-                            {/* Minimalist Progress Line */}
-                            <div className="absolute bottom-0 inset-x-0 h-1 bg-black/15">
-                              <div
-                                className="h-full rv-brand-progress transition-[width] duration-300"
-                                style={{ width: `${book.progressPercent}%` }}
-                              />
-                            </div>
                           </div>
 
-                          <div className="p-3.5 sm:p-4 flex-1 flex flex-col justify-between gap-2">
-                            <div className="space-y-1">
+                          {/* Clean Card Base: EXCLUSIVELY Title (<=2 lines), Page count, Reading % & thin progress bar */}
+                          <div className="p-3.5 sm:p-4 flex-1 flex flex-col justify-between gap-2.5">
+                            <div className="space-y-1.5">
                               <h3 className="text-sm sm:text-[15px] font-semibold text-rv-text leading-snug line-clamp-2 group-hover:text-rv-accent transition-colors">
                                 {book.title}
                               </h3>
@@ -989,66 +1049,20 @@ export function LibraryView({
                               </p>
                             </div>
 
-                            {!book.hasTextLayer && (
-                              <p className="text-[11px] text-rv-muted/90 truncate">
-                                {t('shelfImagePdfBadge')}
-                              </p>
-                            )}
+                            <div className="w-full h-1 rounded-full bg-rv-surface overflow-hidden">
+                              <div
+                                className="h-full rounded-full rv-brand-progress transition-[width] duration-300"
+                                style={{ width: `${book.progressPercent}%` }}
+                              />
+                            </div>
                           </div>
                         </button>
-
-                        {/* Clean Card Footer (size + favorite, edit, delete — zero share buttons) */}
-                        <div className="px-2 py-1 border-t border-rv-border/70 flex items-center justify-between gap-1">
-                          <span className="text-[11px] text-rv-muted pl-2 tabular-nums">
-                            {formatBytesPt(book.fileSizeBytes)}
-                          </span>
-                          <div className="flex items-center">
-                            <button
-                              type="button"
-                              data-card-inline-action="true"
-                              aria-label={
-                                book.isFavorite
-                                  ? `Remover "${book.title}" dos favoritos`
-                                  : `Favoritar "${book.title}"`
-                              }
-                              aria-pressed={book.isFavorite}
-                              onClick={() =>
-                                onUpdateBook({ ...book, isFavorite: !book.isFavorite })
-                              }
-                              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-rv-muted hover:text-rv-accent hover:bg-rv-surface active:scale-95 transition-transform cursor-pointer"
-                            >
-                              <Star
-                                className={`w-4 h-4 ${
-                                  book.isFavorite ? 'fill-current text-rv-accent' : ''
-                                }`}
-                              />
-                            </button>
-                            <button
-                              type="button"
-                              data-card-inline-action="true"
-                              aria-label={`Editar informações de "${book.title}"`}
-                              onClick={() => openEditor(book)}
-                              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-rv-muted hover:text-rv-text hover:bg-rv-surface active:scale-95 transition-transform cursor-pointer"
-                            >
-                              <Pencil className="w-4 h-4" />
-                            </button>
-                            <button
-                              type="button"
-                              data-card-inline-action="true"
-                              aria-label={`Excluir "${book.title}"`}
-                              onClick={() => openDeleteConfirm(book)}
-                              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-rv-muted hover:text-rv-danger hover:bg-rv-danger-soft/70 active:scale-95 transition-transform cursor-pointer"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
-                        </div>
                       </article>
                     );
                   })}
                 </div>
               ) : (
-                /* Clean List View */
+                /* Clean List View (top-left star on thumbnail, clean base without MB / edit / trash) */
                 <div className="rounded-3xl border border-rv-border bg-rv-elevated rv-card-shadow divide-y divide-rv-border/80 overflow-hidden">
                   {visibleBooks.map((book) => {
                     const isPressing = pressingBookId === book.id;
@@ -1063,16 +1077,17 @@ export function LibraryView({
                         onPointerCancel={handleCardPointerEnd}
                         onPointerLeave={handleCardPointerEnd}
                         onContextMenu={(e) => handleCardContextMenu(book, e)}
-                        className={`rv-protected-card flex items-center justify-between gap-3 p-3.5 sm:px-5 sm:py-4 hover:bg-rv-surface/50 transition-[transform,background-color] duration-150 ${
+                        className={`rv-protected-card relative flex items-center gap-3.5 p-3.5 sm:px-5 sm:py-4 hover:bg-rv-surface/50 transition-[transform,background-color] duration-150 ${
                           isPressing ? 'scale-[0.985] bg-rv-surface/80' : ''
                         }`}
                       >
-                        <button
-                          type="button"
-                          onClick={(e) => handleCardActivate(book, e)}
-                          className="flex items-center gap-4 text-left flex-1 min-w-0 cursor-pointer"
-                        >
-                          <div className="relative w-12 h-16 rounded-xl overflow-hidden border border-rv-border/70 bg-rv-surface shrink-0">
+                        <div className="relative w-14 h-[74px] rounded-xl overflow-hidden border border-rv-border/70 bg-rv-surface shrink-0">
+                          <button
+                            type="button"
+                            onClick={(e) => handleCardActivate(book, e)}
+                            aria-label={book.title}
+                            className="w-full h-full block cursor-pointer"
+                          >
                             {book.coverDataUrl ? (
                               <img
                                 src={book.coverDataUrl}
@@ -1087,73 +1102,59 @@ export function LibraryView({
                                 <FileText className="w-5 h-5 text-rv-accent" aria-hidden="true" />
                               </div>
                             )}
-                          </div>
+                          </button>
 
-                          <div className="min-w-0 flex-1 space-y-1.5">
-                            <h3 className="text-sm sm:text-base font-semibold text-rv-text truncate">
-                              {book.title}
-                            </h3>
-                            <p className="text-xs text-rv-muted tabular-nums truncate">
-                              {getBookLanguageBadge(book)}
-                              <span aria-hidden="true"> · </span>
-                              {book.totalPages}{' '}
-                              {book.totalPages === 1
-                                ? t('shelfPageShortOne')
-                                : t('shelfPageShortMany')}
-                              <span aria-hidden="true"> · </span>
-                              {t('shelfCompletedPct', { pct: book.progressPercent })}
-                              <span aria-hidden="true"> · </span>
-                              {formatLastReadPt(book.lastReadAt)}
-                            </p>
-                            <div className="w-full max-w-xs h-1.5 rounded-full bg-rv-surface overflow-hidden">
-                              <div
-                                className="h-full rounded-full rv-brand-progress"
-                                style={{ width: `${book.progressPercent}%` }}
-                              />
-                            </div>
-                          </div>
-                        </button>
-
-                        <div className="flex items-center gap-0.5 shrink-0">
+                          {/* Top-Left Favorite Star on List Thumbnail */}
                           <button
                             type="button"
                             data-card-inline-action="true"
+                            data-testid="card-favorite-btn"
                             aria-label={
                               book.isFavorite
-                                ? `Remover "${book.title}" dos favoritos`
-                                : `Favoritar "${book.title}"`
+                                ? t('cardActionUnfavoriteAria', { title: book.title })
+                                : t('cardActionFavoriteAria', { title: book.title })
                             }
                             aria-pressed={book.isFavorite}
-                            onClick={() =>
-                              onUpdateBook({ ...book, isFavorite: !book.isFavorite })
-                            }
-                            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-rv-muted hover:text-rv-accent hover:bg-rv-surface active:scale-95 transition-transform cursor-pointer"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onUpdateBook({ ...book, isFavorite: !book.isFavorite });
+                            }}
+                            className="absolute top-1 left-1 z-10 w-6 h-6 rounded-full bg-black/60 backdrop-blur-sm border border-white/15 flex items-center justify-center active:scale-90 transition-transform cursor-pointer"
                           >
                             <Star
-                              className={`w-4 h-4 ${
-                                book.isFavorite ? 'fill-current text-rv-accent' : ''
+                              className={`w-3.5 h-3.5 ${
+                                book.isFavorite
+                                  ? 'fill-[#FACC15] text-[#FACC15]'
+                                  : 'text-white/85'
                               }`}
+                              aria-hidden="true"
                             />
                           </button>
-                          <button
-                            type="button"
-                            data-card-inline-action="true"
-                            aria-label={`Editar informações de "${book.title}"`}
-                            onClick={() => openEditor(book)}
-                            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-rv-muted hover:text-rv-text hover:bg-rv-surface active:scale-95 transition-transform cursor-pointer"
-                          >
-                            <Pencil className="w-4 h-4" />
-                          </button>
-                          <button
-                            type="button"
-                            data-card-inline-action="true"
-                            aria-label={`Excluir "${book.title}"`}
-                            onClick={() => openDeleteConfirm(book)}
-                            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-rv-muted hover:text-rv-danger hover:bg-rv-danger-soft/70 active:scale-95 transition-transform cursor-pointer"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
                         </div>
+
+                        <button
+                          type="button"
+                          onClick={(e) => handleCardActivate(book, e)}
+                          className="min-w-0 flex-1 text-left space-y-1.5 cursor-pointer"
+                        >
+                          <h3 className="text-sm sm:text-base font-semibold text-rv-text leading-snug line-clamp-2">
+                            {book.title}
+                          </h3>
+                          <p className="text-xs text-rv-muted tabular-nums truncate">
+                            {book.totalPages}{' '}
+                            {book.totalPages === 1
+                              ? t('shelfPageShortOne')
+                              : t('shelfPageShortMany')}
+                            <span aria-hidden="true"> · </span>
+                            {book.progressPercent}%
+                          </p>
+                          <div className="w-full max-w-xs h-1.5 rounded-full bg-rv-surface overflow-hidden">
+                            <div
+                              className="h-full rounded-full rv-brand-progress"
+                              style={{ width: `${book.progressPercent}%` }}
+                            />
+                          </div>
+                        </button>
                       </article>
                     );
                   })}
@@ -1180,7 +1181,7 @@ export function LibraryView({
         </div>
       )}
 
-      {/* Mobile / Touch Card Action BottomSheet (Long-press menu: exactly 3 actions + Cancel) */}
+      {/* Mobile / Touch Card Action BottomSheet (Long-press menu: Favorite, Rename, Edit, Delete) */}
       <BottomSheet
         open={cardMenu !== null && cardMenu.mode === 'sheet'}
         onClose={() => setCardMenu(null)}
@@ -1190,6 +1191,33 @@ export function LibraryView({
       >
         {cardMenu && cardMenu.mode === 'sheet' && (
           <div data-testid="card-action-sheet" className="space-y-2">
+            <button
+              type="button"
+              data-testid="card-action-favorite"
+              onClick={() => {
+                onUpdateBook({
+                  ...cardMenu.book,
+                  isFavorite: !cardMenu.book.isFavorite,
+                });
+                setCardMenu(null);
+              }}
+              className="w-full min-h-[50px] px-4 rounded-2xl bg-rv-surface border border-rv-border hover:bg-rv-hover flex items-center gap-3 text-sm font-semibold text-rv-text active:scale-[0.99] transition-transform cursor-pointer"
+            >
+              <Star
+                className={`w-4 h-4 shrink-0 ${
+                  cardMenu.book.isFavorite
+                    ? 'fill-[#FACC15] text-[#FACC15]'
+                    : 'text-[#FACC15]'
+                }`}
+                aria-hidden="true"
+              />
+              <span>
+                {cardMenu.book.isFavorite
+                  ? t('cardActionUnfavorite')
+                  : t('cardActionFavorite')}
+              </span>
+            </button>
+
             <button
               type="button"
               data-testid="card-action-rename"
@@ -1231,7 +1259,7 @@ export function LibraryView({
         )}
       </BottomSheet>
 
-      {/* Desktop Compact Floating Context Menu (clamped inside viewport, exactly 3 actions) */}
+      {/* Desktop Compact Floating Context Menu (clamped inside viewport) */}
       {cardMenu &&
         cardMenu.mode === 'floating' &&
         typeof document !== 'undefined' &&
@@ -1253,6 +1281,34 @@ export function LibraryView({
                 {cardMenu.book.title}
               </p>
             </div>
+
+            <button
+              type="button"
+              role="menuitem"
+              data-testid="card-action-favorite"
+              onClick={() => {
+                onUpdateBook({
+                  ...cardMenu.book,
+                  isFavorite: !cardMenu.book.isFavorite,
+                });
+                setCardMenu(null);
+              }}
+              className="w-full min-h-[40px] px-3 rounded-xl flex items-center gap-2.5 text-xs font-semibold text-rv-text hover:bg-rv-surface cursor-pointer transition-colors"
+            >
+              <Star
+                className={`w-4 h-4 shrink-0 ${
+                  cardMenu.book.isFavorite
+                    ? 'fill-[#FACC15] text-[#FACC15]'
+                    : 'text-[#FACC15]'
+                }`}
+                aria-hidden="true"
+              />
+              <span>
+                {cardMenu.book.isFavorite
+                  ? t('cardActionUnfavorite')
+                  : t('cardActionFavorite')}
+              </span>
+            </button>
 
             <button
               type="button"
@@ -1488,6 +1544,30 @@ export function LibraryView({
                   <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
                   <p className="leading-relaxed">
                     {t('basicDeleteSlotSwapWarning')}
+                  </p>
+                </div>
+              )}
+              {getBrowserTrialDeleteWarningKind(pendingDelete.id) === 'one-swap-remaining' && (
+                <div
+                  role="status"
+                  data-testid="browser-trial-delete-first-notice"
+                  className="p-3.5 rounded-2xl bg-[#38BDF8]/10 border border-[#38BDF8]/35 flex items-start gap-2.5 text-xs text-[#BAE6FD]"
+                >
+                  <Info className="w-4 h-4 text-[#38BDF8] shrink-0 mt-0.5" aria-hidden="true" />
+                  <p className="leading-relaxed">
+                    {t('browserTrialDeleteFirstNotice')}
+                  </p>
+                </div>
+              )}
+              {getBrowserTrialDeleteWarningKind(pendingDelete.id) === 'final-file' && (
+                <div
+                  role="alert"
+                  data-testid="browser-trial-delete-final-warning"
+                  className="p-3.5 rounded-2xl bg-rv-warning-soft border border-rv-warning/40 flex items-start gap-2.5 text-xs text-rv-warning"
+                >
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                  <p className="leading-relaxed">
+                    {t('browserTrialDeleteFinalWarning')}
                   </p>
                 </div>
               )}

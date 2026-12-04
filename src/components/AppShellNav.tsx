@@ -10,13 +10,14 @@ import {
   GraduationCap,
   Lock,
   LifeBuoy,
+  User,
 } from 'lucide-react';
 import { RobVoxLogo } from './RobVoxLogo';
 import { useAppInstall } from '../contexts/AppInstallContext';
 import { useI18n } from '../contexts/I18nContext';
 import type { ThemeProfile } from '../types/robvox';
 
-export type AppNavTab = 'shelf' | 'reader' | 'settings';
+export type AppNavTab = 'shelf' | 'reader' | 'profile' | 'settings';
 
 interface AppShellNavProps {
   activeTab: AppNavTab;
@@ -53,10 +54,18 @@ export function AppShellNav({
   const [themePopoverOpen, setThemePopoverOpen] = useState(false);
   const popoverRef = useRef<HTMLDivElement | null>(null);
 
-  const navItems: Array<{ id: AppNavTab; label: string; Icon: typeof Library }> = [
+  const desktopNavItems: Array<{ id: AppNavTab; label: string; Icon: typeof Library }> = [
     { id: 'shelf', label: t('navShelf'), Icon: Library },
     { id: 'reader', label: t('navReader'), Icon: BookOpen },
+    { id: 'profile', label: t('navProfile'), Icon: User },
     { id: 'settings', label: t('navSettings'), Icon: Settings },
+  ];
+
+  // Mobile Bottom Bar strictly excludes "Ajustes" (moved to top-right gear icon)
+  const mobileNavItems: Array<{ id: AppNavTab; label: string; Icon: typeof Library }> = [
+    { id: 'shelf', label: t('navShelf'), Icon: Library },
+    { id: 'reader', label: t('navReader'), Icon: BookOpen },
+    { id: 'profile', label: t('navProfile'), Icon: User },
   ];
 
   const themeQuickItems: Array<{
@@ -123,7 +132,7 @@ export function AppShellNav({
 
           {/* Primary Destinations */}
           <nav className="flex flex-col items-center gap-2 w-full px-2 pt-2" aria-label={t('navShelf')}>
-            {navItems.map(({ id, label, Icon }) => {
+            {desktopNavItems.map(({ id, label, Icon }) => {
               const isActive = activeTab === id;
               const disabled = id === 'reader' && !hasReaderBook;
               return (
@@ -302,7 +311,7 @@ export function AppShellNav({
         className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-rv-elevated/88 backdrop-blur-xl border-t border-rv-border pb-safe-bar select-none"
       >
         <div className="grid grid-cols-3 h-16 max-w-md mx-auto px-2">
-          {navItems.map(({ id, label, Icon }) => {
+          {mobileNavItems.map(({ id, label, Icon }) => {
             const isActive = activeTab === id;
             return (
               <button

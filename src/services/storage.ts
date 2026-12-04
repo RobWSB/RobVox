@@ -22,6 +22,12 @@ import type { AppConsentRecord } from '../utils/consentPolicy';
 import type { PdfAnnotationRecord } from '../utils/pdfHighlights';
 import type { OwnerAuthRecord } from './ownerAuth';
 import type { MonthlyPlanUsageState } from './planManager';
+import type { DeviceIdentityRecord, UserRegistrationRecord } from './deviceIdentity';
+import type {
+  ActiveBetaAccessRecord,
+  GeneratedBetaKeyHistoryEntry,
+} from './betaAccessService';
+import type { DistributionChannel } from '../config/distributionConfig';
 import {
   deleteSealedBlobFromOpfs,
   isEncryptedVaultEnvelope,
@@ -113,6 +119,16 @@ const PREFS_KEY = 'user-preferences';
 const CONSENT_KEY = 'app-consent';
 const OWNER_AUTH_KEY = 'owner-auth';
 const PLAN_USAGE_KEY = 'plan-usage';
+const DEVICE_IDENTITY_KEY = 'device-identity';
+const USER_REGISTRATION_KEY = 'user-registration';
+const BETA_ACCESS_KEY = 'beta-access';
+const OWNER_BETA_HISTORY_KEY = 'owner-beta-history';
+const OWNER_SIM_FLAGS_KEY = 'owner-sim-flags';
+
+export interface OwnerSimulationFlags {
+  simulatedChannel: DistributionChannel | null;
+  simulateOfficialAppInstalled: boolean;
+}
 
 let dbPromise: Promise<IDBPDatabase<RobVoxDBSchema>> | null = null;
 
@@ -318,6 +334,155 @@ export async function saveMonthlyPlanUsage(state: MonthlyPlanUsageState): Promis
     return;
   }
   await db.put('preferences', { ...(state as unknown as UserPreferences), key: PLAN_USAGE_KEY });
+}
+
+export async function getDeviceIdentityRecord(): Promise<DeviceIdentityRecord | null> {
+  try {
+    const db = await getDb();
+    const record = await db.get('preferences', DEVICE_IDENTITY_KEY);
+    if (!record) return null;
+    if (isSealedRow(record)) {
+      return await unsealJsonRecordFromVault<DeviceIdentityRecord>(record.sealed);
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveDeviceIdentityRecord(identity: DeviceIdentityRecord): Promise<void> {
+  await requestPersistentStorage();
+  const db = await getDb();
+  const sealed = await sealJsonRecordForVault(identity, 'rvx_device_id.dat');
+  if (sealed) {
+    await db.put('preferences', { key: DEVICE_IDENTITY_KEY, sealed });
+    return;
+  }
+  await db.put('preferences', {
+    ...(identity as unknown as UserPreferences),
+    key: DEVICE_IDENTITY_KEY,
+  });
+}
+
+export async function getUserRegistrationRecord(): Promise<UserRegistrationRecord | null> {
+  try {
+    const db = await getDb();
+    const record = await db.get('preferences', USER_REGISTRATION_KEY);
+    if (!record) return null;
+    if (isSealedRow(record)) {
+      return await unsealJsonRecordFromVault<UserRegistrationRecord>(record.sealed);
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveUserRegistrationRecord(reg: UserRegistrationRecord): Promise<void> {
+  await requestPersistentStorage();
+  const db = await getDb();
+  const sealed = await sealJsonRecordForVault(reg, 'rvx_user_reg.dat');
+  if (sealed) {
+    await db.put('preferences', { key: USER_REGISTRATION_KEY, sealed });
+    return;
+  }
+  await db.put('preferences', {
+    ...(reg as unknown as UserPreferences),
+    key: USER_REGISTRATION_KEY,
+  });
+}
+
+export async function getActiveBetaAccessRecord(): Promise<ActiveBetaAccessRecord | null> {
+  try {
+    const db = await getDb();
+    const record = await db.get('preferences', BETA_ACCESS_KEY);
+    if (!record) return null;
+    if (isSealedRow(record)) {
+      return await unsealJsonRecordFromVault<ActiveBetaAccessRecord>(record.sealed);
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveActiveBetaAccessRecord(
+  record: ActiveBetaAccessRecord | null
+): Promise<void> {
+  const db = await getDb();
+  if (!record) {
+    await db.delete('preferences', BETA_ACCESS_KEY);
+    return;
+  }
+  const sealed = await sealJsonRecordForVault(record, 'rvx_beta_access.dat');
+  if (sealed) {
+    await db.put('preferences', { key: BETA_ACCESS_KEY, sealed });
+    return;
+  }
+  await db.put('preferences', {
+    ...(record as unknown as UserPreferences),
+    key: BETA_ACCESS_KEY,
+  });
+}
+
+export async function getOwnerBetaHistory(): Promise<GeneratedBetaKeyHistoryEntry[]> {
+  try {
+    const db = await getDb();
+    const record = await db.get('preferences', OWNER_BETA_HISTORY_KEY);
+    if (!record || !isSealedRow(record)) return [];
+    const parsed = await unsealJsonRecordFromVault<GeneratedBetaKeyHistoryEntry[]>(record.sealed);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function saveOwnerBetaHistory(
+  entries: GeneratedBetaKeyHistoryEntry[]
+): Promise<void> {
+  const db = await getDb();
+  const sealed = await sealJsonRecordForVault(entries.slice(0, 50), 'rvx_owner_beta_hist.dat');
+  if (sealed) {
+    await db.put('preferences', { key: OWNER_BETA_HISTORY_KEY, sealed });
+    return;
+  }
+  await db.put('preferences', {
+    ...(entries as unknown as UserPreferences),
+    key: OWNER_BETA_HISTORY_KEY,
+  });
+}
+
+export async function getOwnerSimulationFlags(): Promise<OwnerSimulationFlags> {
+  try {
+    const db = await getDb();
+    const record = await db.get('preferences', OWNER_SIM_FLAGS_KEY);
+    if (!record || !isSealedRow(record)) {
+      return { simulatedChannel: null, simulateOfficialAppInstalled: false };
+    }
+    const parsed = await unsealJsonRecordFromVault<OwnerSimulationFlags>(record.sealed);
+    return {
+      simulatedChannel:
+        parsed?.simulatedChannel === 'web' || parsed?.simulatedChannel === 'play_store'
+          ? parsed.simulatedChannel
+          : null,
+      simulateOfficialAppInstalled: Boolean(parsed?.simulateOfficialAppInstalled),
+    };
+  } catch {
+    return { simulatedChannel: null, simulateOfficialAppInstalled: false };
+  }
+}
+
+export async function saveOwnerSimulationFlags(flags: OwnerSimulationFlags): Promise<void> {
+  const db = await getDb();
+  const sealed = await sealJsonRecordForVault(flags, 'rvx_owner_sim_flags.dat');
+  if (sealed) {
+    await db.put('preferences', { key: OWNER_SIM_FLAGS_KEY, sealed });
+    return;
+  }
+  await db.put('preferences', {
+    ...(flags as unknown as UserPreferences),
+    key: OWNER_SIM_FLAGS_KEY,
+  });
 }
 
 export async function getAllBooks(): Promise<BookRecord[]> {

@@ -43,6 +43,10 @@ export interface MonthlyPlanUsageState {
   cameraUsesThisMonth: number;
   /** Distinct translated page keys (`pdfHash:page:targetLang`) consumed this month in Basic plan (max 20) */
   translatedPageKeysThisMonth: string[];
+  /** Cumulative Free browser trial imports used (0, 1, or 2 — 1st file + 1 swap), persisted in encrypted vault */
+  browserTrialImportsUsed?: number;
+  /** Book IDs currently active on the Shelf from Free browser trial imports (max 1 active at a time) */
+  browserTrialActiveBookIds?: string[];
 }
 
 export function getCurrentCycleKey(date: Date = new Date()): string {
@@ -77,19 +81,36 @@ export function createInitialMonthlyUsage(
     offlineNarratedPageKeysThisMonth: [],
     cameraUsesThisMonth: 0,
     translatedPageKeysThisMonth: [],
+    browserTrialImportsUsed: 0,
+    browserTrialActiveBookIds: [],
   };
 }
 
 /**
  * Automatically resets monthly quotas and per-slot swap counters when `YYYY-MM` changes,
- * while preserving all books currently occupying Shelf slots.
+ * while preserving all books currently occupying Shelf slots and cumulative browser trial count.
  */
 export function rolloverMonthlyUsageIfNeeded(
   state: MonthlyPlanUsageState,
   currentCycleKey: string = getCurrentCycleKey()
 ): MonthlyPlanUsageState {
+  const normalizedBrowserUsed = Math.max(0, Math.floor(state.browserTrialImportsUsed ?? 0));
+  const normalizedTrialIds = Array.isArray(state.browserTrialActiveBookIds)
+    ? state.browserTrialActiveBookIds
+    : [];
+
   if (state.cycleKey === currentCycleKey) {
-    return state;
+    if (
+      state.browserTrialImportsUsed === normalizedBrowserUsed &&
+      Array.isArray(state.browserTrialActiveBookIds)
+    ) {
+      return state;
+    }
+    return {
+      ...state,
+      browserTrialImportsUsed: normalizedBrowserUsed,
+      browserTrialActiveBookIds: normalizedTrialIds,
+    };
   }
 
   return {
@@ -104,6 +125,8 @@ export function rolloverMonthlyUsageIfNeeded(
     offlineNarratedPageKeysThisMonth: [],
     cameraUsesThisMonth: 0,
     translatedPageKeysThisMonth: [],
+    browserTrialImportsUsed: normalizedBrowserUsed,
+    browserTrialActiveBookIds: [...normalizedTrialIds],
   };
 }
 
@@ -139,7 +162,17 @@ export function reconcileBasicSlotsWithBooks(
     changed = true;
   }
 
-  return changed ? { ...state, slots: nextSlots } : state;
+  const prevTrialIds = Array.isArray(state.browserTrialActiveBookIds)
+    ? state.browserTrialActiveBookIds
+    : [];
+  const nextTrialIds = prevTrialIds.filter((id) => bookSet.has(id));
+  if (nextTrialIds.length !== prevTrialIds.length) {
+    changed = true;
+  }
+
+  return changed
+    ? { ...state, slots: nextSlots, browserTrialActiveBookIds: nextTrialIds }
+    : state;
 }
 
 /**
@@ -351,13 +384,76 @@ export function recordBookDeletedFromBasicSlot(
     changed = true;
   }
 
+  const prevTrialIds = Array.isArray(state.browserTrialActiveBookIds)
+    ? state.browserTrialActiveBookIds
+    : [];
+  const nextTrialIds = prevTrialIds.filter((id) => id !== bookId);
+  if (nextTrialIds.length !== prevTrialIds.length) {
+    changed = true;
+  }
+
   return changed
     ? {
         ...state,
         slots: nextSlots,
         freeNarratedPagesByBook: nextFreeMap,
+        browserTrialActiveBookIds: nextTrialIds,
       }
     : state;
+}
+
+/**
+ * Records a user-imported PDF during the Free browser trial (1 active at a time, max 2 total).
+ */
+export function recordFreeBrowserTrialImport(
+  state: MonthlyPlanUsageState,
+  importedBookIds: ReadonlyArray<string>
+): MonthlyPlanUsageState {
+  if (importedBookIds.length === 0) return state;
+  const currentUsed = Math.max(0, Math.floor(state.browserTrialImportsUsed ?? 0));
+  const nextUsed = Math.min(
+    PLAN_CONFIG.browserTrialTotalLimit,
+    currentUsed + importedBookIds.length
+  );
+  const existingActive = Array.isArray(state.browserTrialActiveBookIds)
+    ? state.browserTrialActiveBookIds
+    : [];
+  const nextActive = Array.from(new Set([...existingActive, ...importedBookIds]));
+  return {
+    ...state,
+    browserTrialImportsUsed: nextUsed,
+    browserTrialActiveBookIds: nextActive,
+  };
+}
+
+export type BrowserTrialDeleteWarningKind = 'none' | 'one-swap-remaining' | 'final-file';
+
+/**
+ * Determines which honest confirmation notice to show before deleting a PDF in Free browser mode:
+ * - 'one-swap-remaining': deleting the 1st trial PDF (browserTrialImportsUsed === 1)
+ * - 'final-file': deleting the 2nd/final trial PDF (browserTrialImportsUsed >= 2)
+ * - 'none': starter demo book, installed app, or paid/Beta plan
+ */
+export function getFreeBrowserTrialDeleteWarning(params: {
+  plan: CommercialPlanId;
+  isInstalled: boolean;
+  state: MonthlyPlanUsageState;
+  bookId: string;
+}): BrowserTrialDeleteWarningKind {
+  if (params.plan !== 'free' || params.isInstalled) return 'none';
+  const activeIds = Array.isArray(params.state.browserTrialActiveBookIds)
+    ? params.state.browserTrialActiveBookIds
+    : [];
+  if (!activeIds.includes(params.bookId)) return 'none';
+
+  const used = Math.max(0, Math.floor(params.state.browserTrialImportsUsed ?? 0));
+  if (used >= PLAN_CONFIG.browserTrialTotalLimit) {
+    return 'final-file';
+  }
+  if (used === 1) {
+    return 'one-swap-remaining';
+  }
+  return 'none';
 }
 
 export interface QuotaConsumptionResult {
@@ -588,6 +684,7 @@ export function resetMonthlyCountersForTesting(
   state: MonthlyPlanUsageState,
   currentBookIds: ReadonlyArray<string>
 ): MonthlyPlanUsageState {
+  void state;
   return {
     cycleKey: getCurrentCycleKey(),
     slots: createInitialBasicSlots(currentBookIds),
@@ -595,5 +692,7 @@ export function resetMonthlyCountersForTesting(
     offlineNarratedPageKeysThisMonth: [],
     cameraUsesThisMonth: 0,
     translatedPageKeysThisMonth: [],
+    browserTrialImportsUsed: 0,
+    browserTrialActiveBookIds: [],
   };
 }

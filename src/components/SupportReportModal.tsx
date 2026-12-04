@@ -6,7 +6,7 @@
  */
 
 import { useEffect, useState, type FormEvent } from 'react';
-import { Bug, Camera, CheckCircle2, ShieldCheck, Trash2 } from 'lucide-react';
+import { Bug, Camera, CheckCircle2, Mail, ShieldCheck, Trash2 } from 'lucide-react';
 import { BottomSheet } from './BottomSheet';
 import { useI18n } from '../contexts/I18nContext';
 import type { TranslationDictionary } from '../utils/i18n';
@@ -43,6 +43,7 @@ export function SupportReportModal({
   const { t } = useI18n();
   const [category, setCategory] = useState<SupportIssueCategory>('audio-narration');
   const [description, setDescription] = useState('');
+  const [returnEmail, setReturnEmail] = useState('');
   const [includeScreenshot, setIncludeScreenshot] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [resultNotice, setResultNotice] = useState<{
@@ -53,6 +54,7 @@ export function SupportReportModal({
   useEffect(() => {
     if (!open) {
       setDescription('');
+      setReturnEmail('');
       setIncludeScreenshot(true);
       setResultNotice(null);
       setSubmitting(false);
@@ -67,6 +69,7 @@ export function SupportReportModal({
       const res = await submitSupportReport({
         category,
         description,
+        returnEmail: diagnostics.userIdentity ? undefined : returnEmail.trim() || undefined,
         includeScreenshot: includeScreenshot && Boolean(screenshotDataUrl),
         screenshotDataUrl: includeScreenshot ? screenshotDataUrl : null,
         diagnostics,
@@ -82,6 +85,8 @@ export function SupportReportModal({
       setSubmitting(false);
     }
   };
+
+  const registeredUser = diagnostics?.userIdentity ?? null;
 
   return (
     <BottomSheet
@@ -133,6 +138,30 @@ export function SupportReportModal({
           />
         </label>
 
+        {/* Unregistered Free users: optional return email (no forced registration) */}
+        {!registeredUser && (
+          <label className="block space-y-1.5" data-testid="support-free-return-email-field">
+            <span className="text-xs font-semibold text-rv-muted flex items-center gap-1.5">
+              <Mail className="w-3.5 h-3.5 text-rv-accent" aria-hidden="true" />
+              {t('supportOptionalEmailLabel')}
+            </span>
+            <input
+              type="email"
+              value={returnEmail}
+              onChange={(e) => setReturnEmail(e.target.value)}
+              placeholder={t('miniRegEmailPlaceholder')}
+              maxLength={160}
+              data-testid="support-return-email-input"
+              className="w-full min-h-[42px] px-3.5 rounded-xl bg-rv-surface border border-rv-border text-sm text-rv-text placeholder:text-rv-muted focus:outline-none focus:border-[#38BDF8]"
+            />
+            {diagnostics?.serialNumber && (
+              <p className="text-[11px] text-rv-muted leading-snug">
+                {t('supportSerialTaggedHint', { serial: diagnostics.serialNumber })}
+              </p>
+            )}
+          </label>
+        )}
+
         {/* Auto-captured RAM screenshot thumbnail */}
         {screenshotDataUrl && (
           <div
@@ -175,6 +204,20 @@ export function SupportReportModal({
                 <span>{t('supportScreenshotToggle')}</span>
               </label>
             </div>
+          </div>
+        )}
+
+        {/* Registered identity footer (Basic / Plus / Beta) */}
+        {registeredUser && diagnostics?.serialNumber && (
+          <div
+            data-testid="support-registered-identity-footer"
+            className="p-3 rounded-xl bg-rv-surface border border-rv-border text-[11px] text-rv-muted leading-relaxed"
+          >
+            {t('supportRegisteredIdentityFooter', {
+              name: registeredUser.name,
+              email: registeredUser.email,
+              serial: diagnostics.serialNumber,
+            })}
           </div>
         )}
 

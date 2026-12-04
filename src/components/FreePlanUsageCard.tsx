@@ -1,4 +1,4 @@
-import { Crown, Sparkles } from 'lucide-react';
+import { Crown, Lightbulb, Sparkles } from 'lucide-react';
 import { COMMERCIAL_PLAN_MATRIX } from '../config/planConfig';
 import { useAppInstall } from '../contexts/AppInstallContext';
 import { useI18n } from '../contexts/I18nContext';
@@ -14,6 +14,7 @@ export function FreePlanUsageCard({ variant = 'shelf' }: FreePlanUsageCardProps)
   const {
     activePlan,
     freeUsage,
+    browserTrialUsage,
     basicSlotInfo,
     monthlyUsage,
     openPlusLimitModal,
@@ -121,7 +122,71 @@ export function FreePlanUsageCard({ variant = 'shelf' }: FreePlanUsageCardProps)
     );
   }
 
-  // Free Plan (installed shows X/5 usage; browser shows compact plan pill only in settings)
+  // Free Plan in Browser (desktop/laptop or non-installed mobile web):
+  // 1 active PDF at a time, max 2 PDFs total (1 swap)
+  if (browserTrialUsage.visible) {
+    const statusLabel = browserTrialUsage.isExhausted
+      ? t('browserTrialStatusEnded')
+      : browserTrialUsage.isLastFileActive
+        ? t('browserTrialStatusLastFile')
+        : browserTrialUsage.importsUsed === 1
+          ? t('browserTrialStatusOneSwapLeft')
+          : t('browserTrialStatusInitial');
+
+    return (
+      <div
+        data-testid={`browser-trial-usage-${variant}`}
+        data-trial-used={browserTrialUsage.importsUsed}
+        data-trial-active={browserTrialUsage.activeFilesCount}
+        className={
+          variant === 'shelf'
+            ? 'rounded-2xl border border-rv-border/80 bg-rv-elevated/90 px-4 py-3 rv-card-shadow space-y-2 select-none'
+            : 'rounded-2xl border border-rv-border bg-rv-surface px-4 py-3.5 space-y-2 select-none'
+        }
+      >
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <p className="text-xs font-semibold text-rv-text" data-testid="browser-trial-status-label">
+            {statusLabel}
+          </p>
+          <button
+            type="button"
+            onClick={() => openPlusLimitModal()}
+            data-testid="browser-trial-compare-plans-btn"
+            className="inline-flex items-center gap-1 text-[11px] font-semibold text-rv-accent hover:underline shrink-0 cursor-pointer"
+          >
+            <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>{t('planCompareShortBtn')}</span>
+          </button>
+        </div>
+
+        <div
+          className="w-full h-1.5 rounded-full bg-rv-surface overflow-hidden border border-rv-border/40"
+          role="progressbar"
+          aria-label={statusLabel}
+          aria-valuemin={0}
+          aria-valuemax={browserTrialUsage.importsLimit}
+          aria-valuenow={browserTrialUsage.importsUsed}
+        >
+          <div
+            className="h-full rounded-full rv-brand-progress transition-[width] duration-300"
+            style={{ width: `${browserTrialUsage.percent}%` }}
+          />
+        </div>
+
+        {browserTrialUsage.isFirstImportPending && (
+          <p
+            data-testid="browser-trial-first-tip"
+            className="flex items-start gap-1.5 text-[11px] text-rv-muted leading-relaxed pt-0.5"
+          >
+            <Lightbulb className="w-3.5 h-3.5 text-[#38BDF8] shrink-0 mt-0.5" aria-hidden="true" />
+            <span>{t('browserTrialFirstImportTip')}</span>
+          </p>
+        )}
+      </div>
+    );
+  }
+
+  // Free Plan (installed shows X/5 usage; fallback for unexpected state)
   if (!freeUsage.visible) {
     if (variant !== 'settings') return null;
     return (

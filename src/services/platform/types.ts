@@ -11,6 +11,13 @@
  */
 
 import type { CommercialPlanId } from '../../config/planConfig';
+import type { DistributionChannel } from '../../config/distributionConfig';
+import type {
+  DeviceIdentityRecord,
+  TechnicalDeviceProfile,
+  UserRegistrationRecord,
+} from '../deviceIdentity';
+import type { OfficialAppDetectionResult } from '../nativeAppDetectionService';
 import type { EncryptedVaultEnvelope } from '../secureVault';
 
 export type RuntimePlatformId = 'web-pwa' | 'android-capacitor';
@@ -68,14 +75,56 @@ export interface SecureVaultAdapter {
   unsealPdf(envelope: EncryptedVaultEnvelope): Promise<Blob | null>;
 }
 
+export type BillingProviderKind = 'web_checkout' | 'google_play_billing';
+
 export interface SubscriptionBillingAdapter {
   readonly id: string;
-  isBillingEnabled(): boolean;
+  readonly providerKind: BillingProviderKind;
+  isBillingEnabled(channel?: DistributionChannel): boolean;
   getCurrentPlan(): CommercialPlanId;
-  requestPlanUpgrade(targetPlan: Exclude<CommercialPlanId, 'free'>): Promise<{
+  requestPlanUpgrade(
+    targetPlan: Exclude<CommercialPlanId, 'free'>,
+    options?: { channel?: DistributionChannel; hasRegistration?: boolean }
+  ): Promise<{
     started: boolean;
-    reason: 'coming-soon' | 'active' | 'error';
+    reason: 'coming-soon' | 'registration-required' | 'active' | 'error';
+    provider: BillingProviderKind;
   }>;
+}
+
+export interface DeviceIdentityAdapter {
+  readonly id: string;
+  getOrCreateIdentity(): Promise<DeviceIdentityRecord>;
+  getDeviceProfile(): Promise<TechnicalDeviceProfile>;
+}
+
+export interface UserRegistrationAdapter {
+  readonly id: string;
+  getRegistration(): Promise<UserRegistrationRecord | null>;
+  saveRegistration(record: UserRegistrationRecord): Promise<void>;
+}
+
+export interface EntitlementSyncAdapter {
+  readonly id: string;
+  isSyncEnabled(): boolean;
+  requestEmailVerificationCode(email: string): Promise<{
+    sent: boolean;
+    status: 'preparing' | 'sent' | 'invalid-email' | 'error';
+  }>;
+  verifyEmailCode(email: string, code: string): Promise<{
+    verified: boolean;
+    status: 'preparing' | 'verified' | 'invalid-code' | 'error';
+    entitledPlan?: CommercialPlanId;
+  }>;
+}
+
+export interface NativeAppBridgeAdapter {
+  readonly id: string;
+  getDistributionChannel(ownerSimulated?: DistributionChannel | null): DistributionChannel;
+  detectOfficialInstalledApp(options?: {
+    channel?: DistributionChannel;
+    simulateInstalled?: boolean;
+  }): Promise<OfficialAppDetectionResult>;
 }
 
 export interface RobVoxPlatformAdapters {
@@ -85,4 +134,8 @@ export interface RobVoxPlatformAdapters {
   backgroundMedia: BackgroundMediaAdapter;
   secureVault: SecureVaultAdapter;
   subscriptionBilling: SubscriptionBillingAdapter;
+  deviceIdentity: DeviceIdentityAdapter;
+  userRegistration: UserRegistrationAdapter;
+  entitlementSync: EntitlementSyncAdapter;
+  nativeAppBridge: NativeAppBridgeAdapter;
 }

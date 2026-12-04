@@ -7,10 +7,23 @@
 
 import { PLAN_CONFIG, type CommercialPlanId } from '../../config/planConfig';
 import {
+  DISTRIBUTION_CONFIG,
+  resolveDistributionChannel,
+  type DistributionChannel,
+} from '../../config/distributionConfig';
+import {
+  generateAppSerialNumber,
+  getDeviceProfile,
+  validateEmailFormat,
+  type DeviceIdentityRecord,
+  type UserRegistrationRecord,
+} from '../deviceIdentity';
+import {
   registerMediaSessionHandlers,
   updateMediaSessionMetadata,
   updateMediaSessionPlaybackState,
 } from '../mediaSession';
+import { detectInstalledOfficialApp } from '../nativeAppDetectionService';
 import {
   sealJsonRecordForVault,
   sealPdfBlobForVault,
@@ -19,9 +32,13 @@ import {
 } from '../secureVault';
 import type {
   BackgroundMediaAdapter,
+  DeviceIdentityAdapter,
+  EntitlementSyncAdapter,
+  NativeAppBridgeAdapter,
   RobVoxPlatformAdapters,
   SecureVaultAdapter,
   SubscriptionBillingAdapter,
+  UserRegistrationAdapter,
   VoiceModelStorageAdapter,
   VoicePlaybackAdapter,
 } from './types';
@@ -149,18 +166,89 @@ export const webSecureVaultAdapter: SecureVaultAdapter = {
 };
 
 export const webSubscriptionBillingAdapter: SubscriptionBillingAdapter = {
-  id: 'web-billing-locked',
-  isBillingEnabled() {
-    return PLAN_CONFIG.subscriptionsEnabled;
+  id: 'hybrid-billing-locked',
+  providerKind: 'web_checkout',
+  isBillingEnabled(channel: DistributionChannel = 'web') {
+    if (channel === 'play_store') {
+      return DISTRIBUTION_CONFIG.playBillingEnabled;
+    }
+    return PLAN_CONFIG.subscriptionsEnabled && DISTRIBUTION_CONFIG.webCheckoutEnabled;
   },
   getCurrentPlan() {
     return PLAN_CONFIG.defaultUserPlan;
   },
-  async requestPlanUpgrade(_targetPlan: Exclude<CommercialPlanId, 'free'>) {
-    if (!PLAN_CONFIG.subscriptionsEnabled) {
-      return { started: false, reason: 'coming-soon' };
+  async requestPlanUpgrade(
+    _targetPlan: Exclude<CommercialPlanId, 'free'>,
+    options?: { channel?: DistributionChannel; hasRegistration?: boolean }
+  ) {
+    const channel = options?.channel ?? resolveDistributionChannel();
+    const provider = channel === 'play_store' ? 'google_play_billing' : 'web_checkout';
+    if (!options?.hasRegistration) {
+      return { started: false, reason: 'registration-required', provider };
     }
-    return { started: false, reason: 'coming-soon' };
+    if (!this.isBillingEnabled(channel)) {
+      return { started: false, reason: 'coming-soon', provider };
+    }
+    return { started: false, reason: 'coming-soon', provider };
+  },
+};
+
+export const webDeviceIdentityAdapter: DeviceIdentityAdapter = {
+  id: 'web-vault-device-identity',
+  async getOrCreateIdentity(): Promise<DeviceIdentityRecord> {
+    return {
+      serialNumber: generateAppSerialNumber(),
+      installedAt: Date.now(),
+    };
+  },
+  getDeviceProfile,
+};
+
+export const webUserRegistrationAdapter: UserRegistrationAdapter = {
+  id: 'web-vault-user-registration',
+  async getRegistration(): Promise<UserRegistrationRecord | null> {
+    return null;
+  },
+  async saveRegistration(_record: UserRegistrationRecord): Promise<void> {
+    // Vault persistence is handled via storage.ts in AppInstallContext
+  },
+};
+
+export const webEntitlementSyncAdapter: EntitlementSyncAdapter = {
+  id: 'web-entitlement-sync-preparing',
+  isSyncEnabled() {
+    return DISTRIBUTION_CONFIG.cloudEntitlementSyncEnabled;
+  },
+  async requestEmailVerificationCode(email: string) {
+    if (!validateEmailFormat(email)) {
+      return { sent: false, status: 'invalid-email' };
+    }
+    if (!DISTRIBUTION_CONFIG.cloudEntitlementSyncEnabled) {
+      return { sent: false, status: 'preparing' };
+    }
+    return { sent: false, status: 'preparing' };
+  },
+  async verifyEmailCode(email: string, code: string) {
+    if (!validateEmailFormat(email) || !/^\d{6}$/.test(code.trim())) {
+      return { verified: false, status: 'invalid-code' };
+    }
+    if (!DISTRIBUTION_CONFIG.cloudEntitlementSyncEnabled) {
+      return { verified: false, status: 'preparing' };
+    }
+    return { verified: false, status: 'preparing' };
+  },
+};
+
+export const webNativeAppBridgeAdapter: NativeAppBridgeAdapter = {
+  id: 'web-play-bridge',
+  getDistributionChannel(ownerSimulated?: DistributionChannel | null) {
+    return resolveDistributionChannel({ ownerSimulatedChannel: ownerSimulated });
+  },
+  async detectOfficialInstalledApp(options) {
+    return detectInstalledOfficialApp({
+      channel: options?.channel ?? resolveDistributionChannel(),
+      simulateInstalled: options?.simulateInstalled ?? false,
+    });
   },
 };
 
@@ -171,6 +259,10 @@ let activeAdapters: RobVoxPlatformAdapters = {
   backgroundMedia: webBackgroundMediaAdapter,
   secureVault: webSecureVaultAdapter,
   subscriptionBilling: webSubscriptionBillingAdapter,
+  deviceIdentity: webDeviceIdentityAdapter,
+  userRegistration: webUserRegistrationAdapter,
+  entitlementSync: webEntitlementSyncAdapter,
+  nativeAppBridge: webNativeAppBridgeAdapter,
 };
 
 export function getPlatformAdapters(): RobVoxPlatformAdapters {

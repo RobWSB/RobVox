@@ -16,6 +16,7 @@ import { InstallBanner } from './components/InstallBanner';
 import { InteractiveTutorialModal } from './components/InteractiveTutorialModal';
 import { ModuleUpgradeModal } from './components/ModuleUpgradeModal';
 import { PermissionsConsentModal } from './components/PermissionsConsentModal';
+import { ProfileModal } from './components/ProfileModal';
 import { SplashScreen } from './components/SplashScreen';
 import { ToastHost, type ToastMessage } from './components/ToastHost';
 import {
@@ -185,6 +186,7 @@ function RobVoxShell({
   const appInstall = useAppInstall();
   const { t } = useI18n();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [profileOpen, setProfileOpen] = useState(false);
   const [cameraReaderOpen, setCameraReaderOpen] = useState(false);
   const [cameraConsentAcknowledged, setCameraConsentAcknowledged] = useState(false);
   const [pendingModuleGate, setPendingModuleGate] = useState<{
@@ -261,6 +263,7 @@ function RobVoxShell({
     !activeReader &&
     !miniPlayerBook &&
     !settingsOpen &&
+    !profileOpen &&
     !tutorialOpen &&
     !cameraReaderOpen &&
     !splashVisible &&
@@ -268,12 +271,23 @@ function RobVoxShell({
     !loadingLibrary &&
     !appInstall.installGateOpen &&
     !appInstall.plusLimitOpen &&
+    !appInstall.browserTrialSlotNoticeOpen &&
     appInstall.shouldShowBanner;
 
   const openGateForReason = (
-    reason: 'none' | 'install-required' | 'plus-limit-reached' | 'basic-slots-limit-reached'
+    reason:
+      | 'none'
+      | 'install-required'
+      | 'browser-trial-slot-occupied'
+      | 'browser-trial-exhausted'
+      | 'plus-limit-reached'
+      | 'basic-slots-limit-reached'
   ) => {
-    if (reason === 'install-required') {
+    if (reason === 'browser-trial-slot-occupied') {
+      appInstall.openBrowserTrialSlotNotice();
+    } else if (reason === 'browser-trial-exhausted') {
+      appInstall.openPlusLimitModal('pdf-import', 'browser-trial-exhausted');
+    } else if (reason === 'install-required') {
       appInstall.openInstallGate();
     } else if (reason === 'plus-limit-reached' || reason === 'basic-slots-limit-reached') {
       appInstall.openPlusLimitModal('pdf-import');
@@ -316,17 +330,28 @@ function RobVoxShell({
 
   const activeNavTab: AppNavTab = settingsOpen
     ? 'settings'
-    : activeReader
-      ? 'reader'
-      : 'shelf';
+    : profileOpen
+      ? 'profile'
+      : activeReader
+        ? 'reader'
+        : 'shelf';
 
   const handleSelectNavTab = (tab: AppNavTab) => {
     if (tab === 'settings') {
+      setProfileOpen(false);
       onOpenSettings();
+      return;
+    }
+    if (tab === 'profile') {
+      if (settingsOpen) onCloseSettings();
+      setProfileOpen(true);
       return;
     }
     if (settingsOpen) {
       onCloseSettings();
+    }
+    if (profileOpen) {
+      setProfileOpen(false);
     }
     if (tab === 'shelf') {
       if (activeReader) {
@@ -410,10 +435,10 @@ function RobVoxShell({
             }
             onChangeViewMode={(libraryView) => onUpdatePreferences({ libraryView })}
             onOpenTutorial={onOpenTutorial}
+            onOpenSettings={onOpenSettings}
             onOpenCameraReader={handleRequestOpenCamera}
             onUpgradeToFullEdition={handleRequestFullEditionUpgrade}
             onDismissFullEditionInvite={handleDismissFullEditionInvite}
-            onOpenSupport={handleOpenSupportFromShelf}
           />
 
           {/* Spotify-style Floating Mini-Player when returning to Shelf with active/paused audio */}
@@ -472,6 +497,13 @@ function RobVoxShell({
         onRequestFullUpgrade={handleRequestFullEditionUpgrade}
       />
 
+      <ProfileModal
+        open={profileOpen}
+        onClose={() => setProfileOpen(false)}
+        onOpenSettings={onOpenSettings}
+        onOpenSupport={handleOpenSupportFromShelf}
+      />
+
       <InteractiveTutorialModal open={tutorialOpen} onClose={onCloseTutorial} />
 
       <ModuleUpgradeModal
@@ -527,6 +559,16 @@ function InstallBridge({
     >
       {children}
     </AppInstallProvider>
+  );
+}
+
+function SplashBridge({ onFinish }: { onFinish: () => void }) {
+  const { userRegistration } = useAppInstall();
+  return (
+    <SplashScreen
+      onFinish={onFinish}
+      userFirstName={userRegistration?.firstName ?? null}
+    />
   );
 }
 
@@ -1136,7 +1178,7 @@ export default function App() {
             />
 
             {/* Step 1 of Launch Flow: Animated Splash Screen with dynamic time-of-day shimmer greeting */}
-            {splashVisible && <SplashScreen onFinish={() => setSplashVisible(false)} />}
+            {splashVisible && <SplashBridge onFinish={() => setSplashVisible(false)} />}
 
             {/* Step 2 of Launch Flow / Pre-Install Gate: Commercial Permissions & Legal Consent Modal */}
             <PermissionsConsentModal

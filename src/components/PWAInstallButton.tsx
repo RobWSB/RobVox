@@ -1,5 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Download, Smartphone, WifiOff } from 'lucide-react';
+import {
+  DISTRIBUTION_CONFIG,
+  shouldRedirectWebInstallToPlayStore,
+} from '../config/distributionConfig';
 import { useAppInstall } from '../contexts/AppInstallContext';
 import { useI18n } from '../contexts/I18nContext';
 
@@ -30,34 +34,55 @@ interface PWAInstallButtonProps {
 
 /**
  * Reusable browser-only install button backed by the shared AppInstallContext.
- * Automatically hides itself whenever RobVox is already running installed.
+ * Automatically hides itself whenever RobVox is already running installed or inside Play Store.
  */
 export function PWAInstallButton({ variant = 'header' }: PWAInstallButtonProps) {
-  const { isInstalled, isPrompting, shouldShowBanner, triggerInstall } = useAppInstall();
+  const {
+    isInstalled,
+    isDesktopDevice,
+    isPrompting,
+    shouldShowBanner,
+    triggerInstall,
+    distributionChannel,
+  } = useAppInstall();
   const { t } = useI18n();
 
-  // Never show install UI when already running installed in standalone mode
-  if (isInstalled) {
+  // Never show install UI when already running installed or inside the Play Store app
+  if (isInstalled || distributionChannel === 'play_store') {
     return null;
   }
 
-  // Avoid duplicate install buttons while the first-visit floating banner is already visible
-  if (variant === 'header' && shouldShowBanner) {
+  // On desktop/laptop computers, use directly in browser without header install clutter
+  // (keeps only the discreet optional shortcut inside Settings)
+  if (variant === 'header' && (shouldShowBanner || isDesktopDevice)) {
     return null;
   }
+
+  const redirectToPlayStore = shouldRedirectWebInstallToPlayStore(
+    distributionChannel,
+    undefined,
+    isDesktopDevice
+  );
+  const handleInstallAction = () => {
+    if (redirectToPlayStore && DISTRIBUTION_CONFIG.playStoreUrl) {
+      window.location.href = DISTRIBUTION_CONFIG.playStoreUrl;
+      return;
+    }
+    void triggerInstall();
+  };
 
   if (variant === 'header') {
     return (
       <button
         type="button"
         disabled={isPrompting}
-        onClick={() => void triggerInstall()}
+        onClick={handleInstallAction}
         aria-label={t('installBtn')}
         data-testid="header-install-button"
         className="hidden md:inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3.5 rounded-2xl border border-rv-border bg-rv-surface text-xs font-semibold text-rv-text hover:bg-rv-hover active:scale-95 transition-transform whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
       >
         <Download className="w-4 h-4 shrink-0 text-rv-accent" aria-hidden="true" />
-        <span>{t('installBtn')}</span>
+        <span>{redirectToPlayStore ? t('plansOpenPlayStoreBtn') : t('installBtn')}</span>
       </button>
     );
   }
@@ -66,12 +91,18 @@ export function PWAInstallButton({ variant = 'header' }: PWAInstallButtonProps) 
     <button
       type="button"
       disabled={isPrompting}
-      onClick={() => void triggerInstall()}
+      onClick={handleInstallAction}
       data-testid="settings-install-button"
       className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-2xl rv-brand-cta text-xs font-semibold active:scale-95 transition-transform whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
     >
       <Smartphone className="w-4 h-4 shrink-0" aria-hidden="true" />
-      <span>{isPrompting ? t('installBtnOpening') : t('installInDevice')}</span>
+      <span>
+        {isPrompting
+          ? t('installBtnOpening')
+          : redirectToPlayStore
+            ? t('plansOpenPlayStoreBtn')
+            : t('installInDevice')}
+      </span>
     </button>
   );
 }

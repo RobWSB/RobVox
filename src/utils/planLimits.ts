@@ -21,11 +21,14 @@ export type { CommercialPlanId, PlanStatus };
 export type ImportGateReason =
   | 'none'
   | 'install-required'
+  | 'browser-trial-slot-occupied'
+  | 'browser-trial-exhausted'
   | 'plus-limit-reached'
   | 'basic-slots-limit-reached';
 
 export const PLAN_LIMITS_CONFIG = {
   browserImportLimit: PLAN_CONFIG.browserImportLimit,
+  browserTrialTotalLimit: PLAN_CONFIG.browserTrialTotalLimit,
   installedImportLimit: PLAN_CONFIG.installedImportLimit,
   basicSimultaneousSlots: PLAN_CONFIG.basicSimultaneousSlots,
   basicMonthlySwapsPerSlot: PLAN_CONFIG.basicMonthlySwapsPerSlot,
@@ -133,6 +136,8 @@ export function evaluateImportAccess(params: {
   incomingFileCount?: number;
   monthlyUsage?: MonthlyPlanUsageState | null;
   currentShelfBookCount?: number;
+  /** Number of currently active user-imported trial PDFs on the Shelf in Free browser mode */
+  activeBrowserTrialBooksCount?: number;
 }): ImportAccessEvaluation {
   const incoming = Math.max(1, Math.floor(params.incomingFileCount ?? 1));
   const normalized = normalizePlanId(params.planStatus);
@@ -192,27 +197,58 @@ export function evaluateImportAccess(params: {
     };
   }
 
-  // Free plan
+  // Free plan in browser (desktop/laptop or non-installed mobile web):
+  // 1 active PDF at a time, maximum 2 PDFs imported in total (1st file + 1 swap)
   if (!params.isInstalled) {
-    const used = Math.max(0, params.browserImportsCount);
-    const remaining = Math.max(0, PLAN_LIMITS_CONFIG.browserImportLimit - used);
+    const usedTotal = Math.max(
+      0,
+      params.monthlyUsage?.browserTrialImportsUsed ?? params.browserImportsCount
+    );
+    const activeTrialCount = Math.max(
+      0,
+      params.activeBrowserTrialBooksCount ??
+        (params.monthlyUsage?.browserTrialActiveBookIds?.length ?? (usedTotal > 0 ? 1 : 0))
+    );
+    const maxTotal = PLAN_LIMITS_CONFIG.browserTrialTotalLimit;
+    const maxActive = PLAN_LIMITS_CONFIG.browserImportLimit;
 
-    if (remaining <= 0) {
+    // Trial completely finished (2 of 2 imports already used) -> open Plans modal (Basic / Plus)
+    if (usedTotal >= maxTotal) {
       return {
         allowed: false,
         maxFilesToProcess: 0,
-        gateReason: 'install-required',
-        gateAfterBatch: 'install-required',
+        gateReason: 'browser-trial-exhausted',
+        gateAfterBatch: 'browser-trial-exhausted',
         remainingSlots: 0,
       };
     }
 
+    // 1st file still active on Shelf while 1 swap remains -> ask user to delete current PDF or see plans
+    if (activeTrialCount >= maxActive) {
+      return {
+        allowed: false,
+        maxFilesToProcess: 0,
+        gateReason: 'browser-trial-slot-occupied',
+        gateAfterBatch: 'browser-trial-slot-occupied',
+        remainingSlots: 0,
+      };
+    }
+
+    // Can import exactly 1 PDF now
+    const remainingTotalAfterThis = maxTotal - (usedTotal + 1);
+    const batchGate: ImportGateReason =
+      incoming > 1
+        ? remainingTotalAfterThis > 0
+          ? 'browser-trial-slot-occupied'
+          : 'browser-trial-exhausted'
+        : 'none';
+
     return {
       allowed: true,
-      maxFilesToProcess: Math.min(remaining, incoming),
+      maxFilesToProcess: 1,
       gateReason: 'none',
-      gateAfterBatch: incoming > remaining ? 'install-required' : 'none',
-      remainingSlots: remaining,
+      gateAfterBatch: batchGate,
+      remainingSlots: 1,
     };
   }
 
@@ -266,5 +302,46 @@ export function getInstalledFreeUsage(params: {
     percent,
     isLimitReached: used >= limit,
     label: `Plano Free • ${used} de ${limit} arquivos usados`,
+  };
+}
+
+export interface BrowserFreeTrialUsageInfo {
+  visible: boolean;
+  importsUsed: number;
+  importsLimit: number;
+  activeFilesCount: number;
+  swapsRemaining: number;
+  isFirstImportPending: boolean;
+  isLastFileActive: boolean;
+  isExhausted: boolean;
+  percent: number;
+}
+
+export function getFreeBrowserTrialUsage(params: {
+  planStatus: PlanStatus;
+  isInstalled: boolean;
+  browserTrialImportsUsed: number;
+  activeBrowserTrialBooksCount: number;
+}): BrowserFreeTrialUsageInfo {
+  const normalized = normalizePlanId(params.planStatus);
+  const visible = normalized === 'free' && !params.isInstalled;
+  const limit = PLAN_LIMITS_CONFIG.browserTrialTotalLimit;
+  const used = Math.min(limit, Math.max(0, Math.floor(params.browserTrialImportsUsed)));
+  const activeCount = Math.max(0, Math.floor(params.activeBrowserTrialBooksCount));
+  const swapsRemaining = used === 0 ? 1 : Math.max(0, limit - used);
+  const isExhausted = used >= limit && activeCount === 0;
+  const isLastFileActive = used >= limit && activeCount > 0;
+  const percent = Math.min(100, Math.round((used / limit) * 100));
+
+  return {
+    visible,
+    importsUsed: used,
+    importsLimit: limit,
+    activeFilesCount: activeCount,
+    swapsRemaining,
+    isFirstImportPending: used === 0,
+    isLastFileActive,
+    isExhausted,
+    percent,
   };
 }

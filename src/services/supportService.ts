@@ -11,7 +11,9 @@
  */
 
 import { PLAN_CONFIG, type CommercialPlanId } from '../config/planConfig';
+import type { DistributionChannel } from '../config/distributionConfig';
 import { SUPPORT_CONFIG } from '../config/supportConfig';
+import type { TechnicalDeviceProfile } from './deviceIdentity';
 import type { AppBundleEdition } from '../utils/appEdition';
 import type { SupportedUiLanguage } from '../utils/i18n';
 
@@ -23,15 +25,27 @@ export type SupportIssueCategory =
   | 'camera'
   | 'other';
 
+export type DiagnosticPlanTier = CommercialPlanId | 'beta';
+
+export interface SanitizedUserIdentity {
+  name: string;
+  email: string;
+}
+
 export interface SanitizedAppDiagnostics {
   appVersion: string;
-  activePlan: CommercialPlanId;
+  serialNumber: string;
+  activePlan: DiagnosticPlanTier;
+  betaExpiresAtIso: string | null;
+  distributionChannel: DistributionChannel;
   appBundleEdition: AppBundleEdition;
   uiLanguage: SupportedUiLanguage;
   isOnline: boolean;
   activeVoiceEngine: string;
   currentScreen: string;
   viewport: string;
+  deviceProfile: TechnicalDeviceProfile | null;
+  userIdentity: SanitizedUserIdentity | null;
   userAgentSummary: string;
   capturedAtIso: string;
   recentErrors: string[];
@@ -40,6 +54,7 @@ export interface SanitizedAppDiagnostics {
 export interface SupportReportPayload {
   category: SupportIssueCategory;
   description: string;
+  returnEmail?: string;
   includeScreenshot: boolean;
   screenshotDataUrl: string | null;
   diagnostics: SanitizedAppDiagnostics;
@@ -94,11 +109,16 @@ export function installAppErrorCapture(): void {
 }
 
 export function collectSafeDiagnostics(input: {
-  activePlan: CommercialPlanId;
+  serialNumber: string;
+  activePlan: DiagnosticPlanTier;
+  betaExpiresAtIso?: string | null;
+  distributionChannel: DistributionChannel;
   appBundleEdition: AppBundleEdition;
   uiLanguage: SupportedUiLanguage;
   activeVoiceEngine: string;
   currentScreen: string;
+  deviceProfile?: TechnicalDeviceProfile | null;
+  userIdentity?: SanitizedUserIdentity | null;
 }): SanitizedAppDiagnostics {
   const ua = typeof navigator !== 'undefined' ? navigator.userAgent : 'unknown';
   const viewport =
@@ -106,13 +126,18 @@ export function collectSafeDiagnostics(input: {
 
   return {
     appVersion: PLAN_CONFIG.appVersion,
+    serialNumber: input.serialNumber,
     activePlan: input.activePlan,
+    betaExpiresAtIso: input.betaExpiresAtIso ?? null,
+    distributionChannel: input.distributionChannel,
     appBundleEdition: input.appBundleEdition,
     uiLanguage: input.uiLanguage,
     isOnline: typeof navigator !== 'undefined' ? navigator.onLine : true,
     activeVoiceEngine: input.activeVoiceEngine,
     currentScreen: input.currentScreen,
     viewport,
+    deviceProfile: input.deviceProfile ?? null,
+    userIdentity: input.userIdentity ?? null,
     userAgentSummary: ua.slice(0, 140),
     capturedAtIso: new Date().toISOString(),
     recentErrors: [...recentErrorBuffer],
@@ -240,6 +265,7 @@ export async function submitSupportReport(
       body: JSON.stringify({
         category: payload.category,
         description: payload.description.trim(),
+        returnEmail: payload.returnEmail?.trim() || null,
         screenshotDataUrl: payload.includeScreenshot ? payload.screenshotDataUrl : null,
         diagnostics: payload.diagnostics,
       }),

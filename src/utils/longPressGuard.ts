@@ -6,7 +6,7 @@
  */
 
 export const LONG_PRESS_DURATION_MS = 450;
-export const LONG_PRESS_MOVE_TOLERANCE_PX = 10;
+export const LONG_PRESS_MOVE_TOLERANCE_PX = 8;
 
 export interface Point2D {
   x: number;
@@ -14,8 +14,8 @@ export interface Point2D {
 }
 
 /**
- * Returns true if pointer/touch moved past the scroll-safe tolerance (~10px),
- * meaning any pending long-press must be canceled immediately.
+ * Returns true if pointer/touch moved past the scroll-safe tolerance (8px),
+ * meaning any pending long-press must be canceled immediately so mobile scroll is never blocked.
  */
 export function hasExceededLongPressMoveTolerance(
   start: Point2D,

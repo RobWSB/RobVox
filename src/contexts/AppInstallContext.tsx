@@ -36,13 +36,23 @@ import {
   evaluateImportAccess,
   evaluatePiperVoiceAccess,
   evaluatePlusVoiceAccess,
+  getFreeBrowserTrialUsage,
   getInstalledFreeUsage,
   parseImportCounter,
+  type BrowserFreeTrialUsageInfo,
   type ImportAccessEvaluation,
   type InstalledFreeUsageInfo,
   type PlusVoiceAccessEvaluation,
 } from '../utils/planLimits';
 import { PLAN_CONFIG, type CommercialPlanId } from '../config/planConfig';
+import {
+  DISTRIBUTION_CONFIG,
+  detectIsDesktopDevice,
+  getDetectedEnvironmentLabel,
+  resolveDistributionChannel,
+  shouldRedirectWebInstallToPlayStore,
+  type DistributionChannel,
+} from '../config/distributionConfig';
 import {
   checkAndConsumeCameraCapture,
   checkAndConsumeFreeNarrationPage,
@@ -53,14 +63,17 @@ import {
   evaluateFeatureAccess,
   getCurrentCycleKey,
   getEffectivePlan,
+  getFreeBrowserTrialDeleteWarning,
   hasReachedFreeNarrationLimitForNextPage,
   reconcileBasicSlotsWithBooks,
   recordBookDeletedFromBasicSlot,
   recordBookImportedIntoBasicSlot,
+  recordFreeBrowserTrialImport,
   resetMonthlyCountersForTesting,
   rolloverMonthlyUsageIfNeeded,
   shouldWarnBeforeDeletingBookInBasic,
   type BasicSlotAvailability,
+  type BrowserTrialDeleteWarningKind,
   type CommercialFeatureId,
   type FeatureAccessResult,
   type MonthlyPlanUsageState,
@@ -76,10 +89,37 @@ import {
   type OwnerAuthRecord,
 } from '../services/ownerAuth';
 import {
+  generateAppSerialNumber,
+  getDeviceProfile,
+  type DeviceIdentityRecord,
+  type UserRegistrationRecord,
+} from '../services/deviceIdentity';
+import {
+  generateBetaKey,
+  isBetaAccessActive,
+  validateBetaKey,
+  type ActiveBetaAccessRecord,
+  type BetaDurationDays,
+  type BetaKeyValidationStatus,
+  type GeneratedBetaKeyHistoryEntry,
+} from '../services/betaAccessService';
+import { detectInstalledOfficialApp } from '../services/nativeAppDetectionService';
+import {
+  getActiveBetaAccessRecord,
+  getDeviceIdentityRecord,
   getMonthlyPlanUsage,
   getOwnerAuthRecord,
+  getOwnerBetaHistory,
+  getOwnerSimulationFlags,
+  getUserRegistrationRecord,
+  saveActiveBetaAccessRecord,
+  saveDeviceIdentityRecord,
   saveMonthlyPlanUsage,
   saveOwnerAuthRecord,
+  saveOwnerBetaHistory,
+  saveOwnerSimulationFlags,
+  saveUserRegistrationRecord,
+  type OwnerSimulationFlags,
 } from '../services/storage';
 import {
   captureAppScreenshot,
@@ -92,6 +132,10 @@ import { InstallGateModal } from '../components/InstallGateModal';
 import { PlusLimitModal } from '../components/PlusLimitModal';
 import { OwnerAccessModal } from '../components/OwnerAccessModal';
 import { SupportReportModal } from '../components/SupportReportModal';
+import { MiniRegistrationModal } from '../components/MiniRegistrationModal';
+import { BetaActivationModal } from '../components/BetaActivationModal';
+import { SubscriberLoginModal } from '../components/SubscriberLoginModal';
+import { OfficialAppInstalledModal } from '../components/OfficialAppInstalledModal';
 import { RobVoxLogo } from '../components/RobVoxLogo';
 import { useI18n } from './I18nContext';
 import type { AppBundleEdition } from '../utils/appEdition';
@@ -100,15 +144,22 @@ const BANNER_DISMISS_STORAGE_KEY = 'robvox_install_banner_dismissed_until';
 
 interface AppInstallContextValue {
   isInstalled: boolean;
+  isDesktopDevice: boolean;
+  detectedEnvironmentLabel: string;
   isOnline: boolean;
   hasNativePrompt: boolean;
   platform: InstallPlatform;
-  /** Active effective plan (`free` | `basic` | `plus`, factoring Owner Simulator) */
+  /** Active effective plan (`free` | `basic` | `plus`, factoring Owner Simulator & Beta Tester) */
   planStatus: CommercialPlanId;
   activePlan: CommercialPlanId;
   realPlan: CommercialPlanId;
   ownerModeActive: boolean;
   ownerAuthRecord: OwnerAuthRecord | null;
+  serialNumber: string;
+  userRegistration: UserRegistrationRecord | null;
+  betaAccess: ActiveBetaAccessRecord | null;
+  isBetaActive: boolean;
+  distributionChannel: DistributionChannel;
   monthlyUsage: MonthlyPlanUsageState;
   basicSlotInfo: BasicSlotAvailability;
   piperVoiceAccess: { allowed: boolean; requiredPlan: 'basic' | null; lockedReason: string | null };
@@ -116,15 +167,29 @@ interface AppInstallContextValue {
   shouldShowBanner: boolean;
   isPrompting: boolean;
   browserImportsCount: number;
+  browserTrialImportsUsed: number;
   installedImportsCount: number;
   freeUsage: InstalledFreeUsageInfo;
+  browserTrialUsage: BrowserFreeTrialUsageInfo;
   installGateOpen: boolean;
   plusLimitOpen: boolean;
+  browserTrialSlotNoticeOpen: boolean;
   openInstallGate: () => void;
   closeInstallGate: () => void;
-  openPlusLimitModal: (highlightedFeature?: CommercialFeatureId) => void;
+  openPlusLimitModal: (
+    highlightedFeature?: CommercialFeatureId,
+    customBanner?: 'browser-trial-exhausted' | null
+  ) => void;
   closePlusLimitModal: () => void;
+  openBrowserTrialSlotNotice: () => void;
+  closeBrowserTrialSlotNotice: () => void;
   openOwnerModal: () => void;
+  openMiniRegistrationModal: (options?: {
+    contextSubtitle?: string;
+    onCompleted?: (record: UserRegistrationRecord) => void;
+  }) => void;
+  openBetaActivationModal: () => void;
+  openSubscriberLoginModal: () => void;
   openSupportModal: (params?: {
     currentScreen?: string;
     activeVoiceEngine?: string;
@@ -139,6 +204,7 @@ interface AppInstallContextValue {
   recordDeletedBook: (bookId: string) => void;
   syncShelfBooksToSlots: (bookIds: string[]) => void;
   checkDeleteSlotSwapWarning: (bookId: string) => boolean;
+  getBrowserTrialDeleteWarningKind: (bookId: string) => BrowserTrialDeleteWarningKind;
   consumeFreeNarrationPage: (bookId: string, pageNumber: number) => QuotaConsumptionResult;
   hasReachedFreeNarrationLimitNext: (bookId: string, nextPageNumber: number) => boolean;
   consumeOfflineNarrationPage: (pageKey: string) => QuotaConsumptionResult;
@@ -210,24 +276,48 @@ export function AppInstallProvider({
     readPersistedImportCount(INSTALLED_IMPORTS_STORAGE_KEY)
   );
 
-  // Encrypted vault state for Owner Mode and Monthly 3-Plan Usage
+  // Encrypted vault state for Identity, Registration, Beta Access, Owner Mode & Monthly Usage
+  const [deviceIdentity, setDeviceIdentity] = useState<DeviceIdentityRecord | null>(null);
+  const [userRegistration, setUserRegistration] = useState<UserRegistrationRecord | null>(null);
+  const [betaAccess, setBetaAccess] = useState<ActiveBetaAccessRecord | null>(null);
+  const [betaExpiredNoticeOpen, setBetaExpiredNoticeOpen] = useState(false);
   const [ownerAuthRecord, setOwnerAuthRecord] = useState<OwnerAuthRecord | null>(null);
+  const [ownerBetaHistory, setOwnerBetaHistory] = useState<GeneratedBetaKeyHistoryEntry[]>([]);
+  const [ownerSimFlags, setOwnerSimFlags] = useState<OwnerSimulationFlags>({
+    simulatedChannel: null,
+    simulateOfficialAppInstalled: false,
+  });
   const [monthlyUsage, setMonthlyUsage] = useState<MonthlyPlanUsageState>(() =>
     createInitialMonthlyUsage()
   );
   const monthlyUsageRef = useRef<MonthlyPlanUsageState>(monthlyUsage);
   const shelfBookIdsRef = useRef<string[]>([]);
 
+  const serialNumber = deviceIdentity?.serialNumber ?? '';
   const realPlan: CommercialPlanId = PLAN_CONFIG.defaultUserPlan;
   const ownerModeActive = Boolean(ownerAuthRecord?.ownerModeEnabled);
+  const isBetaActive = useMemo(
+    () => (serialNumber ? isBetaAccessActive(betaAccess, serialNumber) : false),
+    [betaAccess, serialNumber]
+  );
+
+  const effectiveRealPlan: CommercialPlanId = isBetaActive ? 'plus' : realPlan;
   const activePlan = useMemo<CommercialPlanId>(
     () =>
       getEffectivePlan({
-        realPlan,
+        realPlan: effectiveRealPlan,
         ownerModeActive,
         ownerSimulatedPlan: ownerAuthRecord?.simulatedPlan ?? 'plus',
       }),
-    [ownerAuthRecord?.simulatedPlan, ownerModeActive, realPlan]
+    [effectiveRealPlan, ownerAuthRecord?.simulatedPlan, ownerModeActive]
+  );
+
+  const distributionChannel = useMemo<DistributionChannel>(
+    () =>
+      resolveDistributionChannel({
+        ownerSimulatedChannel: ownerModeActive ? ownerSimFlags.simulatedChannel : null,
+      }),
+    [ownerModeActive, ownerSimFlags.simulatedChannel]
   );
 
   // Modals
@@ -236,7 +326,19 @@ export function AppInstallProvider({
   const [installGateOpen, setInstallGateOpen] = useState(false);
   const [plusLimitOpen, setPlusLimitOpen] = useState(false);
   const [highlightedFeature, setHighlightedFeature] = useState<CommercialFeatureId | null>(null);
+  const [plusLimitCustomBanner, setPlusLimitCustomBanner] = useState<
+    'browser-trial-exhausted' | null
+  >(null);
+  const [browserTrialSlotNoticeOpen, setBrowserTrialSlotNoticeOpen] = useState(false);
   const [ownerModalOpen, setOwnerModalOpen] = useState(false);
+  const [miniRegOpen, setMiniRegOpen] = useState(false);
+  const [miniRegContextSubtitle, setMiniRegContextSubtitle] = useState<string | null>(null);
+  const pendingMiniRegCallbackRef = useRef<((record: UserRegistrationRecord) => void) | null>(null);
+  const [betaModalOpen, setBetaModalOpen] = useState(false);
+  const [subscriberLoginOpen, setSubscriberLoginOpen] = useState(false);
+  const [officialAppModalOpen, setOfficialAppModalOpen] = useState(false);
+  const [officialAppSimulated, setOfficialAppSimulated] = useState(false);
+  const [officialAppDismissedSession, setOfficialAppDismissedSession] = useState(false);
 
   // Support Report Modal (screenshot lives strictly in volatile React state / RAM)
   const [supportModalOpen, setSupportModalOpen] = useState(false);
@@ -250,6 +352,12 @@ export function AppInstallProvider({
         typeof navigator !== 'undefined' ? navigator.maxTouchPoints : 0
       ),
     []
+  );
+
+  const isDesktopDevice = useMemo<boolean>(() => detectIsDesktopDevice(), []);
+  const detectedEnvironmentLabel = useMemo<string>(
+    () => getDetectedEnvironmentLabel(isDesktopDevice),
+    [isDesktopDevice]
   );
 
   useEffect(() => {
@@ -268,32 +376,119 @@ export function AppInstallProvider({
     };
   }, []);
 
-  // Load encrypted Owner credentials & Monthly Plan Usage from IndexedDB vault
+  // Load encrypted Device Identity (auto-generate silently on first launch), Registration, Beta, Owner & Monthly Usage
   useEffect(() => {
     let active = true;
-    Promise.all([getOwnerAuthRecord(), getMonthlyPlanUsage()])
-      .then(([savedOwner, savedUsage]) => {
-        if (!active) return;
-        if (savedOwner) {
-          setOwnerAuthRecord(savedOwner);
+    Promise.all([
+      getDeviceIdentityRecord(),
+      getUserRegistrationRecord(),
+      getActiveBetaAccessRecord(),
+      getOwnerAuthRecord(),
+      getOwnerBetaHistory(),
+      getOwnerSimulationFlags(),
+      getMonthlyPlanUsage(),
+    ])
+      .then(
+        async ([
+          savedIdentity,
+          savedReg,
+          savedBeta,
+          savedOwner,
+          savedBetaHist,
+          savedSimFlags,
+          savedUsage,
+        ]) => {
+          if (!active) return;
+
+          // Ensure permanent device Serial Number exists silently (zero form friction)
+          let resolvedIdentity = savedIdentity;
+          if (!resolvedIdentity || !resolvedIdentity.serialNumber) {
+            resolvedIdentity = {
+              serialNumber: generateAppSerialNumber(),
+              installedAt: Date.now(),
+            };
+            void saveDeviceIdentityRecord(resolvedIdentity).catch(() => undefined);
+          }
+          setDeviceIdentity(resolvedIdentity);
+
+          if (savedReg) {
+            setUserRegistration(savedReg);
+          }
+
+          // Check Beta access expiration (cleanly revert to Free without deleting books/notes)
+          if (savedBeta) {
+            if (isBetaAccessActive(savedBeta, resolvedIdentity.serialNumber, Date.now())) {
+              setBetaAccess(savedBeta);
+            } else {
+              setBetaAccess(null);
+              void saveActiveBetaAccessRecord(null).catch(() => undefined);
+              setBetaExpiredNoticeOpen(true);
+            }
+          }
+
+          if (savedOwner) {
+            setOwnerAuthRecord(savedOwner);
+          }
+          if (savedBetaHist.length > 0) {
+            setOwnerBetaHistory(savedBetaHist);
+          }
+          setOwnerSimFlags(savedSimFlags);
+
+          const currentCycle = getCurrentCycleKey();
+          const hydrated = savedUsage
+            ? rolloverMonthlyUsageIfNeeded(savedUsage, currentCycle)
+            : createInitialMonthlyUsage(currentCycle, shelfBookIdsRef.current);
+          monthlyUsageRef.current = hydrated;
+          setMonthlyUsage(hydrated);
+          if (typeof hydrated.browserTrialImportsUsed === 'number') {
+            setBrowserImportsCount(hydrated.browserTrialImportsUsed);
+          }
+          if (!savedUsage || hydrated.cycleKey !== savedUsage.cycleKey) {
+            void saveMonthlyPlanUsage(hydrated).catch(() => undefined);
+          }
         }
-        const currentCycle = getCurrentCycleKey();
-        const hydrated = savedUsage
-          ? rolloverMonthlyUsageIfNeeded(savedUsage, currentCycle)
-          : createInitialMonthlyUsage(currentCycle, shelfBookIdsRef.current);
-        monthlyUsageRef.current = hydrated;
-        setMonthlyUsage(hydrated);
-        if (!savedUsage || hydrated.cycleKey !== savedUsage.cycleKey) {
-          void saveMonthlyPlanUsage(hydrated).catch(() => undefined);
-        }
-      })
+      )
       .catch(() => {
-        // Keep safe initial defaults on restricted storage
+        // Ensure a valid in-memory serial even on restricted private-mode storage
+        if (active) {
+          setDeviceIdentity((prev) =>
+            prev ?? { serialNumber: generateAppSerialNumber(), installedAt: Date.now() }
+          );
+        }
       });
     return () => {
       active = false;
     };
   }, []);
+
+  // Pre-configured Play Store official app detection (Mobile Web only — suppressed on desktop/laptop)
+  useEffect(() => {
+    if (officialAppDismissedSession) return;
+    let active = true;
+    const simulateInstalled = ownerModeActive && ownerSimFlags.simulateOfficialAppInstalled;
+    detectInstalledOfficialApp({
+      channel: distributionChannel,
+      simulateInstalled,
+      isDesktop: isDesktopDevice,
+    })
+      .then((res) => {
+        if (!active) return;
+        if (res.detected) {
+          setOfficialAppSimulated(res.simulated);
+          setOfficialAppModalOpen(true);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [
+    distributionChannel,
+    isDesktopDevice,
+    officialAppDismissedSession,
+    ownerModeActive,
+    ownerSimFlags.simulateOfficialAppInstalled,
+  ]);
 
   const persistMonthlyUsage = useCallback((next: MonthlyPlanUsageState) => {
     monthlyUsageRef.current = next;
@@ -355,18 +550,167 @@ export function AppInstallProvider({
     setInstallGateOpen(false);
   }, []);
 
-  const openPlusLimitModal = useCallback((feature?: CommercialFeatureId) => {
-    setHighlightedFeature(feature ?? null);
-    setPlusLimitOpen(true);
-  }, []);
+  const openPlusLimitModal = useCallback(
+    (feature?: CommercialFeatureId, customBanner?: 'browser-trial-exhausted' | null) => {
+      setHighlightedFeature(feature ?? null);
+      setPlusLimitCustomBanner(customBanner ?? null);
+      setPlusLimitOpen(true);
+    },
+    []
+  );
 
   const closePlusLimitModal = useCallback(() => {
     setPlusLimitOpen(false);
+    setPlusLimitCustomBanner(null);
+  }, []);
+
+  const openBrowserTrialSlotNotice = useCallback(() => {
+    setBrowserTrialSlotNoticeOpen(true);
+  }, []);
+
+  const closeBrowserTrialSlotNotice = useCallback(() => {
+    setBrowserTrialSlotNoticeOpen(false);
   }, []);
 
   const openOwnerModal = useCallback(() => {
     setOwnerModalOpen(true);
   }, []);
+
+  const openMiniRegistrationModal = useCallback(
+    (options?: {
+      contextSubtitle?: string;
+      onCompleted?: (record: UserRegistrationRecord) => void;
+    }) => {
+      setMiniRegContextSubtitle(options?.contextSubtitle ?? null);
+      pendingMiniRegCallbackRef.current = options?.onCompleted ?? null;
+      setMiniRegOpen(true);
+    },
+    []
+  );
+
+  const openBetaActivationModal = useCallback(() => {
+    setBetaModalOpen(true);
+  }, []);
+
+  const openSubscriberLoginModal = useCallback(() => {
+    setSubscriberLoginOpen(true);
+  }, []);
+
+  const handleSaveUserRegistration = useCallback(async (record: UserRegistrationRecord) => {
+    await saveUserRegistrationRecord(record);
+    setUserRegistration(record);
+    setMiniRegOpen(false);
+    const cb = pendingMiniRegCallbackRef.current;
+    pendingMiniRegCallbackRef.current = null;
+    cb?.(record);
+  }, []);
+
+  const handleSubmitBetaKey = useCallback(
+    async (
+      key: string
+    ): Promise<{
+      ok: boolean;
+      status: BetaKeyValidationStatus | 'registration-required';
+      expiresAt?: number;
+    }> => {
+      const result = await validateBetaKey({
+        key,
+        deviceSerialNumber: serialNumber,
+      });
+      if (!result.valid || !result.expiresAt) {
+        return { ok: false, status: result.status };
+      }
+
+      const betaRecord: ActiveBetaAccessRecord = {
+        betaKey: key.trim().toUpperCase(),
+        serialNumber,
+        tier: 'plus',
+        activatedAt: Date.now(),
+        expiresAt: result.expiresAt,
+      };
+
+      // Conditional Mini Registration is mandatory before completing Beta activation
+      if (!userRegistration) {
+        setBetaModalOpen(false);
+        openMiniRegistrationModal({
+          contextSubtitle: t('miniRegBetaContextSubtitle'),
+          onCompleted: () => {
+            void saveActiveBetaAccessRecord(betaRecord).catch(() => undefined);
+            setBetaAccess(betaRecord);
+          },
+        });
+        return { ok: false, status: 'registration-required', expiresAt: result.expiresAt };
+      }
+
+      await saveActiveBetaAccessRecord(betaRecord);
+      setBetaAccess(betaRecord);
+      return { ok: true, status: 'valid', expiresAt: result.expiresAt };
+    },
+    [openMiniRegistrationModal, serialNumber, t, userRegistration]
+  );
+
+  const handleOwnerGenerateBetaKey = useCallback(
+    async (params: {
+      targetSerial: string;
+      testerLabel: string;
+      durationDays: BetaDurationDays;
+    }): Promise<{ ok: boolean; entry?: GeneratedBetaKeyHistoryEntry; error?: string }> => {
+      try {
+        const generated = await generateBetaKey({
+          serialNumber: params.targetSerial,
+          durationDays: params.durationDays,
+        });
+        const entry: GeneratedBetaKeyHistoryEntry = {
+          id: `beta-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          betaKey: generated.betaKey,
+          targetSerial: generated.targetSerial,
+          testerLabel: params.testerLabel,
+          durationDays: params.durationDays,
+          createdAt: Date.now(),
+          expiresAt: generated.expiresAt,
+        };
+        const updatedHistory = [entry, ...ownerBetaHistory].slice(0, 50);
+        await saveOwnerBetaHistory(updatedHistory);
+        setOwnerBetaHistory(updatedHistory);
+        return { ok: true, entry };
+      } catch (err) {
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : 'Falha ao gerar Chave Beta.',
+        };
+      }
+    },
+    [ownerBetaHistory]
+  );
+
+  const handleChangeSimulatedChannel = useCallback(
+    async (channel: DistributionChannel | null) => {
+      const next: OwnerSimulationFlags = {
+        ...ownerSimFlags,
+        simulatedChannel: channel,
+      };
+      await saveOwnerSimulationFlags(next);
+      setOwnerSimFlags(next);
+    },
+    [ownerSimFlags]
+  );
+
+  const handleToggleSimulateOfficialAppInstalled = useCallback(
+    async (enabled: boolean) => {
+      const next: OwnerSimulationFlags = {
+        ...ownerSimFlags,
+        simulateOfficialAppInstalled: enabled,
+      };
+      await saveOwnerSimulationFlags(next);
+      setOwnerSimFlags(next);
+      if (enabled) {
+        setOfficialAppDismissedSession(false);
+      } else {
+        setOfficialAppModalOpen(false);
+      }
+    },
+    [ownerSimFlags]
+  );
 
   const openSupportModal = useCallback(
     async (params?: {
@@ -374,19 +718,42 @@ export function AppInstallProvider({
       activeVoiceEngine?: string;
       appBundleEdition?: AppBundleEdition;
     }) => {
-      const screenshot = await captureAppScreenshot();
+      const [screenshot, deviceProfile] = await Promise.all([
+        captureAppScreenshot(),
+        getDeviceProfile(),
+      ]);
+      const diagPlan = isBetaActive && !ownerModeActive ? 'beta' : activePlan;
       const diagnostics = collectSafeDiagnostics({
-        activePlan,
+        serialNumber,
+        activePlan: diagPlan,
+        betaExpiresAtIso:
+          isBetaActive && betaAccess?.expiresAt
+            ? new Date(betaAccess.expiresAt).toISOString()
+            : null,
+        distributionChannel,
         appBundleEdition: params?.appBundleEdition ?? 'light',
         uiLanguage: language,
         activeVoiceEngine: params?.activeVoiceEngine ?? 'device',
         currentScreen: params?.currentScreen ?? 'app',
+        deviceProfile,
+        userIdentity: userRegistration
+          ? { name: userRegistration.fullName, email: userRegistration.email }
+          : null,
       });
       setSupportScreenshot(screenshot);
       setSupportDiagnostics(diagnostics);
       setSupportModalOpen(true);
     },
-    [activePlan, language]
+    [
+      activePlan,
+      betaAccess?.expiresAt,
+      distributionChannel,
+      isBetaActive,
+      language,
+      ownerModeActive,
+      serialNumber,
+      userRegistration,
+    ]
   );
 
   const closeSupportModal = useCallback(() => {
@@ -434,13 +801,37 @@ export function AppInstallProvider({
     (importedCount = 1, importedBookIds: string[] = []) => {
       if (importedCount <= 0) return;
 
+      let nextUsage = rolloverMonthlyUsageIfNeeded(monthlyUsageRef.current);
+      let usageChanged = false;
+
       // Track Basic slot assignment
       if (importedBookIds.length > 0) {
-        let nextUsage = rolloverMonthlyUsageIfNeeded(monthlyUsageRef.current);
         for (const id of importedBookIds) {
           const res = recordBookImportedIntoBasicSlot(nextUsage, id);
           nextUsage = res.updated;
         }
+        usageChanged = true;
+      }
+
+      // Track Free browser trial imports strictly inside the AES-GCM encrypted vault
+      if (activePlan === 'free' && !isInstalled) {
+        const idsToTrack =
+          importedBookIds.length > 0
+            ? importedBookIds
+            : Array.from({ length: importedCount }, (_, i) => `trial-${Date.now()}-${i}`);
+        nextUsage = recordFreeBrowserTrialImport(nextUsage, idsToTrack);
+        usageChanged = true;
+
+        const nextTrialTotal = nextUsage.browserTrialImportsUsed ?? 0;
+        setBrowserImportsCount(nextTrialTotal);
+        try {
+          window.localStorage.setItem(BROWSER_IMPORTS_STORAGE_KEY, String(nextTrialTotal));
+        } catch {
+          // Ignore storage restrictions
+        }
+      }
+
+      if (usageChanged) {
         persistMonthlyUsage(nextUsage);
       }
 
@@ -451,16 +842,6 @@ export function AppInstallProvider({
           const next = prev + importedCount;
           try {
             window.localStorage.setItem(INSTALLED_IMPORTS_STORAGE_KEY, String(next));
-          } catch {
-            // Ignore storage restrictions
-          }
-          return next;
-        });
-      } else {
-        setBrowserImportsCount((prev) => {
-          const next = prev + importedCount;
-          try {
-            window.localStorage.setItem(BROWSER_IMPORTS_STORAGE_KEY, String(next));
           } catch {
             // Ignore storage restrictions
           }
@@ -488,6 +869,19 @@ export function AppInstallProvider({
       return shouldWarnBeforeDeletingBookInBasic(activePlan, rolled, bookId);
     },
     [activePlan]
+  );
+
+  const getBrowserTrialDeleteWarningKind = useCallback(
+    (bookId: string): BrowserTrialDeleteWarningKind => {
+      const rolled = rolloverMonthlyUsageIfNeeded(monthlyUsageRef.current);
+      return getFreeBrowserTrialDeleteWarning({
+        plan: activePlan,
+        isInstalled,
+        state: rolled,
+        bookId,
+      });
+    },
+    [activePlan, isInstalled]
   );
 
   const consumeFreeNarrationPage = useCallback(
@@ -710,7 +1104,15 @@ export function AppInstallProvider({
   }, [deferredPrompt, hasValidConsent, isInstalled, onAppInstalled, onRequestInstallConsent, platform]);
 
   const triggerInstall = useCallback(async (): Promise<boolean> => {
-    if (isInstalled) return true;
+    if (isInstalled || distributionChannel === 'play_store') return true;
+
+    if (
+      shouldRedirectWebInstallToPlayStore(distributionChannel, undefined, isDesktopDevice) &&
+      DISTRIBUTION_CONFIG.playStoreUrl
+    ) {
+      window.location.href = DISTRIBUTION_CONFIG.playStoreUrl;
+      return true;
+    }
 
     if (!hasValidConsent && onRequestInstallConsent) {
       const confirmed = await onRequestInstallConsent();
@@ -747,16 +1149,26 @@ export function AppInstallProvider({
 
     setActiveGuide(action === 'ios-guide' ? 'ios-guide' : 'browser-guide');
     return false;
-  }, [deferredPrompt, hasValidConsent, isInstalled, onAppInstalled, onRequestInstallConsent, platform]);
+  }, [
+    deferredPrompt,
+    distributionChannel,
+    hasValidConsent,
+    isDesktopDevice,
+    isInstalled,
+    onAppInstalled,
+    onRequestInstallConsent,
+    platform,
+  ]);
 
   const shouldShowBanner = useMemo(
     () =>
+      !isDesktopDevice &&
       shouldShowInstallBanner({
         isInstalled,
         dismissedUntilMs,
         nowMs: Date.now(),
       }),
-    [dismissedUntilMs, isInstalled]
+    [dismissedUntilMs, isDesktopDevice, isInstalled]
   );
 
   const freeUsage = useMemo(
@@ -767,6 +1179,27 @@ export function AppInstallProvider({
         installedImportsCount,
       }),
     [activePlan, installedImportsCount, isInstalled]
+  );
+
+  const browserTrialImportsUsed = Math.max(
+    0,
+    monthlyUsage.browserTrialImportsUsed ?? browserImportsCount
+  );
+
+  const browserTrialUsage = useMemo(
+    () =>
+      getFreeBrowserTrialUsage({
+        planStatus: activePlan,
+        isInstalled,
+        browserTrialImportsUsed,
+        activeBrowserTrialBooksCount: monthlyUsage.browserTrialActiveBookIds?.length ?? 0,
+      }),
+    [
+      activePlan,
+      browserTrialImportsUsed,
+      isInstalled,
+      monthlyUsage.browserTrialActiveBookIds?.length,
+    ]
   );
 
   const basicSlotInfo = useMemo(
@@ -787,6 +1220,8 @@ export function AppInstallProvider({
   const value = useMemo<AppInstallContextValue>(
     () => ({
       isInstalled,
+      isDesktopDevice,
+      detectedEnvironmentLabel,
       isOnline,
       hasNativePrompt: Boolean(deferredPrompt),
       platform,
@@ -795,22 +1230,35 @@ export function AppInstallProvider({
       realPlan,
       ownerModeActive,
       ownerAuthRecord,
+      serialNumber,
+      userRegistration,
+      betaAccess,
+      isBetaActive,
+      distributionChannel,
       monthlyUsage,
       basicSlotInfo,
       piperVoiceAccess,
       plusVoiceAccess,
-      shouldShowBanner,
+      shouldShowBanner: shouldShowBanner && distributionChannel !== 'play_store',
       isPrompting,
       browserImportsCount,
+      browserTrialImportsUsed,
       installedImportsCount,
       freeUsage,
+      browserTrialUsage,
       installGateOpen,
       plusLimitOpen,
+      browserTrialSlotNoticeOpen,
       openInstallGate,
       closeInstallGate,
       openPlusLimitModal,
       closePlusLimitModal,
+      openBrowserTrialSlotNotice,
+      closeBrowserTrialSlotNotice,
       openOwnerModal,
+      openMiniRegistrationModal,
+      openBetaActivationModal,
+      openSubscriberLoginModal,
       openSupportModal,
       canAccessFeature,
       checkImportAccess,
@@ -818,6 +1266,7 @@ export function AppInstallProvider({
       recordDeletedBook,
       syncShelfBooksToSlots,
       checkDeleteSlotSwapWarning,
+      getBrowserTrialDeleteWarningKind,
       consumeFreeNarrationPage,
       hasReachedFreeNarrationLimitNext,
       consumeOfflineNarrationPage,
@@ -829,10 +1278,15 @@ export function AppInstallProvider({
     [
       activePlan,
       basicSlotInfo,
+      betaAccess,
       browserImportsCount,
+      browserTrialImportsUsed,
+      browserTrialSlotNoticeOpen,
+      browserTrialUsage,
       canAccessFeature,
       checkDeleteSlotSwapWarning,
       checkImportAccess,
+      closeBrowserTrialSlotNotice,
       closeInstallGate,
       closePlusLimitModal,
       consumeCameraCapture,
@@ -840,18 +1294,27 @@ export function AppInstallProvider({
       consumeOfflineNarrationPage,
       consumeTranslatedPage,
       deferredPrompt,
+      detectedEnvironmentLabel,
       dismissBanner,
+      distributionChannel,
       freeUsage,
+      getBrowserTrialDeleteWarningKind,
       hasReachedFreeNarrationLimitNext,
       installGateOpen,
       installedImportsCount,
+      isBetaActive,
+      isDesktopDevice,
       isInstalled,
       isOnline,
       isPrompting,
       monthlyUsage,
+      openBetaActivationModal,
+      openBrowserTrialSlotNotice,
       openInstallGate,
+      openMiniRegistrationModal,
       openOwnerModal,
       openPlusLimitModal,
+      openSubscriberLoginModal,
       openSupportModal,
       ownerAuthRecord,
       ownerModeActive,
@@ -862,9 +1325,11 @@ export function AppInstallProvider({
       realPlan,
       recordDeletedBook,
       recordSuccessfulImport,
+      serialNumber,
       shouldShowBanner,
       syncShelfBooksToSlots,
       triggerInstall,
+      userRegistration,
     ]
   );
 
@@ -872,14 +1337,54 @@ export function AppInstallProvider({
     <AppInstallContext.Provider value={value}>
       {children}
 
-      {/* Stage 1 -> Stage 2: Mandatory Install Modal for 2nd+ PDF imports in browser */}
+      {/* Stage 1 -> Stage 2: Optional Install Modal (never blocks desktop users) */}
       <InstallGateModal
-        open={installGateOpen && !isInstalled}
+        open={installGateOpen && !isInstalled && !isDesktopDevice && distributionChannel !== 'play_store'}
         platform={platform}
         isPrompting={isPrompting}
         onClose={closeInstallGate}
         onInstallClick={triggerInstallForGate}
       />
+
+      {/* Friendly Free Browser Trial Slot-Occupied Notice (1 active PDF at a time, 1 swap left) */}
+      <BottomSheet
+        open={browserTrialSlotNoticeOpen}
+        onClose={closeBrowserTrialSlotNotice}
+        title={t('browserTrialSlotOccupiedTitle')}
+        subtitle={t('browserTrialSlotOccupiedSubtitle')}
+        maxWidthClass="md:max-w-md"
+        zIndexClass="z-[72]"
+      >
+        <div className="space-y-4" data-testid="browser-trial-slot-modal">
+          <div className="flex items-center gap-3.5 p-3.5 rounded-2xl rv-brand-surface">
+            <RobVoxLogo size={42} className="shrink-0 rounded-xl shadow-md" />
+            <p className="text-xs text-[#D1D5DB] leading-relaxed">
+              {t('browserTrialSlotOccupiedBody')}
+            </p>
+          </div>
+          <div className="flex flex-col gap-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                closeBrowserTrialSlotNotice();
+                openPlusLimitModal('pdf-import');
+              }}
+              data-testid="browser-trial-slot-see-plans"
+              className="w-full min-h-[46px] rounded-2xl rv-brand-cta text-sm font-semibold active:scale-[0.98] transition-transform cursor-pointer"
+            >
+              {t('browserTrialSeePlansCta')}
+            </button>
+            <button
+              type="button"
+              onClick={closeBrowserTrialSlotNotice}
+              data-testid="browser-trial-slot-close"
+              className="w-full min-h-[44px] rounded-2xl bg-rv-surface border border-rv-border text-sm font-semibold text-rv-text hover:bg-rv-hover active:scale-[0.98] transition-transform cursor-pointer"
+            >
+              {t('commonUnderstood')}
+            </button>
+          </div>
+        </div>
+      </BottomSheet>
 
       {/* Commercial 3-Plan Comparison Modal (Free, Básico Mensal, Plus Mensal) */}
       <PlusLimitModal
@@ -887,6 +1392,15 @@ export function AppInstallProvider({
         onClose={closePlusLimitModal}
         activePlan={activePlan}
         highlightedFeature={highlightedFeature}
+        distributionChannel={distributionChannel}
+        isDesktopDevice={isDesktopDevice}
+        customBannerText={
+          plusLimitCustomBanner === 'browser-trial-exhausted'
+            ? t('browserTrialExhaustedBanner')
+            : null
+        }
+        onOpenBetaActivation={openBetaActivationModal}
+        onOpenSubscriberLogin={openSubscriberLoginModal}
       />
 
       {/* Secret Owner Mode Modal (zero visible hints anywhere in UI) */}
@@ -895,13 +1409,85 @@ export function AppInstallProvider({
         onClose={() => setOwnerModalOpen(false)}
         ownerAuthRecord={ownerAuthRecord}
         allowLocalSetup={PLAN_CONFIG.allowLocalOwnerSetup}
+        deviceSerialNumber={serialNumber}
+        betaHistory={ownerBetaHistory}
+        simulatedChannel={ownerSimFlags.simulatedChannel}
+        simulateOfficialAppInstalled={ownerSimFlags.simulateOfficialAppInstalled}
+        detectedEnvironmentLabel={detectedEnvironmentLabel}
+        browserTrialImportsUsed={browserTrialImportsUsed}
         onSetupPassword={handleSetupOwnerPassword}
         onVerifyPassword={handleVerifyOwnerPassword}
         onSelectSimulatedPlan={handleSelectSimulatedPlan}
         onResetMonthlyCounters={handleResetMonthlyCounters}
         onDisableOwnerMode={handleDisableOwnerMode}
         onChangePassword={handleChangeOwnerPassword}
+        onGenerateBetaKey={handleOwnerGenerateBetaKey}
+        onChangeSimulatedChannel={handleChangeSimulatedChannel}
+        onToggleSimulateOfficialAppInstalled={handleToggleSimulateOfficialAppInstalled}
       />
+
+      {/* Conditional Mini Registration Modal (Basic, Plus, Beta only — never forced in Free) */}
+      <MiniRegistrationModal
+        open={miniRegOpen}
+        onClose={() => {
+          setMiniRegOpen(false);
+          pendingMiniRegCallbackRef.current = null;
+        }}
+        serialNumber={serialNumber}
+        existingRegistration={userRegistration}
+        contextSubtitle={miniRegContextSubtitle}
+        onSave={handleSaveUserRegistration}
+      />
+
+      {/* Device-Bound Beta Tester Activation Modal */}
+      <BetaActivationModal
+        open={betaModalOpen}
+        onClose={() => setBetaModalOpen(false)}
+        serialNumber={serialNumber}
+        onSubmitBetaKey={handleSubmitBetaKey}
+      />
+
+      {/* Cross-Platform Passwordless Subscriber Access Modal */}
+      <SubscriberLoginModal
+        open={subscriberLoginOpen}
+        onClose={() => setSubscriberLoginOpen(false)}
+        defaultEmail={userRegistration?.email ?? ''}
+      />
+
+      {/* Pre-Configured Official Play Store App Detection & Duplicate Icon Prevention Modal */}
+      <OfficialAppInstalledModal
+        open={
+          officialAppModalOpen &&
+          distributionChannel === 'web' &&
+          (!isDesktopDevice || officialAppSimulated)
+        }
+        simulated={officialAppSimulated}
+        onContinueWeb={() => {
+          setOfficialAppModalOpen(false);
+          setOfficialAppDismissedSession(true);
+        }}
+      />
+
+      {/* Gentle Beta Expiration Notice (preserves 100% of local PDFs, highlights & notes) */}
+      <BottomSheet
+        open={betaExpiredNoticeOpen}
+        onClose={() => setBetaExpiredNoticeOpen(false)}
+        title={t('betaExpiredModalTitle')}
+        subtitle={t('betaExpiredModalSubtitle')}
+        maxWidthClass="md:max-w-md"
+        zIndexClass="z-[76]"
+      >
+        <div className="space-y-4" data-testid="beta-expired-notice-modal">
+          <p className="text-sm text-rv-muted leading-relaxed">{t('betaExpiredModalBody')}</p>
+          <button
+            type="button"
+            onClick={() => setBetaExpiredNoticeOpen(false)}
+            className="w-full min-h-[46px] rounded-2xl rv-brand-cta text-sm font-semibold cursor-pointer"
+          >
+            {t('commonUnderstood')}
+          </button>
+        </div>
+      </BottomSheet>
 
       {/* Pre-Implanted Support Report Modal with RAM-only Auto-Screenshot */}
       <SupportReportModal

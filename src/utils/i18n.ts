@@ -574,6 +574,106 @@ export interface TranslationDictionary {
   supportChannelPreparing: string;
   supportSending: string;
   supportSendBtn: string;
+  supportOptionalEmailLabel: string;
+  supportSerialTaggedHint: string;
+  supportRegisteredIdentityFooter: string;
+
+  // Navigation, Favorites & Clean Card Actions
+  navProfile: string;
+  shelfFilterFavorites: string;
+  shelfEmptyFavorites: string;
+  cardActionFavorite: string;
+  cardActionUnfavorite: string;
+  cardActionFavoriteAria: string;
+  cardActionUnfavoriteAria: string;
+
+  // Serial Number & Profile Modal
+  serialNumberLabel: string;
+  serialCopyBtn: string;
+  serialCopyBtnShort: string;
+  serialCopiedToast: string;
+  profileTitle: string;
+  profileSubtitle: string;
+  profileFreeNoRegBadge: string;
+  profileMyRegTitle: string;
+  profileEditRegBtn: string;
+  profilePlansBtn: string;
+  profileAppSettingsBtn: string;
+
+  // Conditional Mini Registration
+  miniRegTitle: string;
+  miniRegEditTitle: string;
+  miniRegSubtitle: string;
+  miniRegBetaContextSubtitle: string;
+  miniRegNameLabel: string;
+  miniRegNamePlaceholder: string;
+  miniRegEmailLabel: string;
+  miniRegEmailPlaceholder: string;
+  miniRegPrivacyNote: string;
+  miniRegSaveBtn: string;
+  miniRegSaving: string;
+  miniRegErrorName: string;
+  miniRegErrorEmail: string;
+  miniRegErrorSave: string;
+
+  // Device-Bound Beta Access
+  betaOpenBtn: string;
+  betaModalTitle: string;
+  betaModalSubtitle: string;
+  betaSerialHint: string;
+  betaKeyInputLabel: string;
+  betaDeviceBindingNote: string;
+  betaActivateBtn: string;
+  betaActivatingBtn: string;
+  betaErrorWrongDevice: string;
+  betaErrorExpired: string;
+  betaErrorInvalid: string;
+  betaActivatedSuccess: string;
+  betaBadgeValidUntil: string;
+  betaExpiredModalTitle: string;
+  betaExpiredModalSubtitle: string;
+  betaExpiredModalBody: string;
+
+  // Subscriber Login ("Já é assinante?")
+  subscriberLoginLinkBtn: string;
+  subscriberLoginTitle: string;
+  subscriberLoginSubtitle: string;
+  subscriberLoginEmailLabel: string;
+  subscriberLoginHelperNote: string;
+  subscriberLoginSendCodeBtn: string;
+  subscriberLoginCodeLabel: string;
+  subscriberLoginVerifyBtn: string;
+  subscriberLoginCodeInvalid: string;
+  subscriberLoginPreparingMsg: string;
+  subscriberLoginErrorGeneric: string;
+
+  // Dual Web / Play Store & Official App Detection
+  plansWebPlayGuideTitle: string;
+  plansWebPlayGuideDesc: string;
+  plansOpenPlayStoreBtn: string;
+  plansPlayBillingSoonCta: string;
+  officialAppModalTitle: string;
+  officialAppModalSubtitle: string;
+  officialAppModalHeading: string;
+  officialAppModalBody: string;
+  officialAppDuplicateIconTip: string;
+  officialAppOpenCta: string;
+  officialAppContinueWebBtn: string;
+  officialAppSimLaunchNote: string;
+  browserTrialStatusInitial: string;
+  browserTrialStatusOneSwapLeft: string;
+  browserTrialStatusLastFile: string;
+  browserTrialStatusEnded: string;
+  browserTrialFirstImportTip: string;
+  browserTrialSlotOccupiedTitle: string;
+  browserTrialSlotOccupiedSubtitle: string;
+  browserTrialSlotOccupiedBody: string;
+  browserTrialSeePlansCta: string;
+  browserTrialDeleteFirstNotice: string;
+  browserTrialDeleteFinalWarning: string;
+  browserTrialExhaustedBanner: string;
+  plansDesktopWebTitle: string;
+  plansDesktopWebDesc: string;
 }
 
 const PT: TranslationDictionary = {
@@ -1011,7 +1111,7 @@ const PT: TranslationDictionary = {
     'Seus livros continuam protegidos no aparelho em qualquer plano. Assinaturas oficiais serão liberadas em breve.',
   planFreeName: 'Plano Free',
   planFreeTagline: 'Para experimentar o leitor',
-  planFreeFeat1: '1 PDF no navegador ou até 5 PDFs no app instalado',
+  planFreeFeat1: '1 PDF por vez no navegador (até 2 no teste) ou 5 PDFs no app instalado',
   planFreeFeat2: 'Degustação de narração em voz (2 páginas por PDF, online)',
   planFreeFeat3: 'Visual padrão do aplicativo',
   planBasicName: 'Plano Básico (Mensal)',
@@ -1051,6 +1151,121 @@ const PT: TranslationDictionary = {
   supportChannelPreparing: 'Canal de suporte automático em preparação',
   supportSending: 'Preparando...',
   supportSendBtn: 'Enviar relato',
+  supportOptionalEmailLabel: 'E-mail para retorno (opcional)',
+  supportSerialTaggedHint: 'Seu relato levará automaticamente o Número de Série {serial} deste aparelho.',
+  supportRegisteredIdentityFooter: 'Identificação no relato: {name} • {email} • Série {serial}',
+
+  navProfile: 'Perfil',
+  shelfFilterFavorites: 'Favoritos',
+  shelfEmptyFavorites:
+    'Você ainda não marcou nenhum livro como favorito. Toque na estrela no canto da capa para destacar suas leituras preferidas.',
+  cardActionFavorite: 'Adicionar aos favoritos',
+  cardActionUnfavorite: 'Remover dos favoritos',
+  cardActionFavoriteAria: 'Marcar "{title}" como favorito',
+  cardActionUnfavoriteAria: 'Remover "{title}" dos favoritos',
+
+  serialNumberLabel: 'Número de Série do Aplicativo',
+  serialCopyBtn: 'Copiar Número de Série',
+  serialCopyBtnShort: 'Copiar',
+  serialCopiedToast: 'Número de Série copiado!',
+  profileTitle: 'Seu Perfil',
+  profileSubtitle: 'Identificação do aparelho, plano atual e acesso rápido',
+  profileFreeNoRegBadge: 'Plano Free • Uso sem cadastro',
+  profileMyRegTitle: 'Meu cadastro',
+  profileEditRegBtn: 'Editar',
+  profilePlansBtn: 'Planos RobVox',
+  profileAppSettingsBtn: 'Ajustes do aplicativo',
+
+  miniRegTitle: 'Identifique sua conta',
+  miniRegEditTitle: 'Editar dados do perfil',
+  miniRegSubtitle:
+    'Informe seu nome e e-mail para vincular sua assinatura, receber suporte e sincronizar seu plano entre a Web e o app oficial.',
+  miniRegBetaContextSubtitle:
+    'Chave Beta validada! Complete seu nome e e-mail para concluir a ativação no aparelho e agilizar o suporte.',
+  miniRegNameLabel: 'Nome',
+  miniRegNamePlaceholder: 'Como podemos te chamar?',
+  miniRegEmailLabel: 'E-mail',
+  miniRegEmailPlaceholder: 'seuemail@exemplo.com',
+  miniRegPrivacyNote:
+    'Seus PDFs e anotações continuam 100% privados neste aparelho e nunca são enviados para servidores.',
+  miniRegSaveBtn: 'Salvar e continuar',
+  miniRegSaving: 'Salvando...',
+  miniRegErrorName: 'Informe um nome com pelo menos 2 caracteres.',
+  miniRegErrorEmail: 'Digite um endereço de e-mail válido.',
+  miniRegErrorSave: 'Não foi possível salvar agora. Tente novamente.',
+
+  betaOpenBtn: 'Sou Beta Tester (inserir código)',
+  betaModalTitle: 'Ativar acesso Beta Tester',
+  betaModalSubtitle: 'Liberação vinculada exclusivamente a este aparelho',
+  betaSerialHint: 'Compartilhe este Número de Série com o proprietário para receber sua chave Beta.',
+  betaKeyInputLabel: 'Chave Beta do aparelho',
+  betaDeviceBindingNote:
+    'Cada chave Beta é assinada exclusivamente para o Número de Série acima e não funciona em outros aparelhos.',
+  betaActivateBtn: 'Validar chave Beta',
+  betaActivatingBtn: 'Validando...',
+  betaErrorWrongDevice:
+    'Esta chave Beta não pertence ao Número de Série deste aparelho.',
+  betaErrorExpired:
+    'Esta chave Beta já atingiu a data de validade.',
+  betaErrorInvalid:
+    'Chave Beta inválida. Verifique o código completo e tente novamente.',
+  betaActivatedSuccess: 'Acesso Beta Tester ativado até {date}!',
+  betaBadgeValidUntil: 'Beta Tester • Válido até {date}',
+  betaExpiredModalTitle: 'Período Beta encerrado',
+  betaExpiredModalSubtitle: 'Obrigado por ajudar a evoluir o RobVox',
+  betaExpiredModalBody:
+    'Seu acesso Beta Tester chegou ao fim e o aplicativo voltou suavemente para o plano Free. Todos os seus PDFs, grifos e anotações continuam intactos no seu aparelho.',
+
+  subscriberLoginLinkBtn: 'Já é assinante? Entrar com seu e-mail',
+  subscriberLoginTitle: 'Acesso para assinantes',
+  subscriberLoginSubtitle: 'Reconheça sua assinatura ativa com código por e-mail',
+  subscriberLoginEmailLabel: 'E-mail cadastrado na assinatura',
+  subscriberLoginHelperNote:
+    'Sem senha: enviaremos um código rápido para confirmar sua assinatura. Seus arquivos PDF continuam sempre locais no aparelho.',
+  subscriberLoginSendCodeBtn: 'Enviar código de acesso',
+  subscriberLoginCodeLabel: 'Código de 6 dígitos',
+  subscriberLoginVerifyBtn: 'Confirmar acesso',
+  subscriberLoginCodeInvalid: 'Digite o código de 6 dígitos enviado para o seu e-mail.',
+  subscriberLoginPreparingMsg:
+    'O reconhecimento automático de assinaturas por e-mail está pronto e será ativado junto com a liberação oficial dos planos.',
+  subscriberLoginErrorGeneric: 'Não foi possível verificar agora. Tente novamente.',
+
+  plansWebPlayGuideTitle: 'Use na Web ou baixe na Google Play Store',
+  plansWebPlayGuideDesc:
+    'Sua assinatura poderá ser reconhecida pelo e-mail nos dois ambientes. Para máxima privacidade, seus PDFs salvos no navegador ficam apenas no aparelho e não migram automaticamente.',
+  plansOpenPlayStoreBtn: 'Abrir na Google Play Store',
+  plansPlayBillingSoonCta: 'Assinaturas Google Play em breve',
+  officialAppModalTitle: 'App oficial instalado',
+  officialAppModalSubtitle: 'Melhor experiência no seu Android',
+  officialAppModalHeading: 'O RobVox oficial já está neste aparelho',
+  officialAppModalBody:
+    'Detectamos que o aplicativo oficial do RobVox baixado na Google Play Store já está instalado. Abra o app oficial para ter desempenho nativo e evitar atalhos repetidos.',
+  officialAppDuplicateIconTip:
+    'Dica: se você tinha um atalho antigo do navegador na tela inicial, pode removê-lo sem perder o app oficial. Lembre-se que os PDFs ficam salvos localmente em cada versão.',
+  officialAppOpenCta: 'Abrir app oficial do RobVox',
+  officialAppContinueWebBtn: 'Continuar nesta versão do navegador',
+  officialAppSimLaunchNote:
+    'Modo de simulação ativo: no Android real, este botão abre diretamente o aplicativo oficial da Play Store.',
+  browserTrialStatusInitial: 'Teste gratuito: 1 PDF por vez • 1 troca restante',
+  browserTrialStatusOneSwapLeft: 'Teste gratuito: 1 PDF por vez • 1 troca restante',
+  browserTrialStatusLastFile: 'Teste gratuito: último arquivo do teste',
+  browserTrialStatusEnded: 'Teste gratuito no navegador encerrado',
+  browserTrialFirstImportTip:
+    'Dica: escolha um livro ou artigo com texto para aproveitar melhor o Modo Leitura 3D e a amostra de narração por voz.',
+  browserTrialSlotOccupiedTitle: '1 PDF por vez no teste gratuito',
+  browserTrialSlotOccupiedSubtitle: 'Você ainda tem 1 troca gratuita disponível no navegador.',
+  browserTrialSlotOccupiedBody:
+    'No teste gratuito pelo navegador, você pode manter 1 PDF por vez. Exclua o arquivo atual para usar sua última troca gratuita, ou conheça os planos Básico e Plus.',
+  browserTrialSeePlansCta: 'Conhecer Básico e Plus',
+  browserTrialDeleteFirstNotice:
+    'Ao excluir este arquivo, você ainda terá 1 troca disponível para testar outro PDF no navegador.',
+  browserTrialDeleteFinalWarning:
+    'Este é o último arquivo do seu teste gratuito no navegador. Se você excluí-lo agora, o teste gratuito será encerrado e novos envios ficarão disponíveis nos planos Básico ou Plus.',
+  browserTrialExhaustedBanner:
+    'Seu teste gratuito no navegador (2 PDFs) foi concluído. Continue lendo e ouvindo no Básico (10 vagas com trocas mensais) ou no Plus (ilimitado).',
+  plansDesktopWebTitle: 'Uso direto no computador e no celular',
+  plansDesktopWebDesc:
+    'Você pode usar o RobVox diretamente no navegador do seu computador sem precisar instalar nada. Assinantes Básico, Plus ou Beta acessam o mesmo plano no notebook e no celular com seu e-mail.',
 };
 
 const EN: TranslationDictionary = {
@@ -1488,7 +1703,7 @@ const EN: TranslationDictionary = {
     'Your books stay protected on your device on any plan. Official subscriptions will open soon.',
   planFreeName: 'Free Plan',
   planFreeTagline: 'Try the reader',
-  planFreeFeat1: '1 PDF in browser or up to 5 PDFs in installed app',
+  planFreeFeat1: '1 PDF at a time in browser (up to 2 in trial) or 5 PDFs in installed app',
   planFreeFeat2: 'Voice narration sample (2 pages per PDF, online)',
   planFreeFeat3: 'Default app appearance',
   planBasicName: 'Basic Plan (Monthly)',
@@ -1528,6 +1743,118 @@ const EN: TranslationDictionary = {
   supportChannelPreparing: 'Automated support channel in preparation',
   supportSending: 'Preparing...',
   supportSendBtn: 'Send report',
+  supportOptionalEmailLabel: 'Reply email (optional)',
+  supportSerialTaggedHint: 'Your report automatically includes this device’s Serial Number {serial}.',
+  supportRegisteredIdentityFooter: 'Report identity: {name} • {email} • Serial {serial}',
+
+  navProfile: 'Profile',
+  shelfFilterFavorites: 'Favorites',
+  shelfEmptyFavorites:
+    'You have not favorited any book yet. Tap the star in the top-left corner of a cover to pin your favorite reads.',
+  cardActionFavorite: 'Add to favorites',
+  cardActionUnfavorite: 'Remove from favorites',
+  cardActionFavoriteAria: 'Mark "{title}" as favorite',
+  cardActionUnfavoriteAria: 'Remove "{title}" from favorites',
+
+  serialNumberLabel: 'App Serial Number',
+  serialCopyBtn: 'Copy Serial Number',
+  serialCopyBtnShort: 'Copy',
+  serialCopiedToast: 'Serial Number copied!',
+  profileTitle: 'Your Profile',
+  profileSubtitle: 'Device identity, current plan, and quick actions',
+  profileFreeNoRegBadge: 'Free Plan • No registration required',
+  profileMyRegTitle: 'My details',
+  profileEditRegBtn: 'Edit',
+  profilePlansBtn: 'RobVox Plans',
+  profileAppSettingsBtn: 'App settings',
+
+  miniRegTitle: 'Identify your account',
+  miniRegEditTitle: 'Edit profile details',
+  miniRegSubtitle:
+    'Enter your name and email to link your plan, speed up support, and sync your subscription across Web and the official app.',
+  miniRegBetaContextSubtitle:
+    'Beta key verified! Add your name and email to finish activating Beta access on this device.',
+  miniRegNameLabel: 'Name',
+  miniRegNamePlaceholder: 'What should we call you?',
+  miniRegEmailLabel: 'Email',
+  miniRegEmailPlaceholder: 'you@example.com',
+  miniRegPrivacyNote:
+    'Your PDFs and notes stay 100% private on this device and are never uploaded to servers.',
+  miniRegSaveBtn: 'Save and continue',
+  miniRegSaving: 'Saving...',
+  miniRegErrorName: 'Please enter a name with at least 2 characters.',
+  miniRegErrorEmail: 'Please enter a valid email address.',
+  miniRegErrorSave: 'Could not save right now. Please try again.',
+
+  betaOpenBtn: 'I am a Beta Tester (enter code)',
+  betaModalTitle: 'Activate Beta Tester access',
+  betaModalSubtitle: 'Access bound exclusively to this device',
+  betaSerialHint: 'Share this Serial Number with the owner to receive your device Beta key.',
+  betaKeyInputLabel: 'Device Beta key',
+  betaDeviceBindingNote:
+    'Each Beta key is bound exclusively to the Serial Number above and cannot be used on other devices.',
+  betaActivateBtn: 'Validate Beta key',
+  betaActivatingBtn: 'Validating...',
+  betaErrorWrongDevice: 'This Beta key does not match this device’s Serial Number.',
+  betaErrorExpired: 'This Beta key has expired.',
+  betaErrorInvalid: 'Invalid Beta key. Check the full code and try again.',
+  betaActivatedSuccess: 'Beta Tester access active until {date}!',
+  betaBadgeValidUntil: 'Beta Tester • Valid until {date}',
+  betaExpiredModalTitle: 'Beta period ended',
+  betaExpiredModalSubtitle: 'Thank you for helping improve RobVox',
+  betaExpiredModalBody:
+    'Your Beta Tester access has ended and the app gently returned to the Free plan. All your PDFs, highlights, and notes remain safely intact on your device.',
+
+  subscriberLoginLinkBtn: 'Already a subscriber? Sign in with email',
+  subscriberLoginTitle: 'Subscriber sign-in',
+  subscriberLoginSubtitle: 'Restore your active subscription with an email code',
+  subscriberLoginEmailLabel: 'Subscription email',
+  subscriberLoginHelperNote:
+    'Passwordless sign-in: we send a quick code to verify your plan. Your PDF files always remain local on your device.',
+  subscriberLoginSendCodeBtn: 'Send access code',
+  subscriberLoginCodeLabel: '6-digit code',
+  subscriberLoginVerifyBtn: 'Verify access',
+  subscriberLoginCodeInvalid: 'Enter the 6-digit code sent to your email.',
+  subscriberLoginPreparingMsg:
+    'Automatic email subscription recognition is ready and will activate as soon as official plans launch.',
+  subscriberLoginErrorGeneric: 'Could not verify right now. Please try again.',
+
+  plansWebPlayGuideTitle: 'Use on Web or get it on Google Play Store',
+  plansWebPlayGuideDesc:
+    'Your subscription can be recognized via email across both platforms. For maximum privacy, browser-saved PDFs remain local and do not auto-migrate.',
+  plansOpenPlayStoreBtn: 'Open on Google Play Store',
+  plansPlayBillingSoonCta: 'Google Play subscriptions coming soon',
+  officialAppModalTitle: 'Official app installed',
+  officialAppModalSubtitle: 'Best experience on Android',
+  officialAppModalHeading: 'Official RobVox is already on this device',
+  officialAppModalBody:
+    'We detected the official Google Play Store RobVox app on your device. Open it directly for the best experience and to avoid duplicate icons.',
+  officialAppDuplicateIconTip:
+    'Tip: if you had an older browser shortcut on your home screen, you can remove it without affecting the official app. Remember PDFs remain stored locally in each version.',
+  officialAppOpenCta: 'Open official RobVox app',
+  officialAppContinueWebBtn: 'Continue in browser version',
+  officialAppSimLaunchNote:
+    'Simulation mode active: on a real Android device this button launches the official Play Store app directly.',
+  browserTrialStatusInitial: 'Free trial: 1 PDF at a time • 1 swap left',
+  browserTrialStatusOneSwapLeft: 'Free trial: 1 PDF at a time • 1 swap left',
+  browserTrialStatusLastFile: 'Free trial: final trial file active',
+  browserTrialStatusEnded: 'Browser free trial ended',
+  browserTrialFirstImportTip:
+    'Tip: pick a text-based book or article to get the best experience from 3D Reading Mode and the voice narration sample.',
+  browserTrialSlotOccupiedTitle: '1 PDF at a time in the free trial',
+  browserTrialSlotOccupiedSubtitle: 'You still have 1 free swap available in the browser.',
+  browserTrialSlotOccupiedBody:
+    'In the free browser trial, you can keep 1 PDF at a time. Delete the current file to use your final free swap, or explore the Basic and Plus plans.',
+  browserTrialSeePlansCta: 'Explore Basic & Plus',
+  browserTrialDeleteFirstNotice:
+    'After deleting this file, you will still have 1 swap available to test another PDF in the browser.',
+  browserTrialDeleteFinalWarning:
+    'This is the last file of your free browser trial. If you delete it now, the free trial will end and new uploads will be available on the Basic or Plus plans.',
+  browserTrialExhaustedBanner:
+    'Your free browser trial (2 PDFs) is complete. Keep reading and listening with Basic (10 slots with monthly swaps) or Plus (unlimited).',
+  plansDesktopWebTitle: 'Seamless use on computer and phone',
+  plansDesktopWebDesc:
+    'Use RobVox directly in your computer browser with no installation required. Basic, Plus, or Beta subscribers access the same plan across laptop and phone with their email.',
 };
 
 const ES: TranslationDictionary = {
@@ -1963,7 +2290,7 @@ const ES: TranslationDictionary = {
     'Tus libros siguen protegidos en tu dispositivo en cualquier plan. Las suscripciones oficiales llegarán pronto.',
   planFreeName: 'Plan Free',
   planFreeTagline: 'Para probar el lector',
-  planFreeFeat1: '1 PDF en navegador o hasta 5 PDFs en la app instalada',
+  planFreeFeat1: '1 PDF a la vez en navegador (hasta 2 en prueba) o 5 PDFs en app instalada',
   planFreeFeat2: 'Muestra de narración en voz (2 páginas por PDF, online)',
   planFreeFeat3: 'Estilo visual predeterminado',
   planBasicName: 'Plan Básico (Mensual)',
@@ -2003,6 +2330,118 @@ const ES: TranslationDictionary = {
   supportChannelPreparing: 'Canal de soporte automático en preparación',
   supportSending: 'Preparando...',
   supportSendBtn: 'Enviar informe',
+  supportOptionalEmailLabel: 'Correo para respuesta (opcional)',
+  supportSerialTaggedHint: 'Tu informe incluirá automáticamente el Número de Serie {serial} de este dispositivo.',
+  supportRegisteredIdentityFooter: 'Identificación: {name} • {email} • Serie {serial}',
+
+  navProfile: 'Perfil',
+  shelfFilterFavorites: 'Favoritos',
+  shelfEmptyFavorites:
+    'Aún no has marcado ningún libro como favorito. Toca la estrella en la esquina de la portada para destacarlo.',
+  cardActionFavorite: 'Añadir a favoritos',
+  cardActionUnfavorite: 'Quitar de favoritos',
+  cardActionFavoriteAria: 'Marcar "{title}" como favorito',
+  cardActionUnfavoriteAria: 'Quitar "{title}" de favoritos',
+
+  serialNumberLabel: 'Número de Serie de la App',
+  serialCopyBtn: 'Copiar Número de Serie',
+  serialCopyBtnShort: 'Copiar',
+  serialCopiedToast: '¡Número de Serie copiado!',
+  profileTitle: 'Tu Perfil',
+  profileSubtitle: 'Identificación del dispositivo, plan actual y accesos rápidos',
+  profileFreeNoRegBadge: 'Plan Free • Uso sin registro',
+  profileMyRegTitle: 'Mi registro',
+  profileEditRegBtn: 'Editar',
+  profilePlansBtn: 'Planes RobVox',
+  profileAppSettingsBtn: 'Ajustes de la aplicación',
+
+  miniRegTitle: 'Identifica tu cuenta',
+  miniRegEditTitle: 'Editar datos del perfil',
+  miniRegSubtitle:
+    'Indica tu nombre y correo para vincular tu plan, recibir soporte y sincronizar tu suscripción entre Web y la app oficial.',
+  miniRegBetaContextSubtitle:
+    '¡Clave Beta validada! Completa tu nombre y correo para finalizar la activación en este dispositivo.',
+  miniRegNameLabel: 'Nombre',
+  miniRegNamePlaceholder: '¿Cómo te llamas?',
+  miniRegEmailLabel: 'Correo electrónico',
+  miniRegEmailPlaceholder: 'tucorreo@ejemplo.com',
+  miniRegPrivacyNote:
+    'Tus PDFs y notas siguen 100% privados en este dispositivo y nunca se suben a servidores.',
+  miniRegSaveBtn: 'Guardar y continuar',
+  miniRegSaving: 'Guardando...',
+  miniRegErrorName: 'Ingresa un nombre de al menos 2 caracteres.',
+  miniRegErrorEmail: 'Ingresa un correo electrónico válido.',
+  miniRegErrorSave: 'No se pudo guardar ahora. Inténtalo de nuevo.',
+
+  betaOpenBtn: 'Soy Beta Tester (ingresar código)',
+  betaModalTitle: 'Activar acceso Beta Tester',
+  betaModalSubtitle: 'Activación vinculada exclusivamente a este dispositivo',
+  betaSerialHint: 'Comparte este Número de Serie con el propietario para recibir tu clave Beta.',
+  betaKeyInputLabel: 'Clave Beta del dispositivo',
+  betaDeviceBindingNote:
+    'Cada clave Beta está vinculada únicamente al Número de Serie superior y no funciona en otros dispositivos.',
+  betaActivateBtn: 'Validar clave Beta',
+  betaActivatingBtn: 'Validando...',
+  betaErrorWrongDevice: 'Esta clave Beta no corresponde al Número de Serie de este dispositivo.',
+  betaErrorExpired: 'Esta clave Beta ha caducado.',
+  betaErrorInvalid: 'Clave Beta inválida. Revisa el código completo e inténtalo de nuevo.',
+  betaActivatedSuccess: '¡Acceso Beta Tester activado hasta el {date}!',
+  betaBadgeValidUntil: 'Beta Tester • Válido hasta {date}',
+  betaExpiredModalTitle: 'Periodo Beta finalizado',
+  betaExpiredModalSubtitle: 'Gracias por ayudar a mejorar RobVox',
+  betaExpiredModalBody:
+    'Tu acceso Beta Tester terminó y la app volvió suavemente al plan Free. Todos tus PDFs, subrayados y notas siguen intactos en tu dispositivo.',
+
+  subscriberLoginLinkBtn: '¿Ya eres suscriptor? Entrar con tu correo',
+  subscriberLoginTitle: 'Acceso para suscriptores',
+  subscriberLoginSubtitle: 'Reconoce tu suscripción activa con un código por correo',
+  subscriberLoginEmailLabel: 'Correo de la suscripción',
+  subscriberLoginHelperNote:
+    'Sin contraseña: te enviaremos un código rápido para confirmar tu plan. Tus PDFs permanecen siempre locales.',
+  subscriberLoginSendCodeBtn: 'Enviar código de acceso',
+  subscriberLoginCodeLabel: 'Código de 6 dígitos',
+  subscriberLoginVerifyBtn: 'Confirmar acceso',
+  subscriberLoginCodeInvalid: 'Ingresa el código de 6 dígitos enviado a tu correo.',
+  subscriberLoginPreparingMsg:
+    'El reconocimiento automático de suscripciones por correo está listo y se activará con el lanzamiento oficial de los planes.',
+  subscriberLoginErrorGeneric: 'No se pudo verificar ahora. Inténtalo de nuevo.',
+
+  plansWebPlayGuideTitle: 'Úsalo en la Web o descárgalo en Google Play Store',
+  plansWebPlayGuideDesc:
+    'Tu suscripción podrá reconocerse con tu correo en ambos entornos. Por privacidad, tus PDFs del navegador siguen locales y no migran automáticamente.',
+  plansOpenPlayStoreBtn: 'Abrir en Google Play Store',
+  plansPlayBillingSoonCta: 'Suscripciones Google Play próximamente',
+  officialAppModalTitle: 'App oficial instalada',
+  officialAppModalSubtitle: 'Mejor experiencia en tu Android',
+  officialAppModalHeading: 'RobVox oficial ya está en este dispositivo',
+  officialAppModalBody:
+    'Detectamos que la aplicación oficial de RobVox de Google Play Store ya está instalada. Ábrela directamente para evitar accesos duplicados.',
+  officialAppDuplicateIconTip:
+    'Consejo: si tenías un acceso directo del navegador, puedes quitarlo sin afectar la app oficial. Recuerda que los PDFs se guardan localmente en cada versión.',
+  officialAppOpenCta: 'Abrir app oficial de RobVox',
+  officialAppContinueWebBtn: 'Continuar en esta versión web',
+  officialAppSimLaunchNote:
+    'Modo simulación activo: en un Android real este botón abre directamente la app oficial de Play Store.',
+  browserTrialStatusInitial: 'Prueba gratuita: 1 PDF a la vez • 1 cambio disponible',
+  browserTrialStatusOneSwapLeft: 'Prueba gratuita: 1 PDF a la vez • 1 cambio disponible',
+  browserTrialStatusLastFile: 'Prueba gratuita: último archivo de la prueba',
+  browserTrialStatusEnded: 'Prueba gratuita en el navegador finalizada',
+  browserTrialFirstImportTip:
+    'Consejo: elige un libro o artículo con texto para aprovechar mejor el Modo Lectura 3D y la muestra de narración por voz.',
+  browserTrialSlotOccupiedTitle: '1 PDF a la vez en la prueba gratuita',
+  browserTrialSlotOccupiedSubtitle: 'Todavía tienes 1 cambio gratuito disponible en el navegador.',
+  browserTrialSlotOccupiedBody:
+    'En la prueba gratuita desde el navegador, puedes mantener 1 PDF a la vez. Elimina el archivo actual para usar tu último cambio gratuito, o conoce los planes Básico y Plus.',
+  browserTrialSeePlansCta: 'Conocer Básico y Plus',
+  browserTrialDeleteFirstNotice:
+    'Al eliminar este archivo, aún tendrás 1 cambio disponible para probar otro PDF en el navegador.',
+  browserTrialDeleteFinalWarning:
+    'Este es el último archivo de tu prueba gratuita en el navegador. Si lo eliminas ahora, la prueba gratuita finalizará y los nuevos envíos estarán disponibles en los planes Básico o Plus.',
+  browserTrialExhaustedBanner:
+    'Tu prueba gratuita en el navegador (2 PDFs) ha finalizado. Sigue leyendo y escuchando con Básico (10 espacios con cambios mensuales) o Plus (ilimitado).',
+  plansDesktopWebTitle: 'Uso directo en computadora y móvil',
+  plansDesktopWebDesc:
+    'Usa RobVox directamente en el navegador de tu computadora sin instalar nada. Suscriptores Básico, Plus o Beta acceden al mismo plan en portátil y móvil con su correo.',
 };
 
 const FR: TranslationDictionary = {
@@ -2338,7 +2777,7 @@ const FR: TranslationDictionary = {
     'Vos livres restent protégés sur votre appareil. Les abonnements officiels seront bientôt disponibles.',
   planFreeName: 'Offre Free',
   planFreeTagline: 'Pour découvrir le lecteur',
-  planFreeFeat1: '1 PDF sur navigateur ou jusqu’à 5 PDF dans l’app installée',
+  planFreeFeat1: '1 PDF à la fois sur navigateur (jusqu’à 2 en essai) ou 5 PDF dans l’app installée',
   planFreeFeat2: 'Aperçu narration vocale (2 pages par PDF, en ligne)',
   planFreeFeat3: 'Style visuel par défaut',
   planBasicName: 'Offre Basique (Mensuel)',
@@ -2378,6 +2817,118 @@ const FR: TranslationDictionary = {
   supportChannelPreparing: 'Canal de support automatique en préparation',
   supportSending: 'Préparation...',
   supportSendBtn: 'Envoyer le rapport',
+  supportOptionalEmailLabel: 'E-mail de réponse (optionnel)',
+  supportSerialTaggedHint: 'Votre rapport inclura automatiquement le Numéro de Série {serial} de cet appareil.',
+  supportRegisteredIdentityFooter: 'Identité du rapport : {name} • {email} • Série {serial}',
+
+  navProfile: 'Profil',
+  shelfFilterFavorites: 'Favoris',
+  shelfEmptyFavorites:
+    'Vous n’avez pas encore ajouté de livre en favori. Touchez l’étoile en haut à gauche d’une couverture pour l’épingler.',
+  cardActionFavorite: 'Ajouter aux favoris',
+  cardActionUnfavorite: 'Retirer des favoris',
+  cardActionFavoriteAria: 'Marquer « {title} » comme favori',
+  cardActionUnfavoriteAria: 'Retirer « {title} » des favoris',
+
+  serialNumberLabel: 'Numéro de Série de l’app',
+  serialCopyBtn: 'Copier le Numéro de Série',
+  serialCopyBtnShort: 'Copier',
+  serialCopiedToast: 'Numéro de Série copié !',
+  profileTitle: 'Votre Profil',
+  profileSubtitle: 'Identité de l’appareil, offre actuelle et accès rapides',
+  profileFreeNoRegBadge: 'Offre Free • Sans inscription',
+  profileMyRegTitle: 'Mes coordonnées',
+  profileEditRegBtn: 'Modifier',
+  profilePlansBtn: 'Offres RobVox',
+  profileAppSettingsBtn: 'Réglages de l’application',
+
+  miniRegTitle: 'Identifiez votre compte',
+  miniRegEditTitle: 'Modifier le profil',
+  miniRegSubtitle:
+    'Indiquez votre nom et e-mail pour associer votre offre, faciliter le support et synchroniser votre abonnement entre le Web et l’app officielle.',
+  miniRegBetaContextSubtitle:
+    'Clé Bêta validée ! Renseignez votre nom et e-mail pour finaliser l’activation sur cet appareil.',
+  miniRegNameLabel: 'Nom',
+  miniRegNamePlaceholder: 'Votre prénom ou nom',
+  miniRegEmailLabel: 'E-mail',
+  miniRegEmailPlaceholder: 'vous@exemple.com',
+  miniRegPrivacyNote:
+    'Vos PDF et notes restent 100 % privés sur cet appareil et ne sont jamais envoyés sur des serveurs.',
+  miniRegSaveBtn: 'Enregistrer et continuer',
+  miniRegSaving: 'Enregistrement...',
+  miniRegErrorName: 'Saisissez un nom d’au moins 2 caractères.',
+  miniRegErrorEmail: 'Saisissez une adresse e-mail valide.',
+  miniRegErrorSave: 'Enregistrement impossible pour le moment. Réessayez.',
+
+  betaOpenBtn: 'Je suis Bêta Testeur (saisir le code)',
+  betaModalTitle: 'Activer l’accès Bêta Testeur',
+  betaModalSubtitle: 'Accès lié exclusivement à cet appareil',
+  betaSerialHint: 'Partagez ce Numéro de Série avec le propriétaire pour recevoir votre clé Bêta.',
+  betaKeyInputLabel: 'Clé Bêta de l’appareil',
+  betaDeviceBindingNote:
+    'Chaque clé Bêta est liée uniquement au Numéro de Série ci-dessus et ne fonctionne pas sur d’autres appareils.',
+  betaActivateBtn: 'Valider la clé Bêta',
+  betaActivatingBtn: 'Validation...',
+  betaErrorWrongDevice: 'Cette clé Bêta ne correspond pas au Numéro de Série de cet appareil.',
+  betaErrorExpired: 'Cette clé Bêta a expiré.',
+  betaErrorInvalid: 'Clé Bêta invalide. Vérifiez le code complet et réessayez.',
+  betaActivatedSuccess: 'Accès Bêta Testeur activé jusqu’au {date} !',
+  betaBadgeValidUntil: 'Bêta Testeur • Valide jusqu’au {date}',
+  betaExpiredModalTitle: 'Période Bêta terminée',
+  betaExpiredModalSubtitle: 'Merci d’avoir aidé à améliorer RobVox',
+  betaExpiredModalBody:
+    'Votre accès Bêta Testeur est terminé et l’application est revenue en douceur à l’offre Free. Tous vos PDF, surlignages et notes restent intacts sur votre appareil.',
+
+  subscriberLoginLinkBtn: 'Déjà abonné ? Se connecter par e-mail',
+  subscriberLoginTitle: 'Accès abonnés',
+  subscriberLoginSubtitle: 'Retrouvez votre abonnement actif avec un code par e-mail',
+  subscriberLoginEmailLabel: 'E-mail de l’abonnement',
+  subscriberLoginHelperNote:
+    'Sans mot de passe : un code rapide confirme votre offre. Vos fichiers PDF restent toujours locaux.',
+  subscriberLoginSendCodeBtn: 'Envoyer le code d’accès',
+  subscriberLoginCodeLabel: 'Code à 6 chiffres',
+  subscriberLoginVerifyBtn: 'Confirmer l’accès',
+  subscriberLoginCodeInvalid: 'Saisissez le code à 6 chiffres envoyé par e-mail.',
+  subscriberLoginPreparingMsg:
+    'La reconnaissance automatique des abonnements par e-mail est prête et s’activera dès l’ouverture officielle des offres.',
+  subscriberLoginErrorGeneric: 'Vérification impossible pour le moment. Réessayez.',
+
+  plansWebPlayGuideTitle: 'Utilisez sur le Web ou sur Google Play Store',
+  plansWebPlayGuideDesc:
+    'Votre abonnement pourra être reconnu par e-mail sur les deux environnements. Pour votre confidentialité, vos PDF du navigateur restent locaux.',
+  plansOpenPlayStoreBtn: 'Ouvrir sur Google Play Store',
+  plansPlayBillingSoonCta: 'Abonnements Google Play bientôt disponibles',
+  officialAppModalTitle: 'App officielle installée',
+  officialAppModalSubtitle: 'Meilleure expérience sur Android',
+  officialAppModalHeading: 'L’app officielle RobVox est déjà installée',
+  officialAppModalBody:
+    'Nous avons détecté l’application officielle RobVox de Google Play Store sur cet appareil. Ouvrez-la directement pour éviter les icônes en double.',
+  officialAppDuplicateIconTip:
+    'Astuce : si vous aviez un ancien raccourci navigateur, vous pouvez le supprimer sans affecter l’app officielle. Les PDF restent locaux dans chaque version.',
+  officialAppOpenCta: 'Ouvrir l’app officielle RobVox',
+  officialAppContinueWebBtn: 'Continuer dans le navigateur',
+  officialAppSimLaunchNote:
+    'Mode simulation actif : sur un appareil Android réel, ce bouton ouvre directement l’app officielle.',
+  browserTrialStatusInitial: 'Essai gratuit : 1 PDF à la fois • 1 échange restant',
+  browserTrialStatusOneSwapLeft: 'Essai gratuit : 1 PDF à la fois • 1 échange restant',
+  browserTrialStatusLastFile: 'Essai gratuit : dernier fichier de l’essai',
+  browserTrialStatusEnded: 'Essai gratuit sur navigateur terminé',
+  browserTrialFirstImportTip:
+    'Astuce : choisissez un livre ou un article avec du texte pour profiter au mieux du Mode Lecture 3D et de l’extrait de narration.',
+  browserTrialSlotOccupiedTitle: '1 PDF à la fois pendant l’essai gratuit',
+  browserTrialSlotOccupiedSubtitle: 'Vous disposez encore d’un échange gratuit dans le navigateur.',
+  browserTrialSlotOccupiedBody:
+    'Lors de l’essai gratuit dans le navigateur, vous pouvez conserver 1 PDF à la fois. Supprimez le fichier actuel pour utiliser votre dernier échange gratuit, ou découvrez les forfaits Basique et Plus.',
+  browserTrialSeePlansCta: 'Découvrir Basique et Plus',
+  browserTrialDeleteFirstNotice:
+    'En supprimant ce fichier, il vous restera 1 échange disponible pour tester un autre PDF dans le navigateur.',
+  browserTrialDeleteFinalWarning:
+    'C’est le dernier fichier de votre essai gratuit sur navigateur. Si vous le supprimez maintenant, l’essai gratuit prendra fin et de nouveaux imports seront disponibles avec Basique ou Plus.',
+  browserTrialExhaustedBanner:
+    'Votre essai gratuit sur navigateur (2 PDF) est terminé. Continuez avec Basique (10 emplacements avec échanges mensuels) ou Plus (illimité).',
+  plansDesktopWebTitle: 'Utilisation directe sur ordinateur et mobile',
+  plansDesktopWebDesc:
+    'Utilisez RobVox directement dans le navigateur de votre ordinateur sans installation. Les abonnés Basique, Plus ou Bêta retrouvent leur forfait sur ordinateur et mobile avec leur e-mail.',
 };
 
 const IT: TranslationDictionary = {
@@ -2713,7 +3264,7 @@ const IT: TranslationDictionary = {
     'I tuoi libri restano protetti sul dispositivo. Gli abbonamenti ufficiali arriveranno presto.',
   planFreeName: 'Piano Free',
   planFreeTagline: 'Per provare il lettore',
-  planFreeFeat1: '1 PDF nel browser o fino a 5 PDF nell’app installata',
+  planFreeFeat1: '1 PDF alla volta nel browser (fino a 2 in prova) o 5 PDF nell’app installata',
   planFreeFeat2: 'Anteprima narrazione vocale (2 pagine per PDF, online)',
   planFreeFeat3: 'Stile visivo predefinito',
   planBasicName: 'Piano Base (Mensile)',
@@ -2753,6 +3304,118 @@ const IT: TranslationDictionary = {
   supportChannelPreparing: 'Canale di supporto automatico in preparazione',
   supportSending: 'Preparazione...',
   supportSendBtn: 'Invia segnalazione',
+  supportOptionalEmailLabel: 'Email per risposta (opzionale)',
+  supportSerialTaggedHint: 'La segnalazione includerà automaticamente il Numero di Serie {serial} di questo dispositivo.',
+  supportRegisteredIdentityFooter: 'Identità segnalazione: {name} • {email} • Serie {serial}',
+
+  navProfile: 'Profilo',
+  shelfFilterFavorites: 'Preferiti',
+  shelfEmptyFavorites:
+    'Non hai ancora aggiunto nessun libro ai preferiti. Tocca la stella in alto a sinistra sulla copertina per metterlo in evidenza.',
+  cardActionFavorite: 'Aggiungi ai preferiti',
+  cardActionUnfavorite: 'Rimuovi dai preferiti',
+  cardActionFavoriteAria: 'Segna "{title}" come preferito',
+  cardActionUnfavoriteAria: 'Rimuovi "{title}" dai preferiti',
+
+  serialNumberLabel: 'Numero di Serie dell’App',
+  serialCopyBtn: 'Copia Numero di Serie',
+  serialCopyBtnShort: 'Copia',
+  serialCopiedToast: 'Numero di Serie copiato!',
+  profileTitle: 'Il tuo Profilo',
+  profileSubtitle: 'Identità dispositivo, piano attuale e azioni rapide',
+  profileFreeNoRegBadge: 'Piano Free • Uso senza registrazione',
+  profileMyRegTitle: 'I miei dati',
+  profileEditRegBtn: 'Modifica',
+  profilePlansBtn: 'Piani RobVox',
+  profileAppSettingsBtn: 'Impostazioni app',
+
+  miniRegTitle: 'Identifica il tuo account',
+  miniRegEditTitle: 'Modifica dati profilo',
+  miniRegSubtitle:
+    'Inserisci nome ed email per collegare il tuo piano, ricevere supporto e sincronizzare l’abbonamento tra Web e app ufficiale.',
+  miniRegBetaContextSubtitle:
+    'Chiave Beta convalidata! Inserisci nome ed email per completare l’attivazione su questo dispositivo.',
+  miniRegNameLabel: 'Nome',
+  miniRegNamePlaceholder: 'Come possiamo chiamarti?',
+  miniRegEmailLabel: 'Email',
+  miniRegEmailPlaceholder: 'tu@esempio.com',
+  miniRegPrivacyNote:
+    'I tuoi PDF e le note restano al 100% privati su questo dispositivo e non vengono mai inviati a server.',
+  miniRegSaveBtn: 'Salva e continua',
+  miniRegSaving: 'Salvataggio...',
+  miniRegErrorName: 'Inserisci un nome di almeno 2 caratteri.',
+  miniRegErrorEmail: 'Inserisci un indirizzo email valido.',
+  miniRegErrorSave: 'Impossibile salvare ora. Riprova.',
+
+  betaOpenBtn: 'Sono Beta Tester (inserisci codice)',
+  betaModalTitle: 'Attiva accesso Beta Tester',
+  betaModalSubtitle: 'Attivazione vincolata esclusivamente a questo dispositivo',
+  betaSerialHint: 'Condividi questo Numero di Serie con il proprietario per ricevere la tua chiave Beta.',
+  betaKeyInputLabel: 'Chiave Beta del dispositivo',
+  betaDeviceBindingNote:
+    'Ogni chiave Beta è vincolata al Numero di Serie indicato sopra e non funziona su altri dispositivi.',
+  betaActivateBtn: 'Convalida chiave Beta',
+  betaActivatingBtn: 'Verifica...',
+  betaErrorWrongDevice: 'Questa chiave Beta non corrisponde al Numero di Serie di questo dispositivo.',
+  betaErrorExpired: 'Questa chiave Beta è scaduta.',
+  betaErrorInvalid: 'Chiave Beta non valida. Controlla il codice completo e riprova.',
+  betaActivatedSuccess: 'Accesso Beta Tester attivo fino al {date}!',
+  betaBadgeValidUntil: 'Beta Tester • Valido fino al {date}',
+  betaExpiredModalTitle: 'Periodo Beta concluso',
+  betaExpiredModalSubtitle: 'Grazie per averci aiutato a migliorare RobVox',
+  betaExpiredModalBody:
+    'Il tuo accesso Beta Tester è terminato e l’app è tornata al piano Free. Tutti i tuoi PDF, evidenziazioni e note restano al sicuro sul dispositivo.',
+
+  subscriberLoginLinkBtn: 'Sei già abbonato? Accedi con l’email',
+  subscriberLoginTitle: 'Accesso abbonati',
+  subscriberLoginSubtitle: 'Riconosci il tuo abbonamento attivo con un codice email',
+  subscriberLoginEmailLabel: 'Email dell’abbonamento',
+  subscriberLoginHelperNote:
+    'Senza password: invieremo un codice rapido per confermare il piano. I PDF restano sempre locali.',
+  subscriberLoginSendCodeBtn: 'Invia codice di accesso',
+  subscriberLoginCodeLabel: 'Codice a 6 cifre',
+  subscriberLoginVerifyBtn: 'Conferma accesso',
+  subscriberLoginCodeInvalid: 'Inserisci il codice a 6 cifre inviato alla tua email.',
+  subscriberLoginPreparingMsg:
+    'Il riconoscimento automatico degli abbonamenti via email è pronto e si attiverà con il lancio ufficiale dei piani.',
+  subscriberLoginErrorGeneric: 'Impossibile verificare ora. Riprova.',
+
+  plansWebPlayGuideTitle: 'Usa sul Web o scarica da Google Play Store',
+  plansWebPlayGuideDesc:
+    'Il tuo abbonamento potrà essere riconosciuto via email su entrambe le piattaforme. Per privacy, i PDF del browser restano locali e non migrano automaticamente.',
+  plansOpenPlayStoreBtn: 'Apri su Google Play Store',
+  plansPlayBillingSoonCta: 'Abbonamenti Google Play in arrivo',
+  officialAppModalTitle: 'App ufficiale installata',
+  officialAppModalSubtitle: 'Migliore esperienza su Android',
+  officialAppModalHeading: 'RobVox ufficiale è già su questo dispositivo',
+  officialAppModalBody:
+    'Abbiamo rilevato l’app ufficiale RobVox di Google Play Store. Aprila direttamente per evitare icone duplicate.',
+  officialAppDuplicateIconTip:
+    'Suggerimento: puoi rimuovere il vecchio collegamento del browser senza perdere l’app ufficiale. I PDF restano salvati localmente in ciascuna versione.',
+  officialAppOpenCta: 'Apri app ufficiale RobVox',
+  officialAppContinueWebBtn: 'Continua nella versione browser',
+  officialAppSimLaunchNote:
+    'Modalità simulazione attiva: su un vero Android questo pulsante apre direttamente l’app ufficiale.',
+  browserTrialStatusInitial: 'Prova gratuita: 1 PDF alla volta • 1 cambio rimasto',
+  browserTrialStatusOneSwapLeft: 'Prova gratuita: 1 PDF alla volta • 1 cambio rimasto',
+  browserTrialStatusLastFile: 'Prova gratuita: ultimo file della prova',
+  browserTrialStatusEnded: 'Prova gratuita nel browser terminata',
+  browserTrialFirstImportTip:
+    'Consiglio: scegli un libro o un articolo con testo per goderti al meglio la Modalità Lettura 3D e il campione di narrazione.',
+  browserTrialSlotOccupiedTitle: '1 PDF alla volta nella prova gratuita',
+  browserTrialSlotOccupiedSubtitle: 'Hai ancora 1 cambio gratuito disponibile nel browser.',
+  browserTrialSlotOccupiedBody:
+    'Nella prova gratuita da browser puoi tenere 1 PDF alla volta. Elimina il file attuale per usare il tuo ultimo cambio gratuito, oppure scopri i piani Base e Plus.',
+  browserTrialSeePlansCta: 'Scopri Base e Plus',
+  browserTrialDeleteFirstNotice:
+    'Eliminando questo file avrai ancora 1 cambio disponibile per provare un altro PDF nel browser.',
+  browserTrialDeleteFinalWarning:
+    'Questo è l’ultimo file della tua prova gratuita nel browser. Se lo elimini ora, la prova terminerà e nuovi caricamenti saranno disponibili nei piani Base o Plus.',
+  browserTrialExhaustedBanner:
+    'La tua prova gratuita nel browser (2 PDF) è terminata. Continua con Base (10 spazi con cambi mensili) o Plus (illimitato).',
+  plansDesktopWebTitle: 'Uso diretto su computer e smartphone',
+  plansDesktopWebDesc:
+    'Usa RobVox direttamente nel browser del computer senza installare nulla. Gli abbonati Base, Plus o Beta accedono allo stesso piano su PC e smartphone con la propria email.',
 };
 
 const DE: TranslationDictionary = {
@@ -3088,7 +3751,7 @@ const DE: TranslationDictionary = {
     'Deine Bücher bleiben auf deinem Gerät geschützt. Offizielle Abos starten in Kürze.',
   planFreeName: 'Free-Tarif',
   planFreeTagline: 'Zum Ausprobieren',
-  planFreeFeat1: '1 PDF im Browser oder bis zu 5 PDFs in der installierten App',
+  planFreeFeat1: '1 PDF gleichzeitig im Browser (bis zu 2 im Test) oder 5 PDFs in der installierten App',
   planFreeFeat2: 'Hörprobe der Vorlesefunktion (2 Seiten pro PDF, online)',
   planFreeFeat3: 'Standard-Erscheinungsbild',
   planBasicName: 'Basis-Tarif (Monatlich)',
@@ -3128,6 +3791,118 @@ const DE: TranslationDictionary = {
   supportChannelPreparing: 'Automatischer Support-Kanal in Vorbereitung',
   supportSending: 'Wird vorbereitet...',
   supportSendBtn: 'Bericht senden',
+  supportOptionalEmailLabel: 'Antwort-E-Mail (optional)',
+  supportSerialTaggedHint: 'Dein Bericht enthält automatisch die Seriennummer {serial} dieses Geräts.',
+  supportRegisteredIdentityFooter: 'Berichtskennung: {name} • {email} • Serie {serial}',
+
+  navProfile: 'Profil',
+  shelfFilterFavorites: 'Favoriten',
+  shelfEmptyFavorites:
+    'Du hast noch kein Buch als Favorit markiert. Tippe auf den Stern oben links auf einem Cover, um es hervorzuheben.',
+  cardActionFavorite: 'Zu Favoriten hinzufügen',
+  cardActionUnfavorite: 'Aus Favoriten entfernen',
+  cardActionFavoriteAria: '„{title}“ als Favorit markieren',
+  cardActionUnfavoriteAria: '„{title}“ aus Favoriten entfernen',
+
+  serialNumberLabel: 'App-Seriennummer',
+  serialCopyBtn: 'Seriennummer kopieren',
+  serialCopyBtnShort: 'Kopieren',
+  serialCopiedToast: 'Seriennummer kopiert!',
+  profileTitle: 'Dein Profil',
+  profileSubtitle: 'Gerätekennung, aktueller Tarif und Schnellzugriff',
+  profileFreeNoRegBadge: 'Free-Tarif • Ohne Registrierung',
+  profileMyRegTitle: 'Meine Daten',
+  profileEditRegBtn: 'Bearbeiten',
+  profilePlansBtn: 'RobVox Tarife',
+  profileAppSettingsBtn: 'App-Einstellungen',
+
+  miniRegTitle: 'Konto identifizieren',
+  miniRegEditTitle: 'Profildaten bearbeiten',
+  miniRegSubtitle:
+    'Gib Name und E-Mail an, um deinen Tarif zu verknüpfen, Support zu erhalten und dein Abo zwischen Web und offizieller App zu erkennen.',
+  miniRegBetaContextSubtitle:
+    'Beta-Schlüssel bestätigt! Gib Name und E-Mail an, um den Beta-Zugang auf diesem Gerät abzuschließen.',
+  miniRegNameLabel: 'Name',
+  miniRegNamePlaceholder: 'Wie dürfen wir dich nennen?',
+  miniRegEmailLabel: 'E-Mail',
+  miniRegEmailPlaceholder: 'du@beispiel.de',
+  miniRegPrivacyNote:
+    'Deine PDFs und Notizen bleiben zu 100 % privat auf diesem Gerät und werden niemals hochgeladen.',
+  miniRegSaveBtn: 'Speichern und weiter',
+  miniRegSaving: 'Speichern...',
+  miniRegErrorName: 'Bitte gib einen Namen mit mindestens 2 Zeichen ein.',
+  miniRegErrorEmail: 'Bitte gib eine gültige E-Mail-Adresse ein.',
+  miniRegErrorSave: 'Speichern derzeit nicht möglich. Bitte erneut versuchen.',
+
+  betaOpenBtn: 'Ich bin Beta-Tester (Code eingeben)',
+  betaModalTitle: 'Beta-Tester-Zugang aktivieren',
+  betaModalSubtitle: 'Freischaltung exklusiv für dieses Gerät',
+  betaSerialHint: 'Teile diese Seriennummer mit dem Eigentümer, um deinen Beta-Schlüssel zu erhalten.',
+  betaKeyInputLabel: 'Geräte-Beta-Schlüssel',
+  betaDeviceBindingNote:
+    'Jeder Beta-Schlüssel ist ausschließlich an die obige Seriennummer gebunden und funktioniert nicht auf anderen Geräten.',
+  betaActivateBtn: 'Beta-Schlüssel prüfen',
+  betaActivatingBtn: 'Prüfung...',
+  betaErrorWrongDevice: 'Dieser Beta-Schlüssel passt nicht zur Seriennummer dieses Geräts.',
+  betaErrorExpired: 'Dieser Beta-Schlüssel ist abgelaufen.',
+  betaErrorInvalid: 'Ungültiger Beta-Schlüssel. Prüfe den vollständigen Code und versuche es erneut.',
+  betaActivatedSuccess: 'Beta-Tester-Zugang aktiv bis {date}!',
+  betaBadgeValidUntil: 'Beta-Tester • Gültig bis {date}',
+  betaExpiredModalTitle: 'Beta-Phase beendet',
+  betaExpiredModalSubtitle: 'Vielen Dank für deine Hilfe beim Verbessern von RobVox',
+  betaExpiredModalBody:
+    'Dein Beta-Tester-Zugang ist abgelaufen und die App ist sanft zum Free-Tarif zurückgekehrt. Alle deine PDFs, Markierungen und Notizen bleiben sicher erhalten.',
+
+  subscriberLoginLinkBtn: 'Bereits Abonnent? Mit E-Mail anmelden',
+  subscriberLoginTitle: 'Abonnenten-Zugang',
+  subscriberLoginSubtitle: 'Aktives Abo mit einem E-Mail-Code erkennen',
+  subscriberLoginEmailLabel: 'Abo-E-Mail-Adresse',
+  subscriberLoginHelperNote:
+    'Ohne Passwort: Ein kurzer Code bestätigt deinen Tarif. Deine PDF-Dateien bleiben immer lokal.',
+  subscriberLoginSendCodeBtn: 'Zugangscode senden',
+  subscriberLoginCodeLabel: '6-stelliger Code',
+  subscriberLoginVerifyBtn: 'Zugang bestätigen',
+  subscriberLoginCodeInvalid: 'Gib den 6-stelligen Code aus deiner E-Mail ein.',
+  subscriberLoginPreparingMsg:
+    'Die automatische Abo-Erkennung per E-Mail ist bereit und wird mit dem offiziellen Tarifstart aktiviert.',
+  subscriberLoginErrorGeneric: 'Prüfung derzeit nicht möglich. Bitte erneut versuchen.',
+
+  plansWebPlayGuideTitle: 'Im Web nutzen oder im Google Play Store laden',
+  plansWebPlayGuideDesc:
+    'Dein Abo kann per E-Mail in beiden Versionen erkannt werden. Für maximalen Datenschutz bleiben Browser-PDFs lokal und werden nicht automatisch migriert.',
+  plansOpenPlayStoreBtn: 'Im Google Play Store öffnen',
+  plansPlayBillingSoonCta: 'Google Play Abos in Kürze',
+  officialAppModalTitle: 'Offizielle App installiert',
+  officialAppModalSubtitle: 'Bestes Erlebnis auf Android',
+  officialAppModalHeading: 'Die offizielle RobVox-App ist bereits installiert',
+  officialAppModalBody:
+    'Wir haben die offizielle RobVox-App aus dem Google Play Store erkannt. Öffne sie direkt, um doppelte Symbole zu vermeiden.',
+  officialAppDuplicateIconTip:
+    'Tipp: Falls du eine alte Browser-Verknüpfung auf dem Startbildschirm hast, kannst du sie entfernen, ohne die offizielle App zu verlieren. PDFs bleiben pro Version lokal.',
+  officialAppOpenCta: 'Offizielle RobVox-App öffnen',
+  officialAppContinueWebBtn: 'In dieser Browser-Version bleiben',
+  officialAppSimLaunchNote:
+    'Simulationsmodus aktiv: Auf einem echten Android-Gerät öffnet dieser Button direkt die Play-Store-App.',
+  browserTrialStatusInitial: 'Kostenloser Test: 1 PDF gleichzeitig • 1 Wechsel frei',
+  browserTrialStatusOneSwapLeft: 'Kostenloser Test: 1 PDF gleichzeitig • 1 Wechsel frei',
+  browserTrialStatusLastFile: 'Kostenloser Test: letzte Testdatei aktiv',
+  browserTrialStatusEnded: 'Kostenloser Browser-Test beendet',
+  browserTrialFirstImportTip:
+    'Tipp: Wähle ein Buch oder einen Artikel mit Text, um den 3D-Lesemodus und die Vorleseprobe optimal zu erleben.',
+  browserTrialSlotOccupiedTitle: '1 PDF gleichzeitig im kostenlosen Test',
+  browserTrialSlotOccupiedSubtitle: 'Du hast noch 1 kostenlosen Wechsel im Browser frei.',
+  browserTrialSlotOccupiedBody:
+    'Im kostenlosen Browser-Test kannst du 1 PDF gleichzeitig behalten. Lösche die aktuelle Datei für deinen letzten kostenlosen Wechsel oder entdecke die Tarife Basis und Plus.',
+  browserTrialSeePlansCta: 'Basis & Plus entdecken',
+  browserTrialDeleteFirstNotice:
+    'Nach dem Löschen dieser Datei hast du noch 1 Wechsel frei, um ein weiteres PDF im Browser zu testen.',
+  browserTrialDeleteFinalWarning:
+    'Dies ist die letzte Datei deines kostenlosen Browser-Tests. Wenn du sie jetzt löschst, endet der Test und neue Uploads sind in den Tarifen Basis oder Plus verfügbar.',
+  browserTrialExhaustedBanner:
+    'Dein kostenloser Browser-Test (2 PDFs) ist abgeschlossen. Lies weiter mit Basis (10 Plätze mit monatlichen Wechseln) oder Plus (unbegrenzt).',
+  plansDesktopWebTitle: 'Direkte Nutzung auf Computer und Smartphone',
+  plansDesktopWebDesc:
+    'Nutze RobVox direkt im Computer-Browser ohne Installation. Basis-, Plus- oder Beta-Nutzer greifen mit ihrer E-Mail auf Laptop und Smartphone auf denselben Tarif zu.',
 };
 
 export const I18N_DICTIONARIES: Record<SupportedUiLanguage, TranslationDictionary> = {

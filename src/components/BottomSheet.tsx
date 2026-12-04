@@ -12,6 +12,8 @@ interface BottomSheetProps {
   zIndexClass?: string;
 }
 
+const openSheetStack: symbol[] = [];
+
 /**
  * Adaptive surface: slides up smoothly as a touch-friendly bottom sheet on mobile
  * and opens as a crisp centered dialog on tablet/desktop.
@@ -27,14 +29,21 @@ export function BottomSheet({
 }: BottomSheetProps) {
   useEffect(() => {
     if (!open) return;
+    const sheetId = Symbol('bottom-sheet');
+    openSheetStack.push(sheetId);
+
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && openSheetStack[openSheetStack.length - 1] === sheetId) {
         e.stopPropagation();
         onClose();
       }
     };
     window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
+    return () => {
+      window.removeEventListener('keydown', handleKey);
+      const idx = openSheetStack.lastIndexOf(sheetId);
+      if (idx !== -1) openSheetStack.splice(idx, 1);
+    };
   }, [open, onClose]);
 
   if (!open || typeof document === 'undefined') return null;
@@ -50,7 +59,7 @@ export function BottomSheet({
       }}
     >
       <div
-        className={`w-full ${maxWidthClass} max-h-[88vh] flex flex-col bg-rv-elevated text-rv-text border-t md:border border-rv-border rounded-t-3xl md:rounded-3xl rv-float-shadow overflow-hidden rv-animate-sheet`}
+        className={`w-full ${maxWidthClass} max-h-[88dvh] flex flex-col bg-rv-elevated text-rv-text border-t md:border border-rv-border rounded-t-3xl md:rounded-3xl rv-float-shadow overflow-hidden rv-animate-sheet`}
       >
         {/* Mobile grab handle */}
         <div className="md:hidden pt-3 pb-1 flex justify-center shrink-0" aria-hidden="true">
@@ -73,8 +82,10 @@ export function BottomSheet({
           </button>
         </div>
 
-        {/* Scrollable body */}
-        <div className="overflow-y-auto px-5 py-5 pb-safe space-y-6">{children}</div>
+        {/* Scrollable body with native touch scroll momentum and safe-area clearance */}
+        <div className="rv-touch-scroll px-5 py-5 pb-[calc(1.75rem+env(safe-area-inset-bottom))] space-y-6">
+          {children}
+        </div>
       </div>
     </div>,
     document.body

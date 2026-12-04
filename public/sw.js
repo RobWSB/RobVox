@@ -2,7 +2,7 @@
  * Autor, Programador e Proprietário: Robert Wagner Santos Barbosa • Dezembro de 2026
  */
 
-const STATIC_CACHE = 'robvox-static-v9';
+const STATIC_CACHE = 'robvox-static-v10';
 const FONT_CACHE = 'robvox-fonts-v1';
 const SHARE_CACHE = 'robvox-share-target-v1';
 const VOICE_MODELS_CACHE = 'robvox-voice-models-v1';
@@ -62,12 +62,13 @@ function shouldBypassNetworkOnly(request, url) {
     return true;
   }
 
-  // Bypass online translation APIs and support endpoints
+  // Bypass online translation APIs, support endpoints, and Android Digital Asset Links
   if (
     host.includes('mymemory.translated.net') ||
     host.includes('libretranslate') ||
     host.includes('translate.googleapis.com') ||
-    path.startsWith('/api/')
+    path.startsWith('/api/') ||
+    path.startsWith('/.well-known/')
   ) {
     return true;
   }

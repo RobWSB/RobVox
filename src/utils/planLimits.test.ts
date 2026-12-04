@@ -5,6 +5,7 @@ import {
   evaluateImportAccess,
   evaluatePiperVoiceAccess,
   evaluatePlusVoiceAccess,
+  getFreeBrowserTrialUsage,
   getInstalledFreeUsage,
   parseImportCounter,
   parsePlanStatus,
@@ -23,9 +24,11 @@ test('parseImportCounter and parsePlanStatus handle invalid and valid 3-plan inp
   assert.equal(parsePlanStatus('pro'), 'plus');
 });
 
-test('Stage 1 (Browser, Free): allows 1st file, caps multi-drop, and requires install on 2nd attempt', () => {
+test('Stage 1 (Browser, Free): enforces 1 active PDF at a time and max 2 PDFs total (1 swap)', () => {
   assert.equal(PLAN_LIMITS_CONFIG.browserImportLimit, 1);
+  assert.equal(PLAN_LIMITS_CONFIG.browserTrialTotalLimit, 2);
 
+  // 1st PDF allowed cleanly
   assert.deepEqual(
     evaluateImportAccess({
       planStatus: 'free',
@@ -33,6 +36,7 @@ test('Stage 1 (Browser, Free): allows 1st file, caps multi-drop, and requires in
       browserImportsCount: 0,
       installedImportsCount: 0,
       incomingFileCount: 1,
+      activeBrowserTrialBooksCount: 0,
     }),
     {
       allowed: true,
@@ -43,6 +47,7 @@ test('Stage 1 (Browser, Free): allows 1st file, caps multi-drop, and requires in
     }
   );
 
+  // Multi-drop on 1st upload processes only 1 PDF and shows slot-occupied notice after batch
   assert.deepEqual(
     evaluateImportAccess({
       planStatus: 'free',
@@ -50,16 +55,18 @@ test('Stage 1 (Browser, Free): allows 1st file, caps multi-drop, and requires in
       browserImportsCount: 0,
       installedImportsCount: 0,
       incomingFileCount: 3,
+      activeBrowserTrialBooksCount: 0,
     }),
     {
       allowed: true,
       maxFilesToProcess: 1,
       gateReason: 'none',
-      gateAfterBatch: 'install-required',
+      gateAfterBatch: 'browser-trial-slot-occupied',
       remainingSlots: 1,
     }
   );
 
+  // Trying 2nd PDF while 1st is still on Shelf -> friendly slot-occupied notice
   assert.deepEqual(
     evaluateImportAccess({
       planStatus: 'free',
@@ -67,15 +74,83 @@ test('Stage 1 (Browser, Free): allows 1st file, caps multi-drop, and requires in
       browserImportsCount: 1,
       installedImportsCount: 0,
       incomingFileCount: 1,
+      activeBrowserTrialBooksCount: 1,
     }),
     {
       allowed: false,
       maxFilesToProcess: 0,
-      gateReason: 'install-required',
-      gateAfterBatch: 'install-required',
+      gateReason: 'browser-trial-slot-occupied',
+      gateAfterBatch: 'browser-trial-slot-occupied',
       remainingSlots: 0,
     }
   );
+
+  // After deleting 1st PDF -> 2nd (swap) PDF is allowed
+  assert.deepEqual(
+    evaluateImportAccess({
+      planStatus: 'free',
+      isInstalled: false,
+      browserImportsCount: 1,
+      installedImportsCount: 0,
+      incomingFileCount: 1,
+      activeBrowserTrialBooksCount: 0,
+    }),
+    {
+      allowed: true,
+      maxFilesToProcess: 1,
+      gateReason: 'none',
+      gateAfterBatch: 'none',
+      remainingSlots: 1,
+    }
+  );
+
+  // After 2nd PDF used (whether active or deleted) -> trial exhausted -> opens Plans modal
+  assert.deepEqual(
+    evaluateImportAccess({
+      planStatus: 'free',
+      isInstalled: false,
+      browserImportsCount: 2,
+      installedImportsCount: 0,
+      incomingFileCount: 1,
+      activeBrowserTrialBooksCount: 0,
+    }),
+    {
+      allowed: false,
+      maxFilesToProcess: 0,
+      gateReason: 'browser-trial-exhausted',
+      gateAfterBatch: 'browser-trial-exhausted',
+      remainingSlots: 0,
+    }
+  );
+
+  // Browser trial usage summary states
+  const initial = getFreeBrowserTrialUsage({
+    planStatus: 'free',
+    isInstalled: false,
+    browserTrialImportsUsed: 0,
+    activeBrowserTrialBooksCount: 0,
+  });
+  assert.equal(initial.visible, true);
+  assert.equal(initial.isFirstImportPending, true);
+  assert.equal(initial.swapsRemaining, 1);
+
+  const lastActive = getFreeBrowserTrialUsage({
+    planStatus: 'free',
+    isInstalled: false,
+    browserTrialImportsUsed: 2,
+    activeBrowserTrialBooksCount: 1,
+  });
+  assert.equal(lastActive.isLastFileActive, true);
+  assert.equal(lastActive.isExhausted, false);
+
+  const exhausted = getFreeBrowserTrialUsage({
+    planStatus: 'free',
+    isInstalled: false,
+    browserTrialImportsUsed: 2,
+    activeBrowserTrialBooksCount: 0,
+  });
+  assert.equal(exhausted.isExhausted, true);
+  assert.equal(exhausted.swapsRemaining, 0);
 });
 
 test('Stage 2 & 3 (Installed, Free): grants 5 independent new files regardless of browser count, then blocks 6th+', () => {

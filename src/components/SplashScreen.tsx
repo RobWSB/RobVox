@@ -12,9 +12,10 @@ import { RobVoxLogo } from './RobVoxLogo';
 
 interface SplashScreenProps {
   onFinish: () => void;
+  userFirstName?: string | null;
 }
 
-export const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish }) => {
+export const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish, userFirstName }) => {
   const { language, t } = useI18n();
   const [fadingOut, setFadingOut] = useState(false);
   const finishedRef = useRef(false);
@@ -23,6 +24,12 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish }) => {
     const hour = new Date().getHours();
     return getTimeOfDayGreeting(language, hour);
   }, [language]);
+
+  const personalizedGreeting = useMemo(() => {
+    const cleanFirst = (userFirstName ?? '').trim();
+    if (!cleanFirst) return greetingBundle.greeting;
+    return `${greetingBundle.greeting}, ${cleanFirst}`;
+  }, [greetingBundle.greeting, userFirstName]);
 
   useEffect(() => {
     const prefersReduced =
@@ -102,7 +109,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish }) => {
             data-testid="splash-greeting"
             className="rv-splash-greeting text-xl sm:text-2xl font-bold tracking-[-0.015em]"
           >
-            {greetingBundle.greeting}
+            {personalizedGreeting}
           </p>
         </div>
       </div>

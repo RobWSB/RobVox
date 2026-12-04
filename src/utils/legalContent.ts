@@ -91,10 +91,18 @@ const LEGAL_BY_LANG: Record<
           ],
         },
         {
-          heading: '4. Direitos do Titular, Relatos de Suporte e Controle Total',
+          heading: '4. Cadastro Condicional, Número de Série e Transição Web / Play Store',
           paragraphs: [
-            'Em alinhamento com a Lei Geral de Proteção de Dados (LGPD), você mantém controle total sobre seus dados locais, podendo consultar suas permissões, limpar caches ou remover documentos e notas a qualquer momento dentro de Ajustes.',
-            'Caso você utilize voluntariamente a opção "Relatar problema" em Suporte, apenas diagnósticos técnicos resumidos (versão, idioma, status de rede e motor de voz) e, se autorizado por você, uma captura temporária de tela são preparados — nunca seus PDFs, textos, notas ou senhas.',
+            'No plano Free, você usa o RobVox sem precisar criar conta ou informar nome e e-mail. O aplicativo gera automaticamente um Número de Série técnico local (formato RVX-XXXX-XXXX) exclusivamente para atendimento de suporte e liberação opcional de acesso Beta vinculado ao aparelho.',
+            'O mini cadastro (Nome e E-mail) só é solicitado caso você ative os planos Básico, Plus ou acesso Beta Tester, sendo utilizado estritamente para identificação da assinatura, atendimento de suporte e futura sincronização do seu plano entre a versão Web e o aplicativo oficial na Google Play Store.',
+            'Seus PDFs, grifos e anotações permanecem exclusivamente no armazenamento criptografado local e nunca são enviados para servidores. Por esse motivo, caso você migre do navegador para o app oficial da Play Store, apenas sua assinatura poderá ser reconhecida pelo e-mail — seus arquivos PDF locais continuam privados no aparelho e não são migrados automaticamente pela internet.',
+          ],
+        },
+        {
+          heading: '5. Direitos do Titular, Relatos de Suporte e Controle Total',
+          paragraphs: [
+            'Em alinhamento com a Lei Geral de Proteção de Dados (LGPD), você mantém controle total sobre seus dados locais, podendo consultar suas permissões, editar seu cadastro no Perfil, limpar caches ou remover documentos e notas a qualquer momento.',
+            'Caso você utilize voluntariamente a opção "Relatar problema" em Suporte, apenas diagnósticos técnicos resumidos (versão, Número de Série, plano, idioma, status de rede e motor de voz) e, se autorizado por você, uma captura temporária de tela são preparados — nunca seus PDFs, textos, notas ou senhas.',
           ],
         },
       ],
@@ -165,10 +173,18 @@ const LEGAL_BY_LANG: Record<
           ],
         },
         {
-          heading: '4. Your Control & Optional Support Reports',
+          heading: '4. Optional Registration, Serial Number & Web / Play Store Sync',
           paragraphs: [
-            'You retain full control over your local data and may review permissions, clear caches, or delete files and notes anytime in Settings.',
-            'If you voluntarily use "Report an Issue", only non-sensitive technical diagnostics (app version, language, connectivity, and voice engine) and an optional temporary screenshot are prepared — never your PDFs, document text, notes, or passwords.',
+            'On the Free plan, you can use RobVox with zero registration. The app generates a local technical Serial Number (RVX-XXXX-XXXX) strictly for support assistance and optional device-bound Beta Tester access.',
+            'Name and Email are only requested if you activate Basic, Plus, or Beta Tester access, and are used strictly for account identification, support, and recognizing your subscription across Web and the official Google Play Store app.',
+            'Your PDFs, highlights, and notes never leave your device’s encrypted local vault. When transitioning from the browser version to the official Play Store app, only your subscription status can be synced via email — local PDF files remain private on your device and are never uploaded or auto-migrated.',
+          ],
+        },
+        {
+          heading: '5. Your Control & Optional Support Reports',
+          paragraphs: [
+            'You retain full control over your local data and may review permissions, edit your profile details, clear caches, or delete files and notes anytime.',
+            'If you voluntarily use "Report a problem", only non-sensitive technical diagnostics (app version, Serial Number, active plan, language, connectivity, and voice engine) and an optional temporary screenshot are prepared — never your PDFs, document text, notes, or passwords.',
           ],
         },
       ],
@@ -223,10 +239,11 @@ const LEGAL_BY_LANG: Record<
           ],
         },
         {
-          heading: '3. Idioma, Funciones Opcionales y Reportes de Soporte',
+          heading: '3. Idioma, Registro Condicional y Transición Web / Play Store',
           paragraphs: [
-            'El idioma del dispositivo se detecta únicamente de forma local. Las funciones opcionales con conexión solo operan cuando tú las activas.',
-            'Si usas voluntariamente "Informar un problema", solo se preparan diagnósticos técnicos sin datos personales y una captura temporal opcional, nunca tus PDFs, textos, notas ni contraseñas.',
+            'El idioma del dispositivo se detecta únicamente de forma local. En el plan Free no se exige registro; solo se genera un Número de Serie local (RVX-XXXX-XXXX) para soporte y acceso Beta opcional vinculado al dispositivo.',
+            'El Nombre y Correo electrónico solo se solicitan en planes Básico, Plus o Beta Tester para soporte y sincronización de suscripción entre Web y la app oficial de Google Play Store. Tus PDFs y notas siempre permanecen locales y privados y no se migran automáticamente por internet.',
+            'Si usas voluntariamente "Informar un problema", solo se preparan diagnósticos técnicos (incluyendo Número de Serie y plan) y una captura temporal opcional, nunca tus PDFs, textos, notas ni contraseñas.',
           ],
         },
       ],
@@ -273,10 +290,11 @@ const LEGAL_BY_LANG: Record<
           ],
         },
         {
-          heading: '2. Aucun accès aux dossiers personnels et support optionnel',
+          heading: '2. Aucun accès aux dossiers, inscription conditionnelle et support',
           paragraphs: [
-            'RobVox ne lit que les fichiers PDF sélectionnés manuellement par vos soins. La suppression d’un livre efface définitivement ses notes associées.',
-            'En cas de signalement volontaire d’un problème, seuls des diagnostics techniques anonymes et une capture temporaire optionnelle sont préparés — jamais vos PDF, notes ou mots de passe.',
+            'RobVox ne lit que les fichiers PDF sélectionnés manuellement par vos soins. Le plan Free fonctionne sans inscription avec un Numéro de Série local (RVX-XXXX-XXXX) dédié au support et à l’accès Bêta lié à l’appareil.',
+            'Le nom et l’e-mail ne sont demandés que pour les offres Basic, Plus ou Bêta afin de reconnaître votre abonnement entre le Web et l’application Google Play Store. Vos PDF restent strictement locaux et ne sont jamais transférés ni migrés automatiquement en ligne.',
+            'En cas de signalement volontaire d’un problème, seuls des diagnostics techniques essentiels et une capture temporaire optionnelle sont préparés — jamais vos PDF, notes ou mots de passe.',
           ],
         },
       ],
@@ -323,9 +341,10 @@ const LEGAL_BY_LANG: Record<
           ],
         },
         {
-          heading: '2. Selezione Manuale dei File e Segnalazioni Opzionali',
+          heading: '2. Registrazione Condizionale, Transizione Web / Play Store e Supporto',
           paragraphs: [
-            'RobVox non accede mai alle cartelle personali e legge solo i file PDF scelti manualmente dall’utente.',
+            'RobVox legge solo i file PDF scelti manualmente. Il piano Free non richiede registrazione e genera solo un Numero di Serie locale (RVX-XXXX-XXXX) per supporto e accesso Beta legato al dispositivo.',
+            'Nome ed e-mail sono richiesti solo per i piani Basic, Plus o Beta per il supporto e il riconoscimento dell’abbonamento tra Web e Google Play Store. I tuoi PDF restano sempre privati sul dispositivo e non vengono mai caricati o migrati automaticamente online.',
             'Se scegli di inviare una segnalazione di supporto, vengono preparati solo dati diagnostici tecnici essenziali e uno screenshot temporaneo opzionale — mai i tuoi PDF, note o password.',
           ],
         },
@@ -373,9 +392,10 @@ const LEGAL_BY_LANG: Record<
           ],
         },
         {
-          heading: '2. Kein Zugriff auf persönliche Ordner & Optionaler Support',
+          heading: '2. Optionale Registrierung, Web / Play Store & Support',
           paragraphs: [
-            'RobVox liest ausschließlich PDF-Dateien, die du manuell auswählst. Beim Löschen eines Buches werden auch zugehörige Markierungen und Notizen dauerhaft entfernt.',
+            'RobVox liest ausschließlich manuell ausgewählte PDFs. Der Free-Tarif funktioniert ohne Registrierung und erzeugt nur eine lokale Seriennummer (RVX-XXXX-XXXX) für Support und gerätegebundenen Beta-Zugang.',
+            'Name und E-Mail werden nur für Basic, Plus oder Beta angefordert, um Support und die Abo-Erkennung zwischen Web und Google Play Store zu ermöglichen. Deine PDFs bleiben strikt lokal und werden niemals online hochgeladen oder automatisch migriert.',
             'Bei freiwilligen Problemberichten werden ausschließlich technische Diagnosedaten und ein optionaler temporärer Screenshot vorbereitet — niemals deine PDFs, Texte, Notizen oder Passwörter.',
           ],
         },

@@ -156,9 +156,19 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   -webkit-tap-highlight-color: transparent;
-  overscroll-behavior: none;
-  min-height: 100%;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+  min-height: 100dvh;
   overflow-x: hidden;
+  overflow-y: auto;
+}
+
+/* Fluid vertical scrolling on mobile touch screens */
+.rv-touch-scroll {
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+  touch-action: pan-y;
 }
 
 /* Native app chrome prevents accidental text highlight while preserving selection on reading content */
@@ -177,7 +187,11 @@ header {
   -webkit-touch-callout: default;
 }
 
-/* Protected PDF cards & covers: block accidental selection and native image callout during long-press */
+/* Protected PDF cards & covers: block accidental selection/callout while guaranteeing fluid vertical touch scroll */
+.rv-protected-card {
+  touch-action: pan-y;
+}
+
 .rv-protected-card,
 .rv-protected-card img {
   user-select: none;

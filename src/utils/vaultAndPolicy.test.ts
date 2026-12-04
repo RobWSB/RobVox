@@ -62,12 +62,12 @@ test('isBlockedReaderShortcut intercepts Ctrl/Cmd+S and Ctrl/Cmd+P without block
   assert.equal(isBlockedReaderShortcut({ ctrlKey: true, metaKey: false, key: 'c' }), false);
 });
 
-test('longPressGuard enforces 450ms threshold, 10px scroll-cancel tolerance, and viewport clamping', () => {
+test('longPressGuard enforces 450ms threshold, 8px scroll-cancel tolerance, and viewport clamping', () => {
   assert.equal(LONG_PRESS_DURATION_MS, 450);
-  assert.equal(LONG_PRESS_MOVE_TOLERANCE_PX, 10);
+  assert.equal(LONG_PRESS_MOVE_TOLERANCE_PX, 8);
 
   assert.equal(hasExceededLongPressMoveTolerance({ x: 100, y: 200 }, { x: 105, y: 205 }), false);
-  assert.equal(hasExceededLongPressMoveTolerance({ x: 100, y: 200 }, { x: 100, y: 211 }), true);
+  assert.equal(hasExceededLongPressMoveTolerance({ x: 100, y: 200 }, { x: 100, y: 209 }), true);
   assert.equal(hasExceededLongPressMoveTolerance({ x: 100, y: 200 }, { x: 112, y: 200 }), true);
 
   const clamped = clampFloatingMenuPosition({

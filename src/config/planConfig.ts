@@ -14,8 +14,10 @@ export type PlanStatus = CommercialPlanId | 'pro';
 
 export interface PlanCapabilities {
   id: CommercialPlanId;
-  /** Max user PDFs in browser before prompting installation (null = unlimited) */
+  /** Max simultaneous user-imported PDFs in browser on Free plan (null = unlimited) */
   browserImportLimit: number | null;
+  /** Max total cumulative user-imported PDFs during Free browser trial (1st file + 1 swap = 2) */
+  browserTrialTotalLimit: number | null;
   /** Max user PDFs in installed app (Free: 5 cumulative, Basic: 10 simultaneous slots, Plus: unlimited) */
   installedImportLimit: number | null;
   /** Basic plan monthly replacements allowed per slot (null = not applicable / unlimited) */
@@ -58,9 +60,11 @@ export const PLAN_CONFIG = {
   allowLocalOwnerSetup: true,
   /** Strict lock on Plus voices (Kokoro Dora & Alex) on non-Plus plans */
   allowPlusVoicePreview: false,
-  /** Free plan browser import limit before prompting installation */
+  /** Free plan browser simultaneous active PDFs limit (1 PDF at a time) */
   browserImportLimit: 1,
-  /** Free plan installed app import limit */
+  /** Free plan browser total trial PDFs limit (1st file + 1 swap = 2 PDFs total) */
+  browserTrialTotalLimit: 2,
+  /** Free plan installed mobile app import limit (5 PDFs preserved) */
   installedImportLimit: 5,
   /** Free plan narration tasting limit per PDF */
   freeNarrationPagesPerBook: 2,
@@ -82,6 +86,7 @@ export const COMMERCIAL_PLAN_MATRIX: Record<CommercialPlanId, PlanCapabilities> 
   free: {
     id: 'free',
     browserImportLimit: PLAN_CONFIG.browserImportLimit,
+    browserTrialTotalLimit: PLAN_CONFIG.browserTrialTotalLimit,
     installedImportLimit: PLAN_CONFIG.installedImportLimit,
     monthlySwapsPerSlot: 0,
     maxNarratedPagesPerBook: PLAN_CONFIG.freeNarrationPagesPerBook,
@@ -100,6 +105,7 @@ export const COMMERCIAL_PLAN_MATRIX: Record<CommercialPlanId, PlanCapabilities> 
   basic: {
     id: 'basic',
     browserImportLimit: null,
+    browserTrialTotalLimit: null,
     installedImportLimit: PLAN_CONFIG.basicSimultaneousSlots,
     monthlySwapsPerSlot: PLAN_CONFIG.basicMonthlySwapsPerSlot,
     maxNarratedPagesPerBook: null,
@@ -118,6 +124,7 @@ export const COMMERCIAL_PLAN_MATRIX: Record<CommercialPlanId, PlanCapabilities> 
   plus: {
     id: 'plus',
     browserImportLimit: null,
+    browserTrialTotalLimit: null,
     installedImportLimit: null,
     monthlySwapsPerSlot: null,
     maxNarratedPagesPerBook: null,

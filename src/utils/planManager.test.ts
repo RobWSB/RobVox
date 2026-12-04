@@ -9,10 +9,12 @@ import {
   evaluateBasicSlotAvailability,
   evaluateFeatureAccess,
   getEffectivePlan,
+  getFreeBrowserTrialDeleteWarning,
   hasReachedFreeNarrationLimitForNextPage,
   reconcileBasicSlotsWithBooks,
   recordBookDeletedFromBasicSlot,
   recordBookImportedIntoBasicSlot,
+  recordFreeBrowserTrialImport,
   resetMonthlyCountersForTesting,
   rolloverMonthlyUsageIfNeeded,
   shouldWarnBeforeDeletingBookInBasic,
@@ -183,4 +185,75 @@ test('Downgrade protection keeps >10 books intact and blocks only new imports', 
   assert.equal(avail.overDowngradeLimit, true);
   assert.equal(avail.availableSlotsToImport, 0);
   assert.equal(avail.occupiedSlots, 12);
+});
+
+test('Free browser trial tracks encrypted imports, deletion warnings, and resets cleanly in Owner mode', () => {
+  let state = createInitialMonthlyUsage('2026-12', ['starter-1']);
+  // Starter sample PDFs are NOT tracked as browser trial imports
+  assert.equal(
+    getFreeBrowserTrialDeleteWarning({
+      plan: 'free',
+      isInstalled: false,
+      state,
+      bookId: 'starter-1',
+    }),
+    'none'
+  );
+
+  // 1st user PDF imported in browser
+  state = recordFreeBrowserTrialImport(state, ['user-pdf-1']);
+  assert.equal(state.browserTrialImportsUsed, 1);
+  assert.deepEqual(state.browserTrialActiveBookIds, ['user-pdf-1']);
+  assert.equal(
+    getFreeBrowserTrialDeleteWarning({
+      plan: 'free',
+      isInstalled: false,
+      state,
+      bookId: 'user-pdf-1',
+    }),
+    'one-swap-remaining'
+  );
+  // Installed app or paid plan never shows browser trial delete warning
+  assert.equal(
+    getFreeBrowserTrialDeleteWarning({
+      plan: 'free',
+      isInstalled: true,
+      state,
+      bookId: 'user-pdf-1',
+    }),
+    'none'
+  );
+  assert.equal(
+    getFreeBrowserTrialDeleteWarning({
+      plan: 'basic',
+      isInstalled: false,
+      state,
+      bookId: 'user-pdf-1',
+    }),
+    'none'
+  );
+
+  // Deleting 1st PDF frees active slot while keeping cumulative count at 1
+  state = recordBookDeletedFromBasicSlot(state, 'user-pdf-1');
+  assert.equal(state.browserTrialImportsUsed, 1);
+  assert.deepEqual(state.browserTrialActiveBookIds, []);
+
+  // 2nd (final) user PDF imported in browser
+  state = recordFreeBrowserTrialImport(state, ['user-pdf-2']);
+  assert.equal(state.browserTrialImportsUsed, 2);
+  assert.deepEqual(state.browserTrialActiveBookIds, ['user-pdf-2']);
+  assert.equal(
+    getFreeBrowserTrialDeleteWarning({
+      plan: 'free',
+      isInstalled: false,
+      state,
+      bookId: 'user-pdf-2',
+    }),
+    'final-file'
+  );
+
+  // Owner reset clears browser trial counter and active IDs cleanly
+  const reset = resetMonthlyCountersForTesting(state, ['starter-1']);
+  assert.equal(reset.browserTrialImportsUsed, 0);
+  assert.deepEqual(reset.browserTrialActiveBookIds, []);
 });

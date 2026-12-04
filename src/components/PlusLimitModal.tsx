@@ -5,12 +5,28 @@
  * Copyright (c) 2026 Robert Wagner Santos Barbosa. Todos os direitos reservados.
  */
 
-import { Check, Crown, Lock, Sparkles, Star } from 'lucide-react';
+import {
+  Check,
+  Crown,
+  ExternalLink,
+  KeyRound,
+  Laptop,
+  Lock,
+  Mail,
+  Smartphone,
+  Sparkles,
+  Star,
+} from 'lucide-react';
 import { BottomSheet } from './BottomSheet';
 import { RobVoxLogo } from './RobVoxLogo';
 import { useI18n } from '../contexts/I18nContext';
 import { getRequiredPlanForFeature, type CommercialFeatureId } from '../services/planManager';
 import type { CommercialPlanId } from '../config/planConfig';
+import {
+  DISTRIBUTION_CONFIG,
+  shouldAllowExternalWebCheckout,
+  type DistributionChannel,
+} from '../config/distributionConfig';
 import type { TranslationDictionary } from '../utils/i18n';
 
 interface PlusLimitModalProps {
@@ -18,6 +34,11 @@ interface PlusLimitModalProps {
   onClose: () => void;
   activePlan?: CommercialPlanId;
   highlightedFeature?: CommercialFeatureId | null;
+  distributionChannel?: DistributionChannel;
+  isDesktopDevice?: boolean;
+  customBannerText?: string | null;
+  onOpenBetaActivation?: () => void;
+  onOpenSubscriberLogin?: () => void;
 }
 
 const FEATURE_REASON_KEY: Record<CommercialFeatureId, keyof TranslationDictionary> = {
@@ -37,12 +58,19 @@ export function PlusLimitModal({
   onClose,
   activePlan = 'free',
   highlightedFeature = null,
+  distributionChannel = 'web',
+  isDesktopDevice = false,
+  customBannerText = null,
+  onOpenBetaActivation,
+  onOpenSubscriberLogin,
 }: PlusLimitModalProps) {
   const { t } = useI18n();
   const recommendedPlan = highlightedFeature
     ? getRequiredPlanForFeature(highlightedFeature)
     : 'plus';
-  const featureBanner = highlightedFeature ? t(FEATURE_REASON_KEY[highlightedFeature]) : null;
+  const featureBanner =
+    customBannerText ?? (highlightedFeature ? t(FEATURE_REASON_KEY[highlightedFeature]) : null);
+  const allowExternalWebFlows = shouldAllowExternalWebCheckout(distributionChannel);
 
   return (
     <BottomSheet
@@ -53,7 +81,12 @@ export function PlusLimitModal({
       maxWidthClass="md:max-w-3xl"
       zIndexClass="z-[70]"
     >
-      <div className="space-y-4" data-testid="plus-limit-modal">
+      <div
+        className="space-y-4"
+        data-testid="plus-limit-modal"
+        data-channel={distributionChannel}
+        data-desktop={isDesktopDevice ? 'true' : 'false'}
+      >
         {/* Branded Hero Header */}
         <div className="relative overflow-hidden rounded-2xl bg-[#0E1117] border border-white/10 p-4 flex items-center gap-3.5">
           <div
@@ -68,7 +101,10 @@ export function PlusLimitModal({
             <h4 className="text-sm font-bold text-white leading-snug">
               {t('plansHeroHeading')}
             </h4>
-            <p className="text-xs text-[#94A3B8] mt-0.5 leading-relaxed">
+            <p
+              className="text-xs text-[#94A3B8] mt-0.5 leading-relaxed"
+              data-testid="plans-hero-banner-text"
+            >
               {featureBanner ?? t('plansHeroSubheading')}
             </p>
           </div>
@@ -213,14 +249,94 @@ export function PlusLimitModal({
           </div>
         </div>
 
-        {/* Coming-soon subscription footer & Back CTA */}
+        {/* Web-Only Continuity Card: Clean Desktop Web info on computers; Play Store transition on mobile Web */}
+        {allowExternalWebFlows && !isDesktopDevice && (
+          <div
+            data-testid="plans-web-channel-section"
+            className="p-3.5 rounded-2xl bg-rv-surface border border-rv-border space-y-2.5"
+          >
+            <div className="flex items-start gap-2.5">
+              <Smartphone className="w-4 h-4 text-[#38BDF8] shrink-0 mt-0.5" aria-hidden="true" />
+              <div className="space-y-1 min-w-0">
+                <p className="text-xs font-semibold text-rv-text">{t('plansWebPlayGuideTitle')}</p>
+                <p className="text-[11px] text-rv-muted leading-relaxed">
+                  {t('plansWebPlayGuideDesc')}
+                </p>
+              </div>
+            </div>
+            {DISTRIBUTION_CONFIG.playStoreAppPublished && DISTRIBUTION_CONFIG.playStoreUrl && (
+              <a
+                href={DISTRIBUTION_CONFIG.playStoreUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="plans-open-play-store-link"
+                className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 rounded-xl bg-rv-elevated border border-rv-border text-xs font-semibold text-rv-text hover:bg-rv-hover"
+              >
+                <ExternalLink className="w-3.5 h-3.5 text-[#38BDF8]" aria-hidden="true" />
+                <span>{t('plansOpenPlayStoreBtn')}</span>
+              </a>
+            )}
+          </div>
+        )}
+
+        {allowExternalWebFlows && isDesktopDevice && (
+          <div
+            data-testid="plans-desktop-web-section"
+            className="p-3.5 rounded-2xl bg-rv-surface border border-rv-border flex items-start gap-2.5"
+          >
+            <Laptop className="w-4 h-4 text-[#38BDF8] shrink-0 mt-0.5" aria-hidden="true" />
+            <div className="space-y-1 min-w-0">
+              <p className="text-xs font-semibold text-rv-text">{t('plansDesktopWebTitle')}</p>
+              <p className="text-[11px] text-rv-muted leading-relaxed">
+                {t('plansDesktopWebDesc')}
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* Channel-aware primary CTA (Play Billing locked in Play Store; Web Checkout locked on Web) */}
         <div className="pt-1 space-y-2.5">
           <div
             className="w-full min-h-[48px] px-4 rounded-2xl bg-gradient-to-r from-[#0F766E]/80 to-[#38BDF8]/80 text-white text-sm font-semibold flex items-center justify-center gap-2 opacity-90 select-none"
             data-testid="plans-coming-soon-cta"
           >
             <Lock className="w-4 h-4 shrink-0" />
-            {t('plansComingSoonCta')}
+            {distributionChannel === 'play_store'
+              ? t('plansPlayBillingSoonCta')
+              : t('plansComingSoonCta')}
+          </div>
+
+          {/* Discreet footer actions: Already a subscriber + Beta Tester activation */}
+          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 pt-1">
+            {onOpenSubscriberLogin && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenSubscriberLogin();
+                }}
+                data-testid="plans-subscriber-login-btn"
+                className="inline-flex items-center gap-1.5 min-h-[36px] px-2 text-xs font-semibold text-rv-accent hover:underline cursor-pointer"
+              >
+                <Mail className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>{t('subscriberLoginLinkBtn')}</span>
+              </button>
+            )}
+
+            {onOpenBetaActivation && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenBetaActivation();
+                }}
+                data-testid="plans-activate-beta-btn"
+                className="inline-flex items-center gap-1.5 min-h-[36px] px-2 text-xs font-semibold text-rv-muted hover:text-rv-text hover:underline cursor-pointer"
+              >
+                <KeyRound className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>{t('betaOpenBtn')}</span>
+              </button>
+            )}
           </div>
 
           <button
