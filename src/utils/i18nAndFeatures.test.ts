@@ -103,6 +103,20 @@ describe('Multilingual detection & time-of-day greeting', () => {
       assert.ok(dict.audioSettingsTitle.trim().length > 0);
       assert.ok(dict.tutorialStep6Title.trim().length > 0);
       assert.ok(dict.settingsCameraPermissionValue.trim().length > 0);
+      assert.ok(dict.updateBannerTitle.trim().length > 0);
+      assert.ok(dict.updateApplyNowBtn.trim().length > 0);
+      assert.ok(dict.updateKeepCurrentBtn.trim().length > 0);
+      assert.ok(dict.editionSectionTitle.trim().length > 0);
+      assert.ok(dict.editionBasicLabel.trim().length > 0);
+      assert.ok(dict.editionFullLabel.trim().length > 0);
+      assert.ok(dict.editionInviteTitle.trim().length > 0);
+      assert.ok(dict.editionUpgradeBtn.trim().length > 0);
+      assert.ok(dict.editionKeepBasicBtn.trim().length > 0);
+      assert.ok(dict.editionCheckUpdatesBtn.trim().length > 0);
+      assert.ok(dict.plusSubscriptionPreparing.trim().length > 0);
+      assert.ok(dict.plusBackBtn.trim().length > 0);
+      assert.ok(dict.plusBenefit2Title.includes('Dora'));
+      assert.ok(dict.plusBenefit2Title.includes('Alex'));
 
       const terms = getLegalDocumentContent(lang.code, 'terms');
       const privacy = getLegalDocumentContent(lang.code, 'privacy');

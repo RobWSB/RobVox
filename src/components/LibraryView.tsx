@@ -38,6 +38,7 @@ import { RobVoxLogo } from './RobVoxLogo';
 import { ThemeSwitcher } from './ThemeSwitcher';
 import { BottomSheet } from './BottomSheet';
 import { FreePlanUsageCard } from './FreePlanUsageCard';
+import { FullEditionInviteCard } from './FullEditionInviteCard';
 import { PWAInstallButton, OfflineIndicator } from './PWAInstallButton';
 import {
   filterAndSortBooks,
@@ -77,6 +78,8 @@ interface LibraryViewProps {
   onChangeViewMode: (mode: LibraryViewMode) => void;
   onOpenTutorial: () => void;
   onOpenCameraReader: () => void;
+  onUpgradeToFullEdition: () => void;
+  onDismissFullEditionInvite: () => void;
 }
 
 type CardMenuState =
@@ -110,6 +113,8 @@ export function LibraryView({
   onChangeViewMode,
   onOpenTutorial,
   onOpenCameraReader,
+  onUpgradeToFullEdition,
+  onDismissFullEditionInvite,
 }: LibraryViewProps) {
   const { t } = useI18n();
   const [filter, setFilter] = useState<LibraryFilter>('all');
@@ -645,6 +650,16 @@ export function LibraryView({
 
         {/* Discreet Free Plan Usage Bar (visible only in installed app on free tier) */}
         {!loading && <FreePlanUsageCard variant="shelf" />}
+
+        {/* Optional Lightweight Basic -> Full Edition Invitation Card (installed only, dismissed permanently if declined) */}
+        {!loading && (
+          <FullEditionInviteCard
+            appEdition={preferences.appEdition}
+            inviteDismissed={preferences.fullEditionInviteDismissed}
+            onUpgradeToFull={onUpgradeToFullEdition}
+            onKeepBasic={onDismissFullEditionInvite}
+          />
+        )}
 
         {/* Loading State: Branded RobVox Header + Smooth Shimmer Skeletons */}
         {loading ? (

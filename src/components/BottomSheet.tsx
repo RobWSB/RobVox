@@ -9,6 +9,7 @@ interface BottomSheetProps {
   subtitle?: string;
   children: ReactNode;
   maxWidthClass?: string;
+  zIndexClass?: string;
 }
 
 /**
@@ -22,6 +23,7 @@ export function BottomSheet({
   subtitle,
   children,
   maxWidthClass = 'md:max-w-xl',
+  zIndexClass = 'z-50',
 }: BottomSheetProps) {
   useEffect(() => {
     if (!open) return;
@@ -39,7 +41,7 @@ export function BottomSheet({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/50 backdrop-blur-[3px] md:p-6 rv-animate-backdrop select-none"
+      className={`fixed inset-0 ${zIndexClass} flex items-end md:items-center justify-center bg-black/60 backdrop-blur-[4px] md:p-6 rv-animate-backdrop select-none`}
       role="dialog"
       aria-modal="true"
       aria-label={title}

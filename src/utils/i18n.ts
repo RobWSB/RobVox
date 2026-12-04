@@ -465,6 +465,47 @@ export interface TranslationDictionary {
   voicePlusDesc: string;
   themeSepiaDesc: string;
   themeSepiaUseBtn: string;
+
+  // Lightweight Basic / Full Edition & User-Authorized Updates
+  updateBannerTitle: string;
+  updateBannerSubtitle: string;
+  updateApplyNowBtn: string;
+  updateApplyingBtn: string;
+  updateKeepCurrentBtn: string;
+  editionSectionTitle: string;
+  editionCurrentLabel: string;
+  editionBasicLabel: string;
+  editionFullLabel: string;
+  editionVersionLabel: string;
+  editionInviteTitle: string;
+  editionInviteBody: string;
+  editionUpgradeBtn: string;
+  editionKeepBasicBtn: string;
+  editionUpgradedToast: string;
+  editionCheckUpdatesBtn: string;
+  editionCheckingUpdatesBtn: string;
+  editionUpToDateMsg: string;
+  editionUpdateReadyMsg: string;
+  editionUpdateOfflineMsg: string;
+  moduleGateCameraTitle: string;
+  moduleGateCameraDesc: string;
+  moduleGateVoiceTitle: string;
+  moduleGateVoiceDesc: string;
+  moduleGateTranslationTitle: string;
+  moduleGateTranslationDesc: string;
+  moduleGateReassurance: string;
+  moduleGateConfirmActivate: string;
+  moduleGateConfirmDownload: string;
+  moduleGateNotNowBtn: string;
+
+  // Official RobVox Plus Commercial Lock
+  plusLockedBadge: string;
+  plusLockedBtn: string;
+  plusSubscriptionPreparing: string;
+  plusBackBtn: string;
+  plusSettingsCardTitle: string;
+  plusSettingsCardDesc: string;
+  plusSettingsCardBtn: string;
 }
 
 const PT: TranslationDictionary = {
@@ -573,14 +614,14 @@ const PT: TranslationDictionary = {
   installGateBody: 'Você já testou o RobVox com seu primeiro arquivo pelo navegador. Instale o aplicativo gratuitamente no seu aparelho para desbloquear mais 5 arquivos em PDF e usar mesmo sem internet.',
   installGateContinue: 'Continuar lendo meu arquivo atual',
   plusBadgeSoon: 'RobVox Plus • Em breve',
-  plusLimitHeadline: 'Você atingiu o limite de 5 arquivos gratuitos',
-  plusLimitBody: 'Você já aproveitou seus 5 envios gratuitos no aplicativo. Em breve teremos planos de assinatura para importar arquivos ilimitados e liberar recursos avançados.',
-  plusBenefit1Title: 'PDFs ilimitados na sua estante',
-  plusBenefit1Desc: 'Importe quantos livros, apostilas e documentos quiser.',
-  plusBenefit2Title: 'Narração e tradução sem limites',
-  plusBenefit2Desc: 'Ouça em segundo plano e traduza páginas completas à vontade.',
-  plusBenefit3Title: 'Proteção e recursos exclusivos',
-  plusBenefit3Desc: 'Guarde seu progresso, notas e preferências de leitura com privacidade.',
+  plusLimitHeadline: 'Recursos exclusivos do RobVox Plus',
+  plusLimitBody: 'A assinatura RobVox Plus está em preparação para liberar PDFs ilimitados, vozes neurais expressivas offline e futuros recursos avançados.',
+  plusBenefit1Title: 'PDFs ilimitados na Estante',
+  plusBenefit1Desc: 'Importe quantos livros, apostilas e documentos quiser sem limite.',
+  plusBenefit2Title: 'Vozes neurais expressivas (Dora e Alex) 100% offline',
+  plusBenefit2Desc: 'Narração envolvente e natural com Dora e Alex mesmo sem internet.',
+  plusBenefit3Title: 'Acesso prioritário a futuros recursos avançados',
+  plusBenefit3Desc: 'Receba primeiro as próximas evoluções de leitura, áudio e tradução.',
   plusContinueBtn: 'Continuar com meus arquivos atuais',
   usageRemainingOne: '1 restante',
   usageRemainingMany: '{count} restantes',
@@ -825,6 +866,51 @@ const PT: TranslationDictionary = {
     'Inclui as vozes Dora e Alex para uma narração ainda mais expressiva sem internet.',
   themeSepiaDesc: 'Suaviza o brilho da tela para leituras mais longas.',
   themeSepiaUseBtn: 'Usar Sépia',
+
+  updateBannerTitle: 'Nova atualização do RobVox disponível.',
+  updateBannerSubtitle: 'Você decide quando aplicar a nova versão.',
+  updateApplyNowBtn: 'Atualizar agora',
+  updateApplyingBtn: 'Atualizando...',
+  updateKeepCurrentBtn: 'Manter versão atual',
+  editionSectionTitle: 'Versão e Atualizações',
+  editionCurrentLabel: 'Edição atual',
+  editionBasicLabel: 'Versão Básica (Leve)',
+  editionFullLabel: 'Versão Completa',
+  editionVersionLabel: 'Versão instalada',
+  editionInviteTitle: 'Versão Completa disponível',
+  editionInviteBody:
+    'Você está usando a versão leve do RobVox. Deseja baixar os recursos completos (Voz Offline Atualizada, Leitura por Câmera e Tradução Avançada)?',
+  editionUpgradeBtn: 'Atualizar para versão completa',
+  editionKeepBasicBtn: 'Continuar na versão básica',
+  editionUpgradedToast: 'Versão Completa do RobVox ativada com sucesso.',
+  editionCheckUpdatesBtn: 'Verificar atualizações',
+  editionCheckingUpdatesBtn: 'Verificando...',
+  editionUpToDateMsg: 'Você já está usando a versão mais recente do RobVox.',
+  editionUpdateReadyMsg: 'Nova atualização pronta para aplicar quando você autorizar.',
+  editionUpdateOfflineMsg: 'Conecte-se à internet para verificar se há uma nova atualização.',
+  moduleGateCameraTitle: 'Ativar Leitura por Câmera',
+  moduleGateCameraDesc:
+    'Você está usando a Versão Básica (Leve). Deseja autorizar e ativar a Leitura Instantânea por Câmera agora?',
+  moduleGateVoiceTitle: 'Baixar Voz Offline Atualizada',
+  moduleGateVoiceDesc:
+    'Você está usando a Versão Básica (Leve). Deseja autorizar o download do Pacote Voz Atualizada para ouvir sem internet?',
+  moduleGateTranslationTitle: 'Baixar Tradução Offline',
+  moduleGateTranslationDesc:
+    'Você está usando a Versão Básica (Leve). Deseja autorizar o download deste pacote de tradução offline agora?',
+  moduleGateReassurance:
+    'Seus livros e preferências continuam intactos e você pode remover pacotes baixados quando quiser.',
+  moduleGateConfirmActivate: 'Autorizar e ativar',
+  moduleGateConfirmDownload: 'Autorizar e baixar',
+  moduleGateNotNowBtn: 'Continuar na versão básica',
+
+  plusLockedBadge: 'RobVox Plus',
+  plusLockedBtn: 'RobVox Plus',
+  plusSubscriptionPreparing: 'Em breve — Assinatura em preparação',
+  plusBackBtn: 'Voltar',
+  plusSettingsCardTitle: 'RobVox Plus',
+  plusSettingsCardDesc:
+    'PDFs ilimitados, vozes expressivas Dora e Alex 100% offline e acesso prioritário a futuros recursos.',
+  plusSettingsCardBtn: 'Conhecer Plus',
 };
 
 const EN: TranslationDictionary = {
@@ -933,14 +1019,14 @@ const EN: TranslationDictionary = {
   installGateBody: 'You already tested RobVox with your first file in the browser. Install the app for free on your device to unlock 5 more PDF files and use it offline.',
   installGateContinue: 'Keep reading my current file',
   plusBadgeSoon: 'RobVox Plus • Coming soon',
-  plusLimitHeadline: 'You reached the 5 free files limit',
-  plusLimitBody: 'You have used your 5 free imports in the app. Subscription plans are coming soon for unlimited imports and advanced features.',
-  plusBenefit1Title: 'Unlimited PDFs on your shelf',
-  plusBenefit1Desc: 'Import as many books, guides, and documents as you need.',
-  plusBenefit2Title: 'Unlimited narration & translation',
-  plusBenefit2Desc: 'Listen in the background and translate full pages freely.',
-  plusBenefit3Title: 'Protection & exclusive features',
-  plusBenefit3Desc: 'Safeguard your progress, notes, and reading preferences privately.',
+  plusLimitHeadline: 'Exclusive RobVox Plus features',
+  plusLimitBody: 'The RobVox Plus subscription is being prepared to unlock unlimited PDFs, expressive offline neural voices, and upcoming advanced features.',
+  plusBenefit1Title: 'Unlimited PDFs on your Shelf',
+  plusBenefit1Desc: 'Import as many books, study guides, and documents as you need.',
+  plusBenefit2Title: 'Expressive neural voices (Dora & Alex) 100% offline',
+  plusBenefit2Desc: 'Rich, natural narration with Dora and Alex even without internet.',
+  plusBenefit3Title: 'Priority access to future advanced features',
+  plusBenefit3Desc: 'Be the first to receive upcoming reading, audio, and translation upgrades.',
   plusContinueBtn: 'Continue with my current files',
   usageRemainingOne: '1 left',
   usageRemainingMany: '{count} left',
@@ -1185,6 +1271,51 @@ const EN: TranslationDictionary = {
     'Includes expressive Dora and Alex voices for rich offline narration.',
   themeSepiaDesc: 'Softens screen brightness for longer reading sessions.',
   themeSepiaUseBtn: 'Use Sepia',
+
+  updateBannerTitle: 'New RobVox update available.',
+  updateBannerSubtitle: 'You choose when to apply the new version.',
+  updateApplyNowBtn: 'Update now',
+  updateApplyingBtn: 'Updating...',
+  updateKeepCurrentBtn: 'Keep current version',
+  editionSectionTitle: 'Version & Updates',
+  editionCurrentLabel: 'Current edition',
+  editionBasicLabel: 'Basic Edition (Light)',
+  editionFullLabel: 'Full Edition',
+  editionVersionLabel: 'Installed version',
+  editionInviteTitle: 'Full Edition available',
+  editionInviteBody:
+    'You are using the lightweight version of RobVox. Would you like to download the full features (Updated Offline Voice, Camera Reading, and Advanced Translation)?',
+  editionUpgradeBtn: 'Upgrade to full edition',
+  editionKeepBasicBtn: 'Continue with basic edition',
+  editionUpgradedToast: 'RobVox Full Edition activated successfully.',
+  editionCheckUpdatesBtn: 'Check for updates',
+  editionCheckingUpdatesBtn: 'Checking...',
+  editionUpToDateMsg: 'You are already using the latest version of RobVox.',
+  editionUpdateReadyMsg: 'A new update is ready whenever you choose to apply it.',
+  editionUpdateOfflineMsg: 'Connect to the internet to check for a newer version.',
+  moduleGateCameraTitle: 'Enable Camera Reading',
+  moduleGateCameraDesc:
+    'You are using the Basic Edition (Light). Would you like to authorize and enable Instant Camera Reading now?',
+  moduleGateVoiceTitle: 'Download Updated Offline Voice',
+  moduleGateVoiceDesc:
+    'You are using the Basic Edition (Light). Would you like to authorize downloading the Updated Voice Pack for offline listening?',
+  moduleGateTranslationTitle: 'Download Offline Translation',
+  moduleGateTranslationDesc:
+    'You are using the Basic Edition (Light). Would you like to authorize downloading this offline translation pack now?',
+  moduleGateReassurance:
+    'Your books and preferences remain untouched, and you can remove downloaded packs anytime.',
+  moduleGateConfirmActivate: 'Authorize and enable',
+  moduleGateConfirmDownload: 'Authorize and download',
+  moduleGateNotNowBtn: 'Continue with basic edition',
+
+  plusLockedBadge: 'RobVox Plus',
+  plusLockedBtn: 'RobVox Plus',
+  plusSubscriptionPreparing: 'Coming soon — Subscription in preparation',
+  plusBackBtn: 'Back',
+  plusSettingsCardTitle: 'RobVox Plus',
+  plusSettingsCardDesc:
+    'Unlimited PDFs, expressive Dora & Alex voices 100% offline, and priority access to upcoming features.',
+  plusSettingsCardBtn: 'Explore Plus',
 };
 
 const ES: TranslationDictionary = {
@@ -1293,14 +1424,14 @@ const ES: TranslationDictionary = {
   installGateBody: 'Ya probaste RobVox con tu primer archivo en el navegador. Instala la aplicación gratis en tu dispositivo para desbloquear 5 archivos PDF adicionales y usarla sin internet.',
   installGateContinue: 'Seguir leyendo mi archivo actual',
   plusBadgeSoon: 'RobVox Plus • Próximamente',
-  plusLimitHeadline: 'Alcanzaste el límite de 5 archivos gratuitos',
-  plusLimitBody: 'Ya aprovechaste tus 5 envíos gratuitos en la app. Pronto ofreceremos planes para archivos ilimitados y funciones avanzadas.',
-  plusBenefit1Title: 'PDFs ilimitados en tu estantería',
-  plusBenefit1Desc: 'Importa todos los libros y documentos que quieras.',
-  plusBenefit2Title: 'Narración y traducción sin límites',
-  plusBenefit2Desc: 'Escucha en segundo plano y traduce páginas completas.',
-  plusBenefit3Title: 'Protección y funciones exclusivas',
-  plusBenefit3Desc: 'Conserva tu progreso, notas y preferencias con total privacidad.',
+  plusLimitHeadline: 'Funciones exclusivas de RobVox Plus',
+  plusLimitBody: 'La suscripción RobVox Plus está en preparación para desbloquear PDFs ilimitados, voces neuronales expresivas offline y futuras funciones avanzadas.',
+  plusBenefit1Title: 'PDFs ilimitados en la Estantería',
+  plusBenefit1Desc: 'Importa todos los libros, apuntes y documentos que necesites.',
+  plusBenefit2Title: 'Voces neuronales expresivas (Dora y Alex) 100% offline',
+  plusBenefit2Desc: 'Narración natural y expresiva con Dora y Alex incluso sin internet.',
+  plusBenefit3Title: 'Acceso prioritario a futuras funciones avanzadas',
+  plusBenefit3Desc: 'Recibe primero las próximas mejoras de lectura, audio y traducción.',
   plusContinueBtn: 'Continuar con mis archivos actuales',
   usageRemainingOne: '1 restante',
   usageRemainingMany: '{count} restantes',
@@ -1543,6 +1674,51 @@ const ES: TranslationDictionary = {
   voicePlusDesc: 'Incluye las voces expresivas Dora y Alex para narración offline.',
   themeSepiaDesc: 'Suaviza el brillo de la pantalla para lecturas largas.',
   themeSepiaUseBtn: 'Usar Sepia',
+
+  updateBannerTitle: 'Nueva actualización de RobVox disponible.',
+  updateBannerSubtitle: 'Tú decides cuándo aplicar la nueva versión.',
+  updateApplyNowBtn: 'Actualizar ahora',
+  updateApplyingBtn: 'Actualizando...',
+  updateKeepCurrentBtn: 'Mantener versión actual',
+  editionSectionTitle: 'Versión y Actualizaciones',
+  editionCurrentLabel: 'Edición actual',
+  editionBasicLabel: 'Versión Básica (Ligera)',
+  editionFullLabel: 'Versión Completa',
+  editionVersionLabel: 'Versión instalada',
+  editionInviteTitle: 'Versión Completa disponible',
+  editionInviteBody:
+    'Estás usando la versión ligera de RobVox. ¿Deseas descargar las funciones completas (Voz Offline Actualizada, Lectura por Cámara y Traducción Avanzada)?',
+  editionUpgradeBtn: 'Actualizar a versión completa',
+  editionKeepBasicBtn: 'Continuar en versión básica',
+  editionUpgradedToast: 'Versión Completa de RobVox activada correctamente.',
+  editionCheckUpdatesBtn: 'Buscar actualizaciones',
+  editionCheckingUpdatesBtn: 'Buscando...',
+  editionUpToDateMsg: 'Ya estás usando la versión más reciente de RobVox.',
+  editionUpdateReadyMsg: 'Hay una nueva actualización lista para aplicar cuando autorices.',
+  editionUpdateOfflineMsg: 'Conéctate a internet para comprobar si hay una actualización.',
+  moduleGateCameraTitle: 'Activar Lectura por Cámara',
+  moduleGateCameraDesc:
+    'Estás usando la Versión Básica (Ligera). ¿Deseas autorizar y activar la Lectura Instantánea por Cámara ahora?',
+  moduleGateVoiceTitle: 'Descargar Voz Offline Actualizada',
+  moduleGateVoiceDesc:
+    'Estás usando la Versión Básica (Ligera). ¿Deseas autorizar la descarga del Paquete Voz Actualizada para escuchar sin internet?',
+  moduleGateTranslationTitle: 'Descargar Traducción Offline',
+  moduleGateTranslationDesc:
+    'Estás usando la Versión Básica (Ligera). ¿Deseas autorizar la descarga de este paquete de traducción offline ahora?',
+  moduleGateReassurance:
+    'Tus libros y preferencias siguen intactos y puedes eliminar paquetes descargados cuando quieras.',
+  moduleGateConfirmActivate: 'Autorizar y activar',
+  moduleGateConfirmDownload: 'Autorizar y descargar',
+  moduleGateNotNowBtn: 'Continuar en versión básica',
+
+  plusLockedBadge: 'RobVox Plus',
+  plusLockedBtn: 'RobVox Plus',
+  plusSubscriptionPreparing: 'Próximamente — Suscripción en preparación',
+  plusBackBtn: 'Volver',
+  plusSettingsCardTitle: 'RobVox Plus',
+  plusSettingsCardDesc:
+    'PDFs ilimitados, voces expresivas Dora y Alex 100% offline y acceso prioritario a futuras funciones.',
+  plusSettingsCardBtn: 'Ver beneficios',
 };
 
 const FR: TranslationDictionary = {
@@ -1792,6 +1968,60 @@ const FR: TranslationDictionary = {
   voicePlusDesc: 'Inclut les voix Dora et Alex pour une narration hors ligne expressive.',
   themeSepiaDesc: 'Adoucit la luminosité pour des lectures prolongées.',
   themeSepiaUseBtn: 'Utiliser Sépia',
+
+  plusBadgeSoon: 'RobVox Plus • Bientôt',
+  plusLimitHeadline: 'Fonctionnalités exclusives RobVox Plus',
+  plusLimitBody:
+    'L’abonnement RobVox Plus est en préparation pour débloquer des PDF illimités, des voix neurales expressives hors ligne et de futures fonctionnalités avancées.',
+  plusBenefit1Title: 'PDF illimités dans votre Bibliothèque',
+  plusBenefit1Desc: 'Importez autant de livres, cours et documents que vous souhaitez.',
+  plusBenefit2Title: 'Voix neurales expressives (Dora et Alex) 100 % hors ligne',
+  plusBenefit2Desc: 'Narration riche et naturelle avec Dora et Alex même sans internet.',
+  plusBenefit3Title: 'Accès prioritaire aux futures fonctionnalités avancées',
+  plusBenefit3Desc: 'Découvrez en avant-première les prochaines évolutions de lecture et d’audio.',
+  updateBannerTitle: 'Nouvelle mise à jour de RobVox disponible.',
+  updateBannerSubtitle: 'Vous décidez quand appliquer la nouvelle version.',
+  updateApplyNowBtn: 'Mettre à jour',
+  updateApplyingBtn: 'Mise à jour...',
+  updateKeepCurrentBtn: 'Garder la version actuelle',
+  editionSectionTitle: 'Version et Mises à jour',
+  editionCurrentLabel: 'Édition actuelle',
+  editionBasicLabel: 'Version Basique (Légère)',
+  editionFullLabel: 'Version Complète',
+  editionVersionLabel: 'Version installée',
+  editionInviteTitle: 'Version Complète disponible',
+  editionInviteBody:
+    'Vous utilisez la version légère de RobVox. Souhaitez-vous télécharger les fonctions complètes (Voix Hors Ligne Actualisée, Lecture Caméra et Traduction Avancée) ?',
+  editionUpgradeBtn: 'Passer à la version complète',
+  editionKeepBasicBtn: 'Continuer en version basique',
+  editionUpgradedToast: 'Version Complète de RobVox activée avec succès.',
+  editionCheckUpdatesBtn: 'Vérifier les mises à jour',
+  editionCheckingUpdatesBtn: 'Vérification...',
+  editionUpToDateMsg: 'Vous utilisez déjà la dernière version de RobVox.',
+  editionUpdateReadyMsg: 'Une mise à jour est prête à être appliquée dès votre accord.',
+  editionUpdateOfflineMsg: 'Connectez-vous à internet pour rechercher des mises à jour.',
+  moduleGateCameraTitle: 'Activer la Lecture par Caméra',
+  moduleGateCameraDesc:
+    'Vous utilisez la Version Basique (Légère). Souhaitez-vous autoriser et activer la Lecture Instantanée par Caméra maintenant ?',
+  moduleGateVoiceTitle: 'Télécharger la Voix Hors Ligne Actualisée',
+  moduleGateVoiceDesc:
+    'Vous utilisez la Version Basique (Légère). Souhaitez-vous autoriser le téléchargement du Pack Voix Actualisée ?',
+  moduleGateTranslationTitle: 'Télécharger la Traduction Hors Ligne',
+  moduleGateTranslationDesc:
+    'Vous utilisez la Version Basique (Légère). Souhaitez-vous autoriser le téléchargement de ce pack de traduction hors ligne ?',
+  moduleGateReassurance:
+    'Vos livres et réglages restent intacts et vous pouvez supprimer les packs à tout moment.',
+  moduleGateConfirmActivate: 'Autoriser et activer',
+  moduleGateConfirmDownload: 'Autoriser et télécharger',
+  moduleGateNotNowBtn: 'Continuer en version basique',
+  plusLockedBadge: 'RobVox Plus',
+  plusLockedBtn: 'RobVox Plus',
+  plusSubscriptionPreparing: 'Bientôt — Abonnement en préparation',
+  plusBackBtn: 'Retour',
+  plusSettingsCardTitle: 'RobVox Plus',
+  plusSettingsCardDesc:
+    'PDF illimités, voix expressives Dora et Alex 100 % hors ligne et accès prioritaire aux nouveautés.',
+  plusSettingsCardBtn: 'Découvrir Plus',
 };
 
 const IT: TranslationDictionary = {
@@ -2041,6 +2271,60 @@ const IT: TranslationDictionary = {
   voicePlusDesc: 'Include le voci Dora e Alex per una narrazione espressiva offline.',
   themeSepiaDesc: 'Attenua la luminosità dello schermo per letture prolungate.',
   themeSepiaUseBtn: 'Usa Seppia',
+
+  plusBadgeSoon: 'RobVox Plus • In arrivo',
+  plusLimitHeadline: 'Funzioni esclusive di RobVox Plus',
+  plusLimitBody:
+    'L’abbonamento RobVox Plus è in preparazione per sbloccare PDF illimitati, voci neurali espressive offline e future funzioni avanzate.',
+  plusBenefit1Title: 'PDF illimitati nella Libreria',
+  plusBenefit1Desc: 'Importa tutti i libri, dispense e documenti che desideri.',
+  plusBenefit2Title: 'Voci neurali espressive (Dora e Alex) 100% offline',
+  plusBenefit2Desc: 'Narrazione naturale ed espressiva con Dora e Alex anche senza internet.',
+  plusBenefit3Title: 'Accesso prioritario alle future funzioni avanzate',
+  plusBenefit3Desc: 'Prova per primo le prossime novità di lettura, audio e traduzione.',
+  updateBannerTitle: 'Nuovo aggiornamento di RobVox disponibile.',
+  updateBannerSubtitle: 'Decidi tu quando applicare la nuova versione.',
+  updateApplyNowBtn: 'Aggiorna ora',
+  updateApplyingBtn: 'Aggiornamento...',
+  updateKeepCurrentBtn: 'Mantieni versione attuale',
+  editionSectionTitle: 'Versione e Aggiornamenti',
+  editionCurrentLabel: 'Edizione attuale',
+  editionBasicLabel: 'Versione Base (Leggera)',
+  editionFullLabel: 'Versione Completa',
+  editionVersionLabel: 'Versione installata',
+  editionInviteTitle: 'Versione Completa disponibile',
+  editionInviteBody:
+    'Stai usando la versione leggera di RobVox. Vuoi scaricare le funzioni complete (Voce Offline Aggiornata, Lettura da Fotocamera e Traduzione Avanzata)?',
+  editionUpgradeBtn: 'Aggiorna alla versione completa',
+  editionKeepBasicBtn: 'Continua nella versione base',
+  editionUpgradedToast: 'Versione Completa di RobVox attivata con successo.',
+  editionCheckUpdatesBtn: 'Verifica aggiornamenti',
+  editionCheckingUpdatesBtn: 'Verifica in corso...',
+  editionUpToDateMsg: 'Stai già usando la versione più recente di RobVox.',
+  editionUpdateReadyMsg: 'Un nuovo aggiornamento è pronto quando vuoi applicarlo.',
+  editionUpdateOfflineMsg: 'Connettiti a internet per cercare nuovi aggiornamenti.',
+  moduleGateCameraTitle: 'Attiva Lettura da Fotocamera',
+  moduleGateCameraDesc:
+    'Stai usando la Versione Base (Leggera). Vuoi autorizzare e attivare la Lettura Istantanea da Fotocamera ora?',
+  moduleGateVoiceTitle: 'Scarica Voce Offline Aggiornata',
+  moduleGateVoiceDesc:
+    'Stai usando la Versione Base (Leggera). Vuoi autorizzare il download del Pacchetto Voce Aggiornata?',
+  moduleGateTranslationTitle: 'Scarica Traduzione Offline',
+  moduleGateTranslationDesc:
+    'Stai usando la Versione Base (Leggera). Vuoi autorizzare il download di questo pacchetto di traduzione offline?',
+  moduleGateReassurance:
+    'I tuoi libri e preferenze restano intatti e puoi rimuovere i pacchetti scaricati quando vuoi.',
+  moduleGateConfirmActivate: 'Autorizza e attiva',
+  moduleGateConfirmDownload: 'Autorizza e scarica',
+  moduleGateNotNowBtn: 'Continua nella versione base',
+  plusLockedBadge: 'RobVox Plus',
+  plusLockedBtn: 'RobVox Plus',
+  plusSubscriptionPreparing: 'In arrivo — Abbonamento in preparazione',
+  plusBackBtn: 'Indietro',
+  plusSettingsCardTitle: 'RobVox Plus',
+  plusSettingsCardDesc:
+    'PDF illimitati, voci espressive Dora e Alex 100% offline e accesso prioritario alle novità.',
+  plusSettingsCardBtn: 'Scopri Plus',
 };
 
 const DE: TranslationDictionary = {
@@ -2290,6 +2574,60 @@ const DE: TranslationDictionary = {
   voicePlusDesc: 'Enthält die ausdrucksstarken Stimmen Dora und Alex für Offline-Narration.',
   themeSepiaDesc: 'Reduziert die Bildschirmhelligkeit für längeres Lesen.',
   themeSepiaUseBtn: 'Sepia nutzen',
+
+  plusBadgeSoon: 'RobVox Plus • Demnächst',
+  plusLimitHeadline: 'Exklusive RobVox Plus Funktionen',
+  plusLimitBody:
+    'Das RobVox Plus Abo wird vorbereitet, um unbegrenzte PDFs, ausdrucksstarke Offline-Stimmen und künftige Profi-Funktionen freizuschalten.',
+  plusBenefit1Title: 'Unbegrenzte PDFs im Regal',
+  plusBenefit1Desc: 'Importiere so viele Bücher, Skripte und Dokumente wie du möchtest.',
+  plusBenefit2Title: 'Ausdrucksstarke neuronale Stimmen (Dora & Alex) 100 % offline',
+  plusBenefit2Desc: 'Lebendige, natürliche Sprachausgabe mit Dora und Alex auch ohne Internet.',
+  plusBenefit3Title: 'Bevorzugter Zugang zu künftigen Funktionen',
+  plusBenefit3Desc: 'Erhalte neue Lese-, Audio- und Übersetzungsfunktionen zuerst.',
+  updateBannerTitle: 'Neues RobVox Update verfügbar.',
+  updateBannerSubtitle: 'Du entscheidest, wann die neue Version aktiviert wird.',
+  updateApplyNowBtn: 'Jetzt aktualisieren',
+  updateApplyingBtn: 'Wird aktualisiert...',
+  updateKeepCurrentBtn: 'Aktuelle Version behalten',
+  editionSectionTitle: 'Version & Updates',
+  editionCurrentLabel: 'Aktuelle Edition',
+  editionBasicLabel: 'Basisversion (Leicht)',
+  editionFullLabel: 'Vollversion',
+  editionVersionLabel: 'Installierte Version',
+  editionInviteTitle: 'Vollversion verfügbar',
+  editionInviteBody:
+    'Du nutzt die leichte Version von RobVox. Möchtest du die vollständigen Funktionen herunterladen (Aktualisierte Offline-Stimme, Kamera-Lesen und Erweiterte Übersetzung)?',
+  editionUpgradeBtn: 'Auf Vollversion aktualisieren',
+  editionKeepBasicBtn: 'Bei Basisversion bleiben',
+  editionUpgradedToast: 'RobVox Vollversion erfolgreich aktiviert.',
+  editionCheckUpdatesBtn: 'Nach Updates suchen',
+  editionCheckingUpdatesBtn: 'Suche läuft...',
+  editionUpToDateMsg: 'Du verwendest bereits die neueste Version von RobVox.',
+  editionUpdateReadyMsg: 'Ein neues Update steht bereit, sobald du es bestätigst.',
+  editionUpdateOfflineMsg: 'Verbinde dich mit dem Internet, um nach Updates zu suchen.',
+  moduleGateCameraTitle: 'Kamera-Lesen aktivieren',
+  moduleGateCameraDesc:
+    'Du nutzt die Basisversion (Leicht). Möchtest du das sofortige Kamera-Lesen jetzt autorisieren und aktivieren?',
+  moduleGateVoiceTitle: 'Aktualisierte Offline-Stimme laden',
+  moduleGateVoiceDesc:
+    'Du nutzt die Basisversion (Leicht). Möchtest du den Download des aktualisierten Stimmpakets jetzt autorisieren?',
+  moduleGateTranslationTitle: 'Offline-Übersetzung laden',
+  moduleGateTranslationDesc:
+    'Du nutzt die Basisversion (Leicht). Möchtest du den Download dieses Offline-Übersetzungspakets jetzt autorisieren?',
+  moduleGateReassurance:
+    'Deine Bücher und Einstellungen bleiben erhalten und geladene Pakete lassen sich jederzeit entfernen.',
+  moduleGateConfirmActivate: 'Autorisieren & aktivieren',
+  moduleGateConfirmDownload: 'Autorisieren & laden',
+  moduleGateNotNowBtn: 'Bei Basisversion bleiben',
+  plusLockedBadge: 'RobVox Plus',
+  plusLockedBtn: 'RobVox Plus',
+  plusSubscriptionPreparing: 'Demnächst — Abo in Vorbereitung',
+  plusBackBtn: 'Zurück',
+  plusSettingsCardTitle: 'RobVox Plus',
+  plusSettingsCardDesc:
+    'Unbegrenzte PDFs, ausdrucksstarke Dora & Alex Stimmen 100 % offline und bevorzugter Zugang zu Neuheiten.',
+  plusSettingsCardBtn: 'Plus ansehen',
 };
 
 export const I18N_DICTIONARIES: Record<SupportedUiLanguage, TranslationDictionary> = {

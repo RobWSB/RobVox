@@ -190,8 +190,16 @@ test('getInstalledFreeUsage displays indicator only when installed on free plan'
   assert.equal(fullUsage.label, 'Plano Gratuito • 5 de 5 arquivos usados');
 });
 
-test('evaluatePlusVoiceAccess supports free preview flag and single-line future Pro lock', () => {
-  assert.equal(PLAN_LIMITS_CONFIG.allowPlusVoicePreview, true);
+test('evaluatePlusVoiceAccess enforces official RobVox Plus lock by default and supports future Pro unlock', () => {
+  assert.equal(PLAN_LIMITS_CONFIG.allowPlusVoicePreview, false);
+  assert.equal(PLAN_LIMITS_CONFIG.plusSubscriptionEnabled, false);
+
+  const defaultFree = evaluatePlusVoiceAccess({
+    planStatus: 'free',
+  });
+  assert.equal(defaultFree.allowed, false);
+  assert.equal(defaultFree.isPreview, false);
+  assert.ok(defaultFree.lockedReason);
 
   const previewFree = evaluatePlusVoiceAccess({
     planStatus: 'free',
@@ -200,14 +208,6 @@ test('evaluatePlusVoiceAccess supports free preview flag and single-line future 
   assert.equal(previewFree.allowed, true);
   assert.equal(previewFree.isPreview, true);
   assert.equal(previewFree.badgeLabel, 'RobVox Plus • Prévia liberada');
-
-  const lockedFree = evaluatePlusVoiceAccess({
-    planStatus: 'free',
-    allowPlusVoicePreview: false,
-  });
-  assert.equal(lockedFree.allowed, false);
-  assert.equal(lockedFree.isPreview, false);
-  assert.ok(lockedFree.lockedReason);
 
   const proActive = evaluatePlusVoiceAccess({
     planStatus: 'pro',

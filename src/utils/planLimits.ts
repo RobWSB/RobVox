@@ -1,15 +1,18 @@
-export type PlanStatus = 'free' | 'pro';
+import { PLAN_CONFIG, type PlanStatus } from '../config/planConfig';
+
+export type { PlanStatus };
 
 export type ImportGateReason = 'none' | 'install-required' | 'plus-limit-reached';
 
 export const PLAN_LIMITS_CONFIG = {
-  browserImportLimit: 1,
-  installedImportLimit: 5,
+  browserImportLimit: PLAN_CONFIG.browserImportLimit,
+  installedImportLimit: PLAN_CONFIG.installedImportLimit,
   /**
-   * Permite testar gratuitamente o Pacote Adicional Plus (vozes expressivas) agora.
-   * Para travar exclusivamente para assinantes no futuro, basta alterar para `false`.
+   * Trava oficial do modo RobVox Plus:
+   * Controlada em `src/config/planConfig.ts` (`allowPlusVoicePreview: false`).
    */
-  allowPlusVoicePreview: true,
+  allowPlusVoicePreview: PLAN_CONFIG.allowPlusVoicePreview,
+  plusSubscriptionEnabled: PLAN_CONFIG.plusSubscriptionEnabled,
 } as const;
 
 export interface PlusVoiceAccessEvaluation {

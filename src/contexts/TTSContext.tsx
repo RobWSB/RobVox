@@ -1854,6 +1854,9 @@ export function TTSProvider({
   // Offline voice pack management actions (Piper pt_BR-faber-medium & Kokoro Plus pf_dora/pm_alex)
   const installVoicePack = useCallback(
     async (packId: OfflineVoicePackId) => {
+      if (packId === 'kokoro-plus-ptbr' && !plusVoiceAccess.allowed) {
+        return;
+      }
       setInstallingVoiceId(packId);
       setInstallProgress(2);
       setInstallStatusLabel('Baixando...');
@@ -1886,7 +1889,7 @@ export function TTSProvider({
         setInstallStatusLabel('');
       }
     },
-    [onStorageChanged, onUpdatePreferences]
+    [onStorageChanged, onUpdatePreferences, plusVoiceAccess.allowed]
   );
 
   const removeVoicePack = useCallback(

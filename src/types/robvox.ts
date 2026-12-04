@@ -1,4 +1,5 @@
 import type { AppLanguagePreference } from '../utils/i18n';
+import type { AppEdition } from '../utils/appEdition';
 
 export type ThemeProfile = 'editorial' | 'audio-dark' | 'study';
 
@@ -41,6 +42,8 @@ export type Level3ProviderType = 'libretranslate' | 'custom-json';
 export interface UserPreferences {
   uiLanguage: AppLanguagePreference;
   translationTargetManuallySet?: boolean;
+  appEdition: AppEdition;
+  fullEditionInviteDismissed: boolean;
   theme: ThemeProfile;
   editorialSepia: boolean;
   libraryView: LibraryViewMode;
@@ -74,6 +77,8 @@ export interface UserPreferences {
 export const DEFAULT_PREFERENCES: UserPreferences = {
   uiLanguage: 'auto',
   translationTargetManuallySet: false,
+  appEdition: 'basic',
+  fullEditionInviteDismissed: false,
   theme: 'audio-dark',
   editorialSepia: false,
   libraryView: 'grid',

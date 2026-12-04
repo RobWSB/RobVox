@@ -5,23 +5,33 @@
  * Copyright (c) 2026 Robert Wagner Santos Barbosa. Todos os direitos reservados.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { LibraryView } from './components/LibraryView';
 import { ReaderView } from './components/ReaderView';
 import { SettingsModal, type SelectiveCacheCounts } from './components/SettingsModal';
 import { AppShellNav, type AppNavTab } from './components/AppShellNav';
+import { AppUpdateBanner } from './components/AppUpdateBanner';
 import { FloatingMiniPlayer } from './components/FloatingMiniPlayer';
 import { InstallBanner } from './components/InstallBanner';
 import { InteractiveTutorialModal } from './components/InteractiveTutorialModal';
+import { ModuleUpgradeModal } from './components/ModuleUpgradeModal';
 import { PermissionsConsentModal } from './components/PermissionsConsentModal';
 import { SplashScreen } from './components/SplashScreen';
-import { CameraReaderModal } from './components/CameraReaderModal';
 import { ToastHost, type ToastMessage } from './components/ToastHost';
+import {
+  requiresBasicEditionModuleAuthorization,
+  type FullEditionModuleId,
+} from './utils/appEdition';
 import {
   readSeenFlag,
   TUTORIAL_SEEN_STORAGE_KEY,
   writeSeenFlag,
 } from './utils/onboardingState';
+
+// Strictly lazy-loaded so OCR / Camera engine never enters the lightweight Basic bundle on startup
+const LazyCameraReaderModal = lazy(() =>
+  import('./components/CameraReaderModal').then((m) => ({ default: m.CameraReaderModal }))
+);
 import { AppInstallProvider, useAppInstall } from './contexts/AppInstallContext';
 import { I18nProvider, useI18n } from './contexts/I18nContext';
 import { TranslationProvider } from './contexts/TranslationContext';
@@ -173,9 +183,53 @@ function RobVoxShell({
 }: RobVoxShellProps) {
   const tts = useTTS();
   const appInstall = useAppInstall();
+  const { t } = useI18n();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [cameraReaderOpen, setCameraReaderOpen] = useState(false);
   const [cameraConsentAcknowledged, setCameraConsentAcknowledged] = useState(false);
+  const [pendingModuleGate, setPendingModuleGate] = useState<{
+    moduleId: FullEditionModuleId;
+    onAuthorized?: () => void;
+  } | null>(null);
+
+  const handleAuthorizeBasicModule = useCallback(
+    (moduleId: FullEditionModuleId, onAuthorized?: () => void) => {
+      if (!requiresBasicEditionModuleAuthorization(preferences.appEdition, moduleId)) {
+        onAuthorized?.();
+        return;
+      }
+      setPendingModuleGate({ moduleId, onAuthorized });
+    },
+    [preferences.appEdition]
+  );
+
+  const handleRequestOpenCamera = useCallback(() => {
+    handleAuthorizeBasicModule('camera', () => {
+      setCameraReaderOpen(true);
+    });
+  }, [handleAuthorizeBasicModule]);
+
+  const handleRequestFullEditionUpgrade = useCallback(() => {
+    setPendingModuleGate({ moduleId: 'full-bundle' });
+  }, []);
+
+  const handleDismissFullEditionInvite = useCallback(() => {
+    onUpdatePreferences({ fullEditionInviteDismissed: true });
+  }, [onUpdatePreferences]);
+
+  const handleConfirmModuleUpgrade = useCallback(() => {
+    const currentGate = pendingModuleGate;
+    setPendingModuleGate(null);
+    onUpdatePreferences({
+      appEdition: 'full',
+      fullEditionInviteDismissed: true,
+    });
+    if (currentGate?.onAuthorized) {
+      currentGate.onAuthorized();
+    } else {
+      onShowToast('success', t('editionUpgradedToast'));
+    }
+  }, [onShowToast, onUpdatePreferences, pendingModuleGate, t]);
 
   // Floating Mini-Player shows on the Shelf whenever a narration session is playing or paused
   const miniPlayerBook =
@@ -332,7 +386,9 @@ function RobVoxShell({
             }
             onChangeViewMode={(libraryView) => onUpdatePreferences({ libraryView })}
             onOpenTutorial={onOpenTutorial}
-            onOpenCameraReader={() => setCameraReaderOpen(true)}
+            onOpenCameraReader={handleRequestOpenCamera}
+            onUpgradeToFullEdition={handleRequestFullEditionUpgrade}
+            onDismissFullEditionInvite={handleDismissFullEditionInvite}
           />
 
           {/* Spotify-style Floating Mini-Player when returning to Shelf with active/paused audio */}
@@ -386,16 +442,32 @@ function RobVoxShell({
           onCloseSettings();
           onOpenTutorial();
         }}
+        onAuthorizeBasicModule={handleAuthorizeBasicModule}
+        onRequestFullUpgrade={handleRequestFullEditionUpgrade}
       />
 
       <InteractiveTutorialModal open={tutorialOpen} onClose={onCloseTutorial} />
 
-      <CameraReaderModal
-        open={cameraReaderOpen}
-        consentAcknowledged={cameraConsentAcknowledged}
-        onAcknowledgeConsent={() => setCameraConsentAcknowledged(true)}
-        onClose={() => setCameraReaderOpen(false)}
+      <ModuleUpgradeModal
+        open={pendingModuleGate !== null}
+        moduleId={pendingModuleGate?.moduleId ?? null}
+        onConfirm={handleConfirmModuleUpgrade}
+        onCancel={() => setPendingModuleGate(null)}
       />
+
+      {cameraReaderOpen && (
+        <Suspense fallback={null}>
+          <LazyCameraReaderModal
+            open={cameraReaderOpen}
+            consentAcknowledged={cameraConsentAcknowledged}
+            onAcknowledgeConsent={() => setCameraConsentAcknowledged(true)}
+            onClose={() => setCameraReaderOpen(false)}
+          />
+        </Suspense>
+      )}
+
+      {/* User-authorized PWA version update banner (never forces reload automatically) */}
+      <AppUpdateBanner suppressed={splashVisible || consentModalMode !== null || settingsOpen} />
 
       <ToastHost
         toast={toast}

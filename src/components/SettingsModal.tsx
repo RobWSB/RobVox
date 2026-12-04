@@ -5,7 +5,7 @@
  * Copyright (c) 2026 Robert Wagner Santos Barbosa. Todos os direitos reservados.
  */
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   HardDrive,
   ShieldCheck,
@@ -23,6 +23,9 @@ import {
   FileText,
   Lock,
   Timer,
+  Download,
+  Sparkles,
+  CheckCircle2,
 } from 'lucide-react';
 import { BottomSheet } from './BottomSheet';
 import { LegalDocumentModal } from './LegalDocumentModal';
@@ -31,12 +34,25 @@ import { FreePlanUsageCard } from './FreePlanUsageCard';
 import { OfflineVoiceCenter } from './OfflineVoiceCenter';
 import { PWAInstallButton } from './PWAInstallButton';
 import { RobVoxLogo } from './RobVoxLogo';
+import { PLAN_CONFIG } from '../config/planConfig';
 import { useAppInstall } from '../contexts/AppInstallContext';
 import { useI18n } from '../contexts/I18nContext';
 import { useTTS } from '../contexts/TTSContext';
 import { useTranslation } from '../contexts/TranslationContext';
+import {
+  applyPendingAppUpdate,
+  checkForAppUpdate,
+  getAppUpdateSnapshot,
+  subscribeAppUpdate,
+} from '../services/pwa';
 import { OFFLINE_TRANSLATION_CATALOG } from '../services/translationPackManager';
 import { APP_AUTHORSHIP } from '../utils/appAuthorship';
+import {
+  requiresBasicEditionModuleAuthorization,
+  type AppUpdateCheckStatus,
+  type FullEditionModuleId,
+  type ManualUpdateBannerState,
+} from '../utils/appEdition';
 import { formatConsentDate, type AppConsentRecord } from '../utils/consentPolicy';
 import { SUPPORTED_UI_LANGUAGES, type AppLanguagePreference } from '../utils/i18n';
 import type { LegalDocumentKind } from '../utils/legalContent';
@@ -82,6 +98,8 @@ interface SettingsModalProps {
     target: 'translations' | 'translationPacks' | 'voicePacks' | 'glossary'
   ) => Promise<void>;
   onOpenTutorial: () => void;
+  onAuthorizeBasicModule: (moduleId: FullEditionModuleId, onAuthorized: () => void) => void;
+  onRequestFullUpgrade: () => void;
 }
 
 type SettingsTab = 'general' | 'translation' | 'storage' | 'about';
@@ -101,11 +119,13 @@ export function SettingsModal({
   onImportBackupFile,
   onClearSelectiveCache,
   onOpenTutorial,
+  onAuthorizeBasicModule,
+  onRequestFullUpgrade,
 }: SettingsModalProps) {
   const { language, languagePreference, setLanguagePreference, t } = useI18n();
   const tts = useTTS();
   const translation = useTranslation();
-  const { isInstalled } = useAppInstall();
+  const { isInstalled, openPlusLimitModal } = useAppInstall();
 
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
   const [openLegalKind, setOpenLegalKind] = useState<LegalDocumentKind | null>(null);
@@ -114,8 +134,22 @@ export function SettingsModal({
     type: 'success' | 'error';
     message: string;
   } | null>(null);
+  const [updateBannerState, setUpdateBannerState] = useState<ManualUpdateBannerState>(() =>
+    getAppUpdateSnapshot()
+  );
+  const [updateCheckStatus, setUpdateCheckStatus] = useState<AppUpdateCheckStatus>('idle');
 
   const backupInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    return subscribeAppUpdate(setUpdateBannerState);
+  }, []);
+
+  const handleCheckUpdates = async () => {
+    setUpdateCheckStatus('checking');
+    const result = await checkForAppUpdate();
+    setUpdateCheckStatus(result);
+  };
 
   const handleThemeChange = (theme: ThemeProfile) => {
     onUpdatePreferences({ theme });
@@ -123,7 +157,7 @@ export function SettingsModal({
 
   const [translationError, setTranslationError] = useState<string | null>(null);
 
-  const handleInstallTranslationPack = async (catalogId: string) => {
+  const performInstallTranslationPack = async (catalogId: string) => {
     setTranslationFeedback(null);
     setTranslationError(null);
     try {
@@ -136,6 +170,16 @@ export function SettingsModal({
           : 'Não foi possível baixar o pacote de idioma. Verifique sua conexão com a internet.'
       );
     }
+  };
+
+  const handleInstallTranslationPack = async (catalogId: string) => {
+    if (requiresBasicEditionModuleAuthorization(preferences.appEdition, 'offline-translation')) {
+      onAuthorizeBasicModule('offline-translation', () => {
+        void performInstallTranslationPack(catalogId);
+      });
+      return;
+    }
+    await performInstallTranslationPack(catalogId);
   };
 
   const endpointValidation = preferences.level3EndpointUrl.trim()
@@ -281,7 +325,11 @@ export function SettingsModal({
           </section>
 
           {/* Vozes e Pacotes Offline (Central Completa) */}
-          <OfflineVoiceCenter variant="settings" />
+          <OfflineVoiceCenter
+            variant="settings"
+            appEdition={preferences.appEdition}
+            onAuthorizeBasicModule={onAuthorizeBasicModule}
+          />
 
           {/* Audio Narration Settings — Sleep Timer (Off by default, synced in real time with player) */}
           <section
@@ -409,6 +457,162 @@ export function SettingsModal({
               >
                 <HelpCircle className="w-4 h-4 text-rv-accent" aria-hidden="true" />
                 <span>{t('settingsTutorialBtn')}</span>
+              </button>
+            </div>
+          </section>
+
+          {/* Versão e Atualizações (Edição Básica/Completa + Atualização sob Autorização) */}
+          <section
+            data-testid="settings-version-updates-section"
+            className="space-y-3 pt-5 border-t border-rv-border"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <RefreshCw className="w-4 h-4 text-rv-accent shrink-0" aria-hidden="true" />
+                <h3 className="text-sm font-semibold text-rv-text">{t('editionSectionTitle')}</h3>
+              </div>
+              <span
+                data-testid="settings-app-version-badge"
+                className="text-xs font-semibold text-rv-accent tabular-nums"
+              >
+                v{PLAN_CONFIG.appVersion}
+              </span>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-rv-surface border border-rv-border space-y-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-rv-border/70">
+                <div className="space-y-0.5">
+                  <p className="text-[11px] font-medium text-rv-muted">{t('editionCurrentLabel')}</p>
+                  <p
+                    data-testid="settings-current-edition-label"
+                    className="text-sm font-semibold text-rv-text inline-flex items-center gap-1.5"
+                  >
+                    {preferences.appEdition === 'full' && (
+                      <CheckCircle2 className="w-4 h-4 text-rv-accent shrink-0" aria-hidden="true" />
+                    )}
+                    <span>
+                      {preferences.appEdition === 'full'
+                        ? t('editionFullLabel')
+                        : t('editionBasicLabel')}
+                    </span>
+                  </p>
+                </div>
+                <div className="text-right space-y-0.5">
+                  <p className="text-[11px] font-medium text-rv-muted">{t('editionVersionLabel')}</p>
+                  <p className="text-xs font-semibold text-rv-text tabular-nums">
+                    RobVox v{PLAN_CONFIG.appVersion}
+                  </p>
+                </div>
+              </div>
+
+              {preferences.appEdition === 'basic' && (
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-rv-border/70">
+                  <p className="text-xs text-rv-muted leading-relaxed flex-1">
+                    {t('editionInviteBody')}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={onRequestFullUpgrade}
+                    data-testid="settings-upgrade-full-edition-btn"
+                    className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-4 rounded-xl rv-brand-cta text-xs font-semibold active:scale-95 transition-transform cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>{t('editionUpgradeBtn')}</span>
+                  </button>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <p
+                    data-testid="settings-update-status-text"
+                    className="text-xs text-rv-muted leading-snug"
+                  >
+                    {updateBannerState.updateAvailable || updateCheckStatus === 'update-available'
+                      ? t('editionUpdateReadyMsg')
+                      : updateCheckStatus === 'up-to-date'
+                        ? t('editionUpToDateMsg')
+                        : updateCheckStatus === 'unavailable'
+                          ? t('editionUpdateOfflineMsg')
+                          : t('updateBannerSubtitle')}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {(updateBannerState.updateAvailable ||
+                    updateCheckStatus === 'update-available') && (
+                    <button
+                      type="button"
+                      disabled={updateBannerState.applying}
+                      onClick={applyPendingAppUpdate}
+                      data-testid="settings-apply-update-btn"
+                      className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-xl rv-brand-cta text-xs font-semibold active:scale-95 transition-transform cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                    >
+                      <RefreshCw
+                        className={`w-3.5 h-3.5 ${updateBannerState.applying ? 'animate-spin' : ''}`}
+                        aria-hidden="true"
+                      />
+                      <span>
+                        {updateBannerState.applying
+                          ? t('updateApplyingBtn')
+                          : t('updateApplyNowBtn')}
+                      </span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    disabled={updateCheckStatus === 'checking'}
+                    onClick={() => void handleCheckUpdates()}
+                    data-testid="settings-check-updates-btn"
+                    className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-xl border border-rv-border bg-rv-elevated hover:bg-rv-hover text-xs font-semibold text-rv-text active:scale-95 transition-transform cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                  >
+                    <RefreshCw
+                      className={`w-3.5 h-3.5 text-rv-accent ${
+                        updateCheckStatus === 'checking' ? 'animate-spin' : ''
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <span>
+                      {updateCheckStatus === 'checking'
+                        ? t('editionCheckingUpdatesBtn')
+                        : t('editionCheckUpdatesBtn')}
+                    </span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* RobVox Plus Commercial Card */}
+            <div
+              data-testid="settings-robvox-plus-card"
+              className="p-4 rounded-2xl rv-brand-surface border border-[#38BDF8]/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+            >
+              <div className="flex items-start gap-3 min-w-0">
+                <span className="w-9 h-9 rounded-xl bg-[#38BDF8]/15 border border-[#38BDF8]/30 text-[#38BDF8] flex items-center justify-center shrink-0 mt-0.5">
+                  <Sparkles className="w-4 h-4" aria-hidden="true" />
+                </span>
+                <div className="space-y-0.5 min-w-0">
+                  <div className="flex items-center gap-2">
+                    <p className="text-sm font-bold text-white">{t('plusSettingsCardTitle')}</p>
+                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#38BDF8]">
+                      <Lock className="w-3 h-3" aria-hidden="true" />
+                      <span>{t('plusBadgeSoon')}</span>
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#D1D5DB] leading-snug">
+                    {t('plusSettingsCardDesc')}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={openPlusLimitModal}
+                data-testid="settings-open-plus-modal-btn"
+                className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-4 rounded-xl bg-white/10 hover:bg-white/15 border border-[#38BDF8]/35 text-xs font-semibold text-white active:scale-95 transition-transform cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Lock className="w-3.5 h-3.5 text-[#38BDF8]" aria-hidden="true" />
+                <span>{t('plusSettingsCardBtn')}</span>
               </button>
             </div>
           </section>
@@ -1182,7 +1386,13 @@ export function SettingsModal({
             <dl className="w-full max-w-md rounded-2xl bg-black/30 border border-[#38BDF8]/20 p-4 space-y-2.5 text-left text-xs">
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0.5 pb-2 border-b border-white/10">
                 <dt className="text-[#9CA3AF] font-medium">{t('aboutFieldApp')}</dt>
-                <dd className="text-white font-semibold">{APP_AUTHORSHIP.appName}</dd>
+                <dd className="text-white font-semibold">
+                  {APP_AUTHORSHIP.appName} v{PLAN_CONFIG.appVersion} (
+                  {preferences.appEdition === 'full'
+                    ? t('editionFullLabel')
+                    : t('editionBasicLabel')}
+                  )
+                </dd>
               </div>
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0.5 pb-2 border-b border-white/10">
                 <dt className="text-[#9CA3AF] font-medium">{t('aboutFieldOwner')}</dt>

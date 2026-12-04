@@ -14,6 +14,7 @@ import {
 } from '../types/robvox';
 import { clampMaxSizeMb, parseTagsInput, sanitizePlainLabel } from './security';
 import { parseSleepTimerMode } from './sleepTimer';
+import { parseAppEdition } from './appEdition';
 import type { AppLanguagePreference } from './i18n';
 
 export const BACKUP_SCHEMA_VERSION = 1;
@@ -149,6 +150,8 @@ export function parseAndValidateRobVoxBackup(rawText: string): BackupParseResult
     uiLanguage: VALID_UI_LANGS.has(rawPrefs.uiLanguage as AppLanguagePreference)
       ? (rawPrefs.uiLanguage as AppLanguagePreference)
       : DEFAULT_PREFERENCES.uiLanguage,
+    appEdition: parseAppEdition(rawPrefs.appEdition),
+    fullEditionInviteDismissed: Boolean(rawPrefs.fullEditionInviteDismissed),
     theme: VALID_THEMES.has(rawPrefs.theme as ThemeProfile)
       ? (rawPrefs.theme as ThemeProfile)
       : DEFAULT_PREFERENCES.theme,

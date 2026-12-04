@@ -1,6 +1,6 @@
 /* RobVox Offline-First Service Worker + Android Web Share Target */
 
-const STATIC_CACHE = 'robvox-static-v7';
+const STATIC_CACHE = 'robvox-static-v8';
 const FONT_CACHE = 'robvox-fonts-v1';
 const SHARE_CACHE = 'robvox-share-target-v1';
 const ENGINE_CACHE = 'robvox-offline-engines-v1';
@@ -27,12 +27,18 @@ function isPreservedOfflineModelCache(cacheKey) {
 }
 
 self.addEventListener('install', (event) => {
+  // Never call self.skipWaiting() automatically — updates wait until the user explicitly authorizes.
   event.waitUntil(
     caches
       .open(STATIC_CACHE)
       .then((cache) => cache.addAll(APP_SHELL_URLS).catch(() => undefined))
-      .then(() => self.skipWaiting())
   );
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener('activate', (event) => {
