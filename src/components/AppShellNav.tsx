@@ -104,7 +104,7 @@ export function AppShellNav({
       <aside
         aria-label="Navegação principal"
         data-testid="desktop-nav-rail"
-        className="hidden md:flex fixed inset-y-0 left-0 z-40 h-[100dvh] w-[calc(84px+env(safe-area-inset-left))] pl-[env(safe-area-inset-left)] pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] flex-col items-center justify-between gap-3 overflow-y-auto overscroll-y-contain rv-no-scrollbar border-r border-rv-border bg-rv-elevated/95 backdrop-blur-xl select-none"
+        className="hidden md:flex fixed inset-y-0 left-0 z-40 h-full w-[calc(84px+env(safe-area-inset-left))] pl-[env(safe-area-inset-left)] pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] flex-col items-center justify-between gap-3 overflow-y-auto overscroll-y-contain rv-no-scrollbar border-r border-rv-border bg-rv-elevated/95 backdrop-blur-xl select-none"
       >
         <div className="flex flex-col items-center gap-3.5 w-full shrink-0">
           {/* Brand Emblem */}
@@ -304,11 +304,11 @@ export function AppShellNav({
         <Plus className="w-6 h-6 stroke-[2.5]" aria-hidden="true" />
       </button>
 
-      {/* Mobile: Fixed Frosted-Glass Bottom Navigation Bar */}
+      {/* Mobile: Bottom Navigation Bar in Flex Flow (shrink-0, never covers scrollable books) */}
       <nav
         aria-label={t('navShelf')}
         data-testid="mobile-bottom-nav"
-        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-rv-elevated/88 backdrop-blur-xl border-t border-rv-border pb-safe-bar px-safe select-none"
+        className="md:hidden shrink-0 z-40 w-full bg-rv-elevated/95 backdrop-blur-xl border-t border-rv-border pb-safe-bar px-safe select-none"
       >
         <div className="grid grid-cols-3 h-16 max-w-md mx-auto px-2">
           {mobileNavItems.map(({ id, label, Icon }) => {

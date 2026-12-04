@@ -482,8 +482,8 @@ export function LibraryView({
   const hasActiveFilters = filter !== 'all' || searchQuery.trim().length > 0;
 
   const bottomPaddingClass = hasMiniPlayer
-    ? 'pb-[calc(12.5rem+env(safe-area-inset-bottom))] md:pb-32'
-    : 'pb-[calc(7rem+env(safe-area-inset-bottom))] md:pb-24';
+    ? 'pb-[calc(6.5rem+env(safe-area-inset-bottom))] md:pb-20'
+    : 'pb-[env(safe-area-inset-bottom)]';
 
   const gridColsClass = SHELF_GRID_COLS_CLASS[viewport.shelfColumns];
 
@@ -492,14 +492,17 @@ export function LibraryView({
       data-testid="library-root"
       data-orientation={viewport.orientation}
       data-form-factor={viewport.formFactor}
-      className="h-[100dvh] flex flex-col bg-rv-bg text-rv-text md:pl-[calc(84px+env(safe-area-inset-left))] pr-[env(safe-area-inset-right)] rv-app-shell"
+      className="flex-1 min-h-0 h-full w-full flex flex-col overflow-hidden bg-rv-bg text-rv-text md:pl-[calc(84px+env(safe-area-inset-left))] pr-[env(safe-area-inset-right)] rv-app-shell"
       onDragEnter={handleDragEnter}
       onDragLeave={handleDragLeave}
       onDragOver={handleDragOver}
       onDrop={handleDrop}
     >
-      {/* Mobile Minimal Native Top Bar: Logo left | Personalização -> Ajuda -> Engrenagem (Ajustes) right */}
-      <header className="md:hidden shrink-0 z-30 bg-rv-bg/92 backdrop-blur-xl border-b border-rv-border/70 pt-safe px-safe">
+      {/* Mobile Minimal Native Top Bar: continuous dark background to very top using padding-top safe-area (never margin-top) */}
+      <header
+        data-testid="mobile-top-header"
+        className="md:hidden shrink-0 z-30 mt-0 pt-[env(safe-area-inset-top)] px-safe bg-rv-bg border-b border-rv-border/70"
+      >
         <div className="h-14 px-4 flex items-center justify-between gap-3">
           <button
             type="button"
@@ -552,14 +555,14 @@ export function LibraryView({
         </div>
       </header>
 
-      {/* Scrollable Estante Container (fluid vertical momentum scroll across all Android phones & tablets) */}
+      {/* Scrollable Estante Container (fluid vertical touch scroll down to the last card in portrait & landscape) */}
       <main
         ref={shelfScrollRef}
         data-testid="shelf-scroll-container"
-        className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain touch-pan-y w-full"
+        className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden touch-pan-y overscroll-y-contain pb-24 w-full"
       >
         <div
-          className={`w-full max-w-7xl mx-auto pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] sm:px-6 lg:px-10 pt-5 md:pt-8 space-y-6 pb-28 ${bottomPaddingClass}`}
+          className={`w-full max-w-7xl mx-auto pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] sm:px-6 lg:px-10 pt-5 md:pt-8 space-y-6 ${bottomPaddingClass}`}
         >
         {/* Top Estante Header: Title + Compact View-Mode Popover | Search Bar + Actions */}
         <section className="flex flex-col md:flex-row md:items-end justify-between gap-4">

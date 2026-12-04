@@ -1424,7 +1424,7 @@ export function ReaderView({
   return (
     <div
       data-testid="reader-root"
-      className="h-[100dvh] flex flex-col bg-rv-bg text-rv-text overflow-hidden relative rv-app-shell"
+      className="h-full flex-1 min-h-0 flex flex-col bg-rv-bg text-rv-text overflow-hidden relative rv-app-shell"
       data-reader-mode={mode}
       data-focus-mode={focusMode ? 'true' : 'false'}
       data-orientation={viewport.orientation}
@@ -1433,7 +1433,7 @@ export function ReaderView({
       {/* Top Reader Bar — glides away smoothly in Focus Mode */}
       <header
         aria-hidden={focusMode}
-        className={`fixed top-0 inset-x-0 z-30 pt-safe px-safe border-b border-rv-border bg-rv-bg/92 backdrop-blur-xl transition-[transform,opacity] duration-200 ease-out ${
+        className={`fixed top-0 inset-x-0 z-30 mt-0 pt-[env(safe-area-inset-top)] px-safe border-b border-rv-border bg-rv-bg/95 backdrop-blur-xl transition-[transform,opacity] duration-200 ease-out ${
           focusMode
             ? '-translate-y-full opacity-0 pointer-events-none'
             : 'translate-y-0 opacity-100'

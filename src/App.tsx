@@ -383,7 +383,10 @@ function RobVoxShell({
   };
 
   return (
-    <>
+    <div
+      data-testid="app-root"
+      className="h-full w-full flex flex-col overflow-hidden bg-rv-bg text-rv-text"
+    >
       {/* Global hidden native PDF picker guarded by centralized 3-stage plan limits */}
       <input
         ref={fileInputRef}
@@ -532,7 +535,7 @@ function RobVoxShell({
         onDismiss={onDismissToast}
         elevatedAboveMiniPlayer={Boolean(miniPlayerBook) || Boolean(activeReader)}
       />
-    </>
+    </div>
   );
 }
 
