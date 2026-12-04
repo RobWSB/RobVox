@@ -42,7 +42,7 @@ export const PdfNoteComposerModal: React.FC<PdfNoteComposerModalProps> = ({
   return (
     <div
       data-testid="pdf-note-composer"
-      className="fixed inset-0 z-[90] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm p-0 sm:p-4"
+      className="fixed inset-0 z-[90] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] sm:p-4"
       onClick={onCancel}
     >
       <div
@@ -50,9 +50,9 @@ export const PdfNoteComposerModal: React.FC<PdfNoteComposerModalProps> = ({
         aria-modal="true"
         aria-label={isEditing ? t('readerNoteModalTitleEdit') : t('readerNoteModalTitleNew')}
         onClick={(e) => e.stopPropagation()}
-        className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-rv-elevated border border-rv-border shadow-2xl overflow-hidden"
+        className="w-full sm:max-w-md max-h-[90dvh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-rv-elevated border border-rv-border shadow-2xl overflow-hidden"
       >
-        <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-rv-border">
+        <div className="shrink-0 flex items-center justify-between gap-3 px-5 py-4 border-b border-rv-border">
           <div className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-300/20 text-amber-400">
               <StickyNote className="w-4 h-4" />
@@ -71,7 +71,7 @@ export const PdfNoteComposerModal: React.FC<PdfNoteComposerModalProps> = ({
           </button>
         </div>
 
-        <div className="p-5 space-y-4">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain touch-pan-y p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-4">
           <blockquote className="rounded-xl border-l-4 border-amber-300 bg-amber-200/10 px-3.5 py-2.5 text-xs italic text-rv-text/90 line-clamp-3">
             “{excerpt}”
           </blockquote>
@@ -128,13 +128,18 @@ export const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
 }) => {
   const { t } = useI18n();
   const [isDesktop, setIsDesktop] = useState(
-    () => typeof window !== 'undefined' && window.innerWidth >= 768
+    () => typeof window !== 'undefined' && window.innerWidth >= 768 && window.innerHeight >= 520
   );
 
   useEffect(() => {
-    const handleResize = () => setIsDesktop(window.innerWidth >= 768);
+    const handleResize = () =>
+      setIsDesktop(window.innerWidth >= 768 && window.innerHeight >= 520);
     window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
+    window.addEventListener('orientationchange', handleResize);
+    return () => {
+      window.removeEventListener('resize', handleResize);
+      window.removeEventListener('orientationchange', handleResize);
+    };
   }, []);
 
   useEffect(() => {
@@ -233,7 +238,7 @@ export const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
         aria-label={t('readerHighlightViewTitle')}
         onClick={(e) => e.stopPropagation()}
         style={{ left: `${left}px`, top: `${top}px`, width: `${cardWidth}px` }}
-        className="fixed rounded-2xl border border-rv-border bg-rv-elevated/96 backdrop-blur-xl shadow-2xl p-4 space-y-3"
+        className="fixed max-h-[85dvh] overflow-y-auto overscroll-y-contain rounded-2xl border border-rv-border bg-rv-elevated/96 backdrop-blur-xl shadow-2xl p-4 space-y-3"
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">

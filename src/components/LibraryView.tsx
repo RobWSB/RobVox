@@ -59,6 +59,7 @@ import {
 } from '../utils/longPressGuard';
 import { useAppInstall } from '../contexts/AppInstallContext';
 import { useI18n } from '../contexts/I18nContext';
+import { useViewportOrientation } from '../hooks/useViewportOrientation';
 import { COMMERCIAL_PLAN_MATRIX } from '../config/planConfig';
 import type {
   BookRecord,
@@ -95,6 +96,14 @@ type CardMenuState =
 
 const FLOATING_MENU_WIDTH = 240;
 const FLOATING_MENU_HEIGHT = 272;
+
+const SHELF_GRID_COLS_CLASS: Record<2 | 3 | 4 | 5 | 6, string> = {
+  2: 'grid-cols-2',
+  3: 'grid-cols-3',
+  4: 'grid-cols-4',
+  5: 'grid-cols-5',
+  6: 'grid-cols-6',
+};
 
 function getBookLanguageBadge(book: BookRecord): string {
   const code = book.languageOverride ?? book.detectedLanguage;
@@ -134,6 +143,8 @@ export function LibraryView({
     getBrowserTrialDeleteWarningKind,
   } = useAppInstall();
   const cameraAllowed = canAccessFeature('camera-reading').allowed;
+  const viewport = useViewportOrientation();
+  const shelfScrollRef = useRef<HTMLElement | null>(null);
   const [filter, setFilter] = useState<LibraryFilter>('all');
 
   const filterTabs: Array<{ id: LibraryFilter; label: string; isFavorites?: boolean }> = [
@@ -471,23 +482,28 @@ export function LibraryView({
   const hasActiveFilters = filter !== 'all' || searchQuery.trim().length > 0;
 
   const bottomPaddingClass = hasMiniPlayer
-    ? 'pb-[calc(12.5rem+env(safe-area-inset-bottom))] md:pb-28'
-    : 'pb-[calc(7.5rem+env(safe-area-inset-bottom))] md:pb-16';
+    ? 'pb-[calc(12.5rem+env(safe-area-inset-bottom))] md:pb-32'
+    : 'pb-[calc(7rem+env(safe-area-inset-bottom))] md:pb-24';
+
+  const gridColsClass = SHELF_GRID_COLS_CLASS[viewport.shelfColumns];
 
   return (
     <div
-      className={`min-h-dvh flex flex-col bg-rv-bg text-rv-text md:pl-[84px] rv-app-shell ${bottomPaddingClass}`}
+      data-testid="library-root"
+      data-orientation={viewport.orientation}
+      data-form-factor={viewport.formFactor}
+      className="h-[100dvh] flex flex-col bg-rv-bg text-rv-text md:pl-[calc(84px+env(safe-area-inset-left))] pr-[env(safe-area-inset-right)] rv-app-shell"
       onDragEnter={handleDragEnter}
       onDragLeave={handleDragLeave}
       onDragOver={handleDragOver}
       onDrop={handleDrop}
     >
       {/* Mobile Minimal Native Top Bar: Logo left | Personalização -> Ajuda -> Engrenagem (Ajustes) right */}
-      <header className="md:hidden sticky top-0 z-30 bg-rv-bg/90 backdrop-blur-xl border-b border-rv-border/70 pt-safe">
+      <header className="md:hidden shrink-0 z-30 bg-rv-bg/92 backdrop-blur-xl border-b border-rv-border/70 pt-safe px-safe">
         <div className="h-14 px-4 flex items-center justify-between gap-3">
           <button
             type="button"
-            onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+            onClick={() => shelfScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' })}
             aria-label="RobVox"
             data-testid="mobile-header-logo"
             className="flex items-center gap-2.5 cursor-pointer active:opacity-80 transition-opacity"
@@ -536,8 +552,15 @@ export function LibraryView({
         </div>
       </header>
 
-      {/* Centered Commercial Showcase Content */}
-      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-10 pt-5 md:pt-8 space-y-6">
+      {/* Scrollable Estante Container (fluid vertical momentum scroll across all Android phones & tablets) */}
+      <main
+        ref={shelfScrollRef}
+        data-testid="shelf-scroll-container"
+        className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain touch-pan-y w-full"
+      >
+        <div
+          className={`w-full max-w-7xl mx-auto pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] sm:px-6 lg:px-10 pt-5 md:pt-8 space-y-6 pb-28 ${bottomPaddingClass}`}
+        >
         {/* Top Estante Header: Title + Compact View-Mode Popover | Search Bar + Actions */}
         <section className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div className="space-y-1">
@@ -721,7 +744,7 @@ export function LibraryView({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-5">
+            <div className={`grid ${gridColsClass} gap-4 sm:gap-5`}>
               {[1, 2, 3, 4].map((n) => (
                 <div
                   key={n}
@@ -954,7 +977,11 @@ export function LibraryView({
                   </div>
                 )
               ) : preferences.libraryView === 'grid' ? (
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
+                <div
+                  data-testid="shelf-book-grid"
+                  data-shelf-columns={viewport.shelfColumns}
+                  className={`grid ${gridColsClass} gap-3.5 sm:gap-5`}
+                >
                   {visibleBooks.map((book) => {
                     const isPressing = pressingBookId === book.id;
                     return (
@@ -1163,6 +1190,7 @@ export function LibraryView({
             </section>
           </>
         )}
+        </div>
       </main>
 
       {/* Drag-and-Drop Overlay */}

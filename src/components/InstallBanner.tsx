@@ -25,7 +25,7 @@ export function InstallBanner({ visible }: InstallBannerProps) {
       role="region"
       aria-label={t('installBannerTitle')}
       data-testid="install-banner"
-      className="fixed inset-x-3 bottom-[calc(5.1rem+env(safe-area-inset-bottom))] md:inset-x-auto md:right-6 md:bottom-6 z-40 max-w-md mx-auto md:mx-0 md:w-[378px] rounded-3xl border border-rv-border bg-rv-elevated/96 backdrop-blur-xl rv-float-shadow overflow-hidden rv-animate-sheet select-none"
+      className="fixed left-[calc(0.75rem+env(safe-area-inset-left))] right-[calc(0.75rem+env(safe-area-inset-right))] bottom-[calc(5.1rem+env(safe-area-inset-bottom))] md:left-auto md:right-[calc(1.5rem+env(safe-area-inset-right))] md:bottom-[max(1.5rem,env(safe-area-inset-bottom))] z-40 max-w-md mx-auto md:mx-0 md:w-[378px] rounded-3xl border border-rv-border bg-rv-elevated/96 backdrop-blur-xl rv-float-shadow overflow-hidden rv-animate-sheet select-none"
     >
       {/* Subtle brand teal-to-cyan accent stripe */}
       <div className="h-1 w-full rv-brand-progress" aria-hidden="true" />

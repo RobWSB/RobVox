@@ -29,7 +29,7 @@ export function FloatingMiniPlayer({
   return (
     <div
       data-testid="floating-mini-player"
-      className="fixed z-40 left-3 right-3 bottom-[calc(4.65rem+env(safe-area-inset-bottom))] md:left-[108px] md:right-6 md:bottom-5 pointer-events-none flex justify-center select-none"
+      className="fixed z-40 left-[calc(0.75rem+env(safe-area-inset-left))] right-[calc(0.75rem+env(safe-area-inset-right))] bottom-[calc(4.65rem+env(safe-area-inset-bottom))] md:left-[calc(108px+env(safe-area-inset-left))] md:right-[calc(1.5rem+env(safe-area-inset-right))] md:bottom-[max(1.25rem,env(safe-area-inset-bottom))] pointer-events-none flex justify-center select-none"
     >
       <div className="pointer-events-auto w-full max-w-xl rounded-2xl bg-rv-elevated/95 backdrop-blur-xl border border-rv-border rv-float-shadow overflow-hidden rv-animate-toast">
         <div className="flex items-center gap-3 px-3 py-2.5">

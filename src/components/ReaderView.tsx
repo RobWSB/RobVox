@@ -47,6 +47,7 @@ import {
   useReaderPageGestures,
   type PageTurnSource,
 } from '../hooks/useReaderPageGestures';
+import { useViewportOrientation } from '../hooks/useViewportOrientation';
 import {
   BOOK_TURN_DURATION_MS,
   BOOK_TURN_LOCK_MS,
@@ -256,7 +257,20 @@ export function ReaderView({
 
   // Measure viewport stage width for crisp PDF scaling
   const stageRef = useRef<HTMLDivElement | null>(null);
-  const [stageWidth, setStageWidth] = useState<number>(800);
+  const [stageWidth, setStageWidth] = useState<number>(() =>
+    typeof window !== 'undefined' ? window.innerWidth : 800
+  );
+
+  // Recalculate stage width & bar positioning automatically on 360° rotation (150ms debounce)
+  // without interrupting active TTS audio or resetting currentPage.
+  const viewport = useViewportOrientation(150, () => {
+    const el = stageRef.current;
+    if (el) {
+      setStageWidth(el.clientWidth || window.innerWidth);
+    } else if (typeof window !== 'undefined') {
+      setStageWidth(window.innerWidth);
+    }
+  });
 
   useEffect(() => {
     const el = stageRef.current;
@@ -268,7 +282,7 @@ export function ReaderView({
     const observer = new ResizeObserver(updateWidth);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [sidebarOpen, pdfTranslationPanelOpen]);
+  }, [sidebarOpen, pdfTranslationPanelOpen, viewport.layoutRevision]);
 
   // Load glossary entries & encrypted PDF annotations for this book from IndexedDB
   useEffect(() => {
@@ -1409,14 +1423,17 @@ export function ReaderView({
 
   return (
     <div
-      className="h-screen flex flex-col bg-rv-bg text-rv-text overflow-hidden relative rv-app-shell"
+      data-testid="reader-root"
+      className="h-[100dvh] flex flex-col bg-rv-bg text-rv-text overflow-hidden relative rv-app-shell"
       data-reader-mode={mode}
       data-focus-mode={focusMode ? 'true' : 'false'}
+      data-orientation={viewport.orientation}
+      data-layout-revision={viewport.layoutRevision}
     >
       {/* Top Reader Bar — glides away smoothly in Focus Mode */}
       <header
         aria-hidden={focusMode}
-        className={`fixed top-0 inset-x-0 z-30 pt-safe border-b border-rv-border bg-rv-bg/92 backdrop-blur-xl transition-[transform,opacity] duration-200 ease-out ${
+        className={`fixed top-0 inset-x-0 z-30 pt-safe px-safe border-b border-rv-border bg-rv-bg/92 backdrop-blur-xl transition-[transform,opacity] duration-200 ease-out ${
           focusMode
             ? '-translate-y-full opacity-0 pointer-events-none'
             : 'translate-y-0 opacity-100'
@@ -1613,14 +1630,16 @@ export function ReaderView({
       {/* Main Workspace — expands seamlessly to 100% of viewport in Focus Mode */}
       <div
         className={`flex-1 flex min-h-0 relative transition-[padding] duration-200 ease-out ${
-          focusMode ? 'pt-0 pb-0' : 'pt-14 sm:pt-16 pb-[106px] sm:pb-[74px]'
+          focusMode
+            ? 'pt-0 pb-0'
+            : 'pt-[calc(3.5rem+env(safe-area-inset-top))] sm:pt-[calc(4rem+env(safe-area-inset-top))] pb-[calc(106px+env(safe-area-inset-bottom))] sm:pb-[calc(74px+env(safe-area-inset-bottom))]'
         }`}
       >
         {/* Retractable Desktop/Tablet Sidebar */}
         {!focusMode && sidebarOpen && (
           <aside
             aria-label="Painel lateral do leitor"
-            className="hidden md:flex w-80 shrink-0 flex-col border-r border-rv-border bg-rv-elevated"
+            className="hidden md:flex w-80 shrink-0 flex-col border-r border-rv-border bg-rv-elevated pl-safe"
           >
             <div className="p-2 border-b border-rv-border grid grid-cols-2 gap-1">
               <button
@@ -1648,7 +1667,7 @@ export function ReaderView({
                 Aparência e Texto
               </button>
             </div>
-            <div className="flex-1 overflow-y-auto p-4">
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain touch-pan-y p-4">
               {sidebarTab === 'pages' ? renderPagesList() : renderAppearanceControls()}
             </div>
           </aside>
@@ -1660,7 +1679,7 @@ export function ReaderView({
             ref={stageRef}
             onWheel={handleManualScrollIntent}
             onTouchMove={handleManualScrollIntent}
-            className="flex-1 overflow-auto relative bg-rv-bg rv-reader-scroll"
+            className="flex-1 min-h-0 overflow-auto relative bg-rv-bg rv-reader-scroll px-safe"
             aria-label="Área de leitura do documento"
           >
             {/* Floating Exit Focus Mode button */}
@@ -1669,7 +1688,7 @@ export function ReaderView({
                 type="button"
                 onClick={() => setFocusMode(false)}
                 aria-label="Sair do Modo Foco"
-                className="fixed top-4 right-4 z-40 min-h-[44px] px-3.5 rounded-xl bg-rv-elevated/90 backdrop-blur-md border border-rv-border text-xs font-semibold text-rv-text shadow-lg inline-flex items-center gap-1.5 cursor-pointer"
+                className="fixed top-[calc(1rem+env(safe-area-inset-top))] right-[calc(1rem+env(safe-area-inset-right))] z-40 min-h-[44px] px-3.5 rounded-xl bg-rv-elevated/90 backdrop-blur-md border border-rv-border text-xs font-semibold text-rv-text shadow-lg inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Minimize2 className="w-4 h-4" aria-hidden="true" />
                 <span>Mostrar barras</span>
@@ -1682,7 +1701,7 @@ export function ReaderView({
                 type="button"
                 data-testid="return-to-reading-button"
                 onClick={handleResumeAutoScroll}
-                className="fixed bottom-[calc(176px+env(safe-area-inset-bottom))] sm:bottom-[calc(146px+env(safe-area-inset-bottom))] right-3.5 sm:right-6 z-40 min-h-[44px] px-4 rounded-full rv-brand-cta text-xs font-semibold shadow-lg inline-flex items-center gap-2 cursor-pointer"
+                className="fixed bottom-[calc(176px+env(safe-area-inset-bottom))] sm:bottom-[calc(146px+env(safe-area-inset-bottom))] right-[calc(0.875rem+env(safe-area-inset-right))] sm:right-[calc(1.5rem+env(safe-area-inset-right))] z-40 min-h-[44px] px-4 rounded-full rv-brand-cta text-xs font-semibold shadow-lg inline-flex items-center gap-2 cursor-pointer"
               >
                 <LocateFixed className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>Voltar para a leitura</span>
@@ -1762,6 +1781,7 @@ export function ReaderView({
               pageNumber={currentPage}
               zoom={zoom}
               containerWidth={stageWidth}
+              layoutRevision={viewport.layoutRevision}
               pageTransitionClass={pageTransitionClass}
               pageTransitionKey={pageTransition.key}
               annotations={annotations}

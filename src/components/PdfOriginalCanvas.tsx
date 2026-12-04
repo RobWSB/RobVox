@@ -18,12 +18,14 @@ import {
   type PdfAnnotationRecord,
   type PdfHighlightRect,
 } from '../utils/pdfHighlights';
+import { computePdfFitWidth } from '../utils/responsiveLayout';
 
 interface PdfOriginalCanvasProps {
   doc: PDFDocumentProxy;
   pageNumber: number;
   zoom: number;
   containerWidth: number;
+  layoutRevision?: number;
   pageTransitionClass?: string;
   pageTransitionKey?: number;
   annotations?: PdfAnnotationRecord[];
@@ -53,6 +55,7 @@ export function PdfOriginalCanvas({
   pageNumber,
   zoom,
   containerWidth,
+  layoutRevision = 0,
   pageTransitionClass,
   pageTransitionKey = 0,
   annotations = [],
@@ -94,10 +97,10 @@ export function PdfOriginalCanvas({
     onSelectionActiveChange?.(false);
   }, [onSelectionActiveChange]);
 
-  // Clear selection toolbar whenever page or zoom changes
+  // Clear selection toolbar whenever page, zoom, or viewport orientation changes
   useEffect(() => {
     clearSelectionMenu();
-  }, [pageNumber, zoom, clearSelectionMenu]);
+  }, [pageNumber, zoom, layoutRevision, clearSelectionMenu]);
 
   useEffect(() => {
     const el = stageBoxRef.current;
@@ -126,7 +129,7 @@ export function PdfOriginalCanvas({
         if (cancelled) return;
 
         const baseViewport = page.getViewport({ scale: 1 });
-        const safeWidth = Math.max(280, containerWidth - 24);
+        const safeWidth = computePdfFitWidth(containerWidth, 24, 260);
         const fitScale = Math.min(1.6, safeWidth / baseViewport.width);
         const finalScale = Math.max(0.4, Math.min(3.5, fitScale * zoom));
         const viewport = page.getViewport({ scale: finalScale });
@@ -214,7 +217,7 @@ export function PdfOriginalCanvas({
         }
       }
     };
-  }, [doc, pageNumber, zoom, containerWidth]);
+  }, [doc, pageNumber, zoom, containerWidth, layoutRevision]);
 
   // Observe text selection strictly inside this page's .rv-text-layer
   const evaluateCurrentSelection = useCallback(() => {

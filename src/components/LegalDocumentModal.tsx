@@ -34,7 +34,7 @@ export const LegalDocumentModal: React.FC<LegalDocumentModalProps> = ({ kind, on
   return (
     <div
       data-testid="legal-document-modal"
-      className="fixed inset-0 z-[120] flex items-end sm:items-center justify-center bg-black/65 backdrop-blur-sm p-0 sm:p-4"
+      className="fixed inset-0 z-[120] flex items-end sm:items-center justify-center bg-black/65 backdrop-blur-sm pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] sm:p-4"
       onClick={onClose}
     >
       <div
@@ -42,7 +42,7 @@ export const LegalDocumentModal: React.FC<LegalDocumentModalProps> = ({ kind, on
         aria-modal="true"
         aria-label={doc.title}
         onClick={(e) => e.stopPropagation()}
-        className="w-full sm:max-w-xl max-h-[88vh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-[var(--rv-surface)] border border-[var(--rv-border)] shadow-2xl overflow-hidden"
+        className="w-full sm:max-w-xl max-h-[90dvh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-[var(--rv-surface)] border border-[var(--rv-border)] shadow-2xl overflow-hidden"
       >
         <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-[var(--rv-border)]">
           <div className="flex items-center gap-3 min-w-0">
@@ -64,7 +64,7 @@ export const LegalDocumentModal: React.FC<LegalDocumentModalProps> = ({ kind, on
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5 text-sm leading-relaxed text-[var(--rv-text)]">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain touch-pan-y px-5 py-4 space-y-5 text-sm leading-relaxed text-[var(--rv-text)]">
           <p className="text-[var(--rv-text-muted)]">{doc.intro}</p>
 
           {doc.sections.map((section) => (
@@ -79,7 +79,7 @@ export const LegalDocumentModal: React.FC<LegalDocumentModalProps> = ({ kind, on
           ))}
         </div>
 
-        <div className="px-5 py-3.5 border-t border-[var(--rv-border)] flex justify-end">
+        <div className="shrink-0 px-5 py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] border-t border-[var(--rv-border)] flex justify-end">
           <button
             type="button"
             data-testid="legal-modal-close-btn"

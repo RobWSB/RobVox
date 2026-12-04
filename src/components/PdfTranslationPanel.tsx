@@ -205,7 +205,7 @@ export function PdfTranslationPanel({
     <section
       data-testid="pdf-translation-mobile-drawer"
       aria-label="Gaveta de tradução sincronizada com o PDF"
-      className="lg:hidden fixed inset-x-0 bottom-[106px] z-30 max-h-[48vh] flex flex-col rounded-t-2xl border-t border-rv-border bg-rv-elevated shadow-2xl"
+      className="lg:hidden fixed inset-x-0 bottom-[calc(106px+env(safe-area-inset-bottom))] sm:bottom-[calc(74px+env(safe-area-inset-bottom))] z-30 max-h-[48dvh] flex flex-col rounded-t-2xl border-t border-rv-border bg-rv-elevated shadow-2xl px-safe"
     >
       <div className="flex justify-center pt-2 pb-0.5">
         <div className="w-10 h-1 rounded-full bg-rv-border" />

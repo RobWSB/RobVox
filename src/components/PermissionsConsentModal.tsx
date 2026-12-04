@@ -79,7 +79,7 @@ export const PermissionsConsentModal: React.FC<PermissionsConsentModalProps> = (
     <>
       <div
         data-testid="permissions-consent-modal"
-        className="fixed inset-0 z-[95] flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-md p-0 sm:p-4"
+        className="fixed inset-0 z-[95] flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-md pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] sm:p-4"
         onClick={mode === 'install' && onCancel ? onCancel : undefined}
       >
         <div
@@ -87,7 +87,7 @@ export const PermissionsConsentModal: React.FC<PermissionsConsentModalProps> = (
           aria-modal="true"
           aria-label={mode === 'install' ? t('consentInstallTitle') : t('consentTitle')}
           onClick={(e) => e.stopPropagation()}
-          className="w-full sm:max-w-lg max-h-[92vh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-[var(--rv-surface)] border border-[var(--rv-border)] shadow-2xl overflow-hidden"
+          className="w-full sm:max-w-lg max-h-[90dvh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-[var(--rv-surface)] border border-[var(--rv-border)] shadow-2xl overflow-hidden"
         >
           {/* Header */}
           <div className="px-5 pt-5 pb-4 border-b border-[var(--rv-border)] flex items-start justify-between gap-3">
@@ -116,7 +116,7 @@ export const PermissionsConsentModal: React.FC<PermissionsConsentModalProps> = (
           </div>
 
           {/* Transparent permissions list */}
-          <div className="flex-1 overflow-y-auto px-5 py-4 space-y-3">
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain touch-pan-y px-5 py-4 space-y-3">
             {permissions.map((perm) => {
               const Icon = perm.icon;
               return (
@@ -139,7 +139,7 @@ export const PermissionsConsentModal: React.FC<PermissionsConsentModalProps> = (
           </div>
 
           {/* Mandatory consent checkbox + Primary CTA */}
-          <div className="px-5 py-4 border-t border-[var(--rv-border)] bg-[var(--rv-surface)] space-y-3.5">
+          <div className="shrink-0 px-5 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-[var(--rv-border)] bg-[var(--rv-surface)] space-y-3.5">
             <label className="flex items-start gap-3 cursor-pointer select-none">
               <input
                 type="checkbox"

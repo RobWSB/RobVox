@@ -104,9 +104,9 @@ export function AppShellNav({
       <aside
         aria-label="Navegação principal"
         data-testid="desktop-nav-rail"
-        className="hidden md:flex fixed inset-y-0 left-0 z-40 w-[84px] flex-col items-center justify-between py-5 border-r border-rv-border bg-rv-elevated/95 backdrop-blur-xl select-none"
+        className="hidden md:flex fixed inset-y-0 left-0 z-40 h-[100dvh] w-[calc(84px+env(safe-area-inset-left))] pl-[env(safe-area-inset-left)] pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] flex-col items-center justify-between gap-3 overflow-y-auto overscroll-y-contain rv-no-scrollbar border-r border-rv-border bg-rv-elevated/95 backdrop-blur-xl select-none"
       >
-        <div className="flex flex-col items-center gap-5 w-full">
+        <div className="flex flex-col items-center gap-3.5 w-full shrink-0">
           {/* Brand Emblem */}
           <button
             type="button"
@@ -207,7 +207,7 @@ export function AppShellNav({
               role="dialog"
               aria-label={t('navVisualStyle')}
               data-testid="theme-popover"
-              className="absolute left-[76px] bottom-0 w-72 rounded-3xl border border-rv-border bg-rv-elevated p-3.5 rv-float-shadow rv-animate-sheet space-y-2 z-50"
+              className="fixed left-[calc(92px+env(safe-area-inset-left))] bottom-[max(1rem,env(safe-area-inset-bottom))] w-72 max-w-[calc(100vw-108px-env(safe-area-inset-left)-env(safe-area-inset-right))] max-h-[88dvh] overflow-y-auto overscroll-y-contain touch-pan-y rounded-3xl border border-rv-border bg-rv-elevated p-3.5 rv-float-shadow rv-animate-sheet space-y-2 z-50"
             >
               <p className="text-xs font-semibold text-rv-muted px-2 pt-0.5">{t('navVisualStyle')}</p>
               <div className="space-y-1.5">
@@ -293,7 +293,7 @@ export function AppShellNav({
         disabled={importing}
         aria-label={t('navAddPdf')}
         data-testid="mobile-import-fab"
-        className={`md:hidden fixed right-4 z-40 w-14 h-14 rounded-2xl rv-brand-cta flex items-center justify-center active:scale-95 transition-[bottom,transform] duration-200 cursor-pointer disabled:opacity-60 select-none ${
+        className={`md:hidden fixed right-[calc(1rem+env(safe-area-inset-right))] z-40 w-14 h-14 rounded-2xl rv-brand-cta flex items-center justify-center active:scale-95 transition-[bottom,transform] duration-200 cursor-pointer disabled:opacity-60 select-none ${
           hasMiniPlayer
             ? 'bottom-[calc(10.5rem+env(safe-area-inset-bottom))]'
             : hasInstallBanner
@@ -308,7 +308,7 @@ export function AppShellNav({
       <nav
         aria-label={t('navShelf')}
         data-testid="mobile-bottom-nav"
-        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-rv-elevated/88 backdrop-blur-xl border-t border-rv-border pb-safe-bar select-none"
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-rv-elevated/88 backdrop-blur-xl border-t border-rv-border pb-safe-bar px-safe select-none"
       >
         <div className="grid grid-cols-3 h-16 max-w-md mx-auto px-2">
           {mobileNavItems.map(({ id, label, Icon }) => {

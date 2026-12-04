@@ -315,7 +315,7 @@ export function InteractiveTutorialModal({ open, onClose }: InteractiveTutorialM
       aria-modal="true"
       aria-label={t('tutorialTitle')}
       data-testid="interactive-tutorial-modal"
-      className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/55 backdrop-blur-[3px] md:p-6 rv-animate-backdrop select-none"
+      className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/55 backdrop-blur-[3px] pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] md:p-6 rv-animate-backdrop select-none"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -323,7 +323,7 @@ export function InteractiveTutorialModal({ open, onClose }: InteractiveTutorialM
       <div
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
-        className="w-full md:max-w-md max-h-[90vh] flex flex-col bg-rv-elevated text-rv-text border-t md:border border-rv-border rounded-t-3xl md:rounded-3xl rv-float-shadow overflow-hidden rv-animate-sheet"
+        className="w-full md:max-w-md max-h-[90dvh] flex flex-col bg-rv-elevated text-rv-text border-t md:border border-rv-border rounded-t-3xl md:rounded-3xl rv-float-shadow overflow-hidden rv-animate-sheet"
       >
         <div className="md:hidden pt-2.5 pb-0.5 flex justify-center shrink-0" aria-hidden="true">
           <span className="w-10 h-1.5 rounded-full bg-rv-border/90" />
@@ -359,7 +359,7 @@ export function InteractiveTutorialModal({ open, onClose }: InteractiveTutorialM
           </div>
         </div>
 
-        <div className="overflow-y-auto px-5 py-4 sm:py-5 space-y-4">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain touch-pan-y px-5 py-4 sm:py-5 space-y-4">
           <div
             data-testid={`tutorial-step-${stepIndex + 1}`}
             className="rounded-3xl rv-brand-surface px-4 py-5 sm:py-6 min-h-[152px] sm:min-h-[168px] flex flex-col items-center justify-center text-center"

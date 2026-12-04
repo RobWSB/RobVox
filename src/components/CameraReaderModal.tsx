@@ -536,14 +536,14 @@ export function CameraReaderModal({
         aria-modal="true"
         aria-label={t('cameraConsentTitle')}
         data-testid="camera-consent-modal"
-        className="fixed inset-0 z-[96] flex items-end sm:items-center justify-center bg-black/72 backdrop-blur-md p-0 sm:p-4"
+        className="fixed inset-0 z-[96] flex items-end sm:items-center justify-center bg-black/72 backdrop-blur-md pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] sm:p-4"
         onClick={handleCloseModal}
       >
         <div
           onClick={(e) => e.stopPropagation()}
-          className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-rv-elevated border border-rv-border rv-float-shadow overflow-hidden"
+          className="w-full sm:max-w-md max-h-[90dvh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-rv-elevated border border-rv-border rv-float-shadow overflow-hidden"
         >
-          <div className="p-6 space-y-4">
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain touch-pan-y p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div className="w-12 h-12 rounded-2xl bg-rv-accent-soft text-rv-accent flex items-center justify-center shrink-0">
                 <Camera className="w-6 h-6" aria-hidden="true" />
@@ -605,10 +605,10 @@ export function CameraReaderModal({
       aria-modal="true"
       aria-label={t('cameraReadBtn')}
       data-testid="camera-reader-modal"
-      className="fixed inset-0 z-[96] flex flex-col bg-[#0E1117] text-[#F3F4F6] select-none"
+      className="fixed inset-0 z-[96] h-[100dvh] flex flex-col bg-[#0E1117] text-[#F3F4F6] select-none overflow-hidden"
     >
       {/* Top Bar: Persistent Volatile Badge + Close / New Photo (ZERO Save/Download/Share buttons) */}
-      <header className="shrink-0 z-20 flex items-center justify-between gap-2 px-4 py-3 pt-safe bg-[#0E1117]/90 backdrop-blur-xl border-b border-white/10">
+      <header className="shrink-0 z-20 flex items-center justify-between gap-2 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] py-3 pt-safe bg-[#0E1117]/90 backdrop-blur-xl border-b border-white/10">
         <div className="flex items-center gap-2 min-w-0">
           <div
             data-testid="camera-volatile-badge"
@@ -671,20 +671,20 @@ export function CameraReaderModal({
           />
 
           {/* Subtle Page Frame Guide */}
-          <div className="relative z-10 flex-1 flex flex-col items-center justify-center p-6 sm:p-10 pointer-events-none">
-            <div className="w-full max-w-md aspect-[3/4] max-h-[62vh] rounded-3xl border border-white/25 relative shadow-[0_0_0_9999px_rgba(14,17,23,0.42)]">
+          <div className="relative z-10 flex-1 min-h-0 flex flex-col items-center justify-center p-4 sm:p-8 px-safe pointer-events-none">
+            <div className="w-full max-w-md aspect-[3/4] max-h-[54dvh] rounded-3xl border border-white/25 relative shadow-[0_0_0_9999px_rgba(14,17,23,0.42)]">
               <span className="absolute -top-0.5 -left-0.5 w-8 h-8 border-t-4 border-l-4 border-[#38BDF8] rounded-tl-3xl" />
               <span className="absolute -top-0.5 -right-0.5 w-8 h-8 border-t-4 border-r-4 border-[#38BDF8] rounded-tr-3xl" />
               <span className="absolute -bottom-0.5 -left-0.5 w-8 h-8 border-b-4 border-l-4 border-[#38BDF8] rounded-bl-3xl" />
               <span className="absolute -bottom-0.5 -right-0.5 w-8 h-8 border-b-4 border-r-4 border-[#38BDF8] rounded-br-3xl" />
             </div>
-            <p className="mt-4 px-3.5 py-1.5 rounded-xl bg-black/65 backdrop-blur-md text-xs font-medium text-white/90 text-center">
+            <p className="mt-3 px-3.5 py-1.5 rounded-xl bg-black/65 backdrop-blur-md text-xs font-medium text-white/90 text-center">
               {t('cameraGuideHint')}
             </p>
           </div>
 
           {/* Bottom Capture Action */}
-          <div className="relative z-10 px-6 pb-8 pb-safe pt-3 flex items-center justify-center bg-gradient-to-t from-[#0E1117] via-[#0E1117]/80 to-transparent">
+          <div className="relative z-10 px-6 px-safe pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3 flex items-center justify-center bg-gradient-to-t from-[#0E1117] via-[#0E1117]/80 to-transparent">
             <button
               type="button"
               data-testid="camera-capture-btn"
@@ -857,7 +857,7 @@ export function CameraReaderModal({
           </div>
 
           {/* Clickable Volatile Sentences List */}
-          <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-6">
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain touch-pan-y pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] sm:px-6 py-5">
             <div className="max-w-3xl mx-auto space-y-2.5">
               {sentences.map((item) => {
                 const isActive = tts.currentSentenceIndex === item.sentenceIndexInPage;
@@ -885,7 +885,7 @@ export function CameraReaderModal({
           </div>
 
           {/* Bottom Volatile Narration Controls (Device / Piper / Kokoro Plus + Live Speed + Synced Sleep Timer) */}
-          <footer className="shrink-0 px-4 py-3 pb-safe-bar bg-[#141923]/95 backdrop-blur-xl border-t border-white/10">
+          <footer className="shrink-0 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] py-3 pb-safe-bar bg-[#141923]/95 backdrop-blur-xl border-t border-white/10">
             <div className="max-w-3xl mx-auto flex items-center justify-between gap-2">
               <div className="hidden sm:flex flex-col min-w-0 max-w-[200px]">
                 <span className="text-xs font-semibold text-white truncate">

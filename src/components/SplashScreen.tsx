@@ -72,7 +72,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish, userFirstN
       role="status"
       aria-live="polite"
       onClick={handleSkip}
-      className={`fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#0E1117] px-6 select-none cursor-pointer transition-opacity duration-400 ${
+      className={`fixed inset-0 z-[100] h-[100dvh] flex flex-col items-center justify-center bg-[#0E1117] px-6 pt-safe pb-safe px-safe select-none cursor-pointer transition-opacity duration-400 ${
         fadingOut ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
     >
@@ -116,7 +116,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish, userFirstN
         </div>
       </div>
 
-      <span className="absolute bottom-8 text-[11px] font-medium tracking-wide text-[#64748B]">
+      <span className="absolute bottom-[max(1.25rem,env(safe-area-inset-bottom))] text-[11px] font-medium tracking-wide text-[#64748B]">
         {t('splashSkipHint')}
       </span>
     </div>

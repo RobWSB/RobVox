@@ -50,7 +50,7 @@ export function BottomSheet({
 
   return createPortal(
     <div
-      className={`fixed inset-0 ${zIndexClass} flex items-end md:items-center justify-center bg-black/60 backdrop-blur-[4px] md:p-6 rv-animate-backdrop select-none`}
+      className={`fixed inset-0 ${zIndexClass} flex items-end md:items-center justify-center bg-black/60 backdrop-blur-[4px] pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] md:p-6 rv-animate-backdrop select-none`}
       role="dialog"
       aria-modal="true"
       aria-label={title}
@@ -59,7 +59,7 @@ export function BottomSheet({
       }}
     >
       <div
-        className={`w-full ${maxWidthClass} max-h-[88dvh] flex flex-col bg-rv-elevated text-rv-text border-t md:border border-rv-border rounded-t-3xl md:rounded-3xl rv-float-shadow overflow-hidden rv-animate-sheet`}
+        className={`w-full ${maxWidthClass} max-h-[90dvh] flex flex-col bg-rv-elevated text-rv-text border-t md:border border-rv-border rounded-t-3xl md:rounded-3xl rv-float-shadow overflow-hidden rv-animate-sheet`}
       >
         {/* Mobile grab handle */}
         <div className="md:hidden pt-3 pb-1 flex justify-center shrink-0" aria-hidden="true">
@@ -83,7 +83,7 @@ export function BottomSheet({
         </div>
 
         {/* Scrollable body with native touch scroll momentum and safe-area clearance */}
-        <div className="rv-touch-scroll px-5 py-5 pb-[calc(1.75rem+env(safe-area-inset-bottom))] space-y-6">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain touch-pan-y rv-touch-scroll px-5 py-5 pb-[calc(1.75rem+env(safe-area-inset-bottom))] space-y-6">
           {children}
         </div>
       </div>

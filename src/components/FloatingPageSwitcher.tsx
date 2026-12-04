@@ -151,7 +151,7 @@ export function FloatingPageSwitcher({
       data-testid="floating-page-switcher"
       data-focus-hidden={focusMode ? 'true' : 'false'}
       aria-hidden={focusMode}
-      className={`absolute ${bottomOffsetClass} right-3.5 sm:right-6 z-30 flex flex-col items-end select-none transition-[transform,opacity] duration-200 ease-out ${
+      className={`absolute ${bottomOffsetClass} right-[calc(0.875rem+env(safe-area-inset-right))] sm:right-[calc(1.5rem+env(safe-area-inset-right))] z-30 flex flex-col items-end select-none transition-[transform,opacity] duration-200 ease-out ${
         focusMode
           ? 'opacity-0 translate-y-2.5 scale-95 pointer-events-none'
           : 'opacity-100 translate-y-0 scale-100'
@@ -195,7 +195,7 @@ export function FloatingPageSwitcher({
           role="dialog"
           aria-label="Ir para página"
           data-testid="quick-page-jump-popover"
-          className="mb-2.5 w-64 sm:w-72 rounded-2xl bg-rv-elevated/96 backdrop-blur-xl border border-rv-border p-4 rv-float-shadow rv-animate-toast space-y-3.5"
+          className="mb-2.5 w-64 sm:w-72 max-h-[75dvh] overflow-y-auto overscroll-y-contain rounded-2xl bg-rv-elevated/96 backdrop-blur-xl border border-rv-border p-4 rv-float-shadow rv-animate-toast space-y-3.5"
         >
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-xs font-semibold text-rv-text">Ir para página</h3>
