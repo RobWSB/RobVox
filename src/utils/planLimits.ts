@@ -5,7 +5,56 @@ export type ImportGateReason = 'none' | 'install-required' | 'plus-limit-reached
 export const PLAN_LIMITS_CONFIG = {
   browserImportLimit: 1,
   installedImportLimit: 5,
+  /**
+   * Permite testar gratuitamente o Pacote Adicional Plus (vozes expressivas) agora.
+   * Para travar exclusivamente para assinantes no futuro, basta alterar para `false`.
+   */
+  allowPlusVoicePreview: true,
 } as const;
+
+export interface PlusVoiceAccessEvaluation {
+  allowed: boolean;
+  isPreview: boolean;
+  badgeLabel: string;
+  lockedReason: string | null;
+}
+
+/**
+ * Evaluates access to the Plus expressive offline voice pack (Kokoro).
+ * Connected directly to `planStatus` and `allowPlusVoicePreview` so future
+ * subscription gating requires changing only a single line.
+ */
+export function evaluatePlusVoiceAccess(params: {
+  planStatus: PlanStatus;
+  allowPlusVoicePreview?: boolean;
+}): PlusVoiceAccessEvaluation {
+  const previewEnabled = params.allowPlusVoicePreview ?? PLAN_LIMITS_CONFIG.allowPlusVoicePreview;
+
+  if (params.planStatus === 'pro') {
+    return {
+      allowed: true,
+      isPreview: false,
+      badgeLabel: 'RobVox Plus • Incluso',
+      lockedReason: null,
+    };
+  }
+
+  if (previewEnabled) {
+    return {
+      allowed: true,
+      isPreview: true,
+      badgeLabel: 'RobVox Plus • Prévia liberada',
+      lockedReason: null,
+    };
+  }
+
+  return {
+    allowed: false,
+    isPreview: false,
+    badgeLabel: 'RobVox Plus',
+    lockedReason: 'Disponível para assinantes do RobVox Plus.',
+  };
+}
 
 export const BROWSER_IMPORTS_STORAGE_KEY = 'robvox_browser_user_imports_count';
 export const INSTALLED_IMPORTS_STORAGE_KEY = 'robvox_installed_user_imports_count';

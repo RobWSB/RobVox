@@ -177,6 +177,15 @@ header {
   -webkit-touch-callout: default;
 }
 
+/* Protected PDF cards & covers: block accidental selection and native image callout during long-press */
+.rv-protected-card,
+.rv-protected-card img {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-user-drag: none;
+}
+
 /* Subtle elevation helpers aligned to each visual profile */
 .rv-card-shadow {
   box-shadow: var(--rv-shadow-card);
@@ -589,3 +598,149 @@ header {
 .rv-no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+/* Splash Screen animations (respects prefers-reduced-motion) */
+@keyframes rv-splash-logo-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes rv-splash-halo-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scale(1.06);
+  }
+}
+
+@keyframes rv-splash-line-in {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes rv-splash-shimmer-sweep {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+@keyframes rv-logo-wave-pulse {
+  0%,
+  100% {
+    transform: scaleY(1);
+  }
+  50% {
+    transform: scaleY(1.13);
+  }
+}
+
+@keyframes rv-pdf-hl-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(56, 189, 248, 0);
+  }
+  45% {
+    box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.72);
+  }
+}
+
+.rv-splash-logo {
+  animation: rv-splash-logo-in 520ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.rv-splash-halo {
+  background: radial-gradient(
+    circle,
+    rgba(56, 189, 248, 0.24) 0%,
+    rgba(15, 118, 110, 0.16) 42%,
+    rgba(14, 17, 23, 0) 72%
+  );
+  animation: rv-splash-halo-pulse 2.2s ease-in-out infinite;
+}
+
+.rv-splash-welcome {
+  opacity: 0;
+  animation: rv-splash-line-in 480ms cubic-bezier(0.22, 1, 0.36, 1) 240ms forwards;
+}
+
+.rv-splash-greeting {
+  opacity: 0;
+  background-image: linear-gradient(
+    90deg,
+    #0f766e 0%,
+    #22d3ee 32%,
+    #38bdf8 55%,
+    #99f6e4 74%,
+    #0f766e 100%
+  );
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation:
+    rv-splash-line-in 520ms cubic-bezier(0.22, 1, 0.36, 1) 560ms forwards,
+    rv-splash-shimmer-sweep 2.1s ease-in-out 620ms infinite;
+}
+
+.rv-logo-wave-bar {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: rv-logo-wave-pulse 1.3s ease-in-out infinite;
+}
+
+.rv-logo-wave-1 {
+  animation-delay: 0ms;
+}
+.rv-logo-wave-2 {
+  animation-delay: 140ms;
+}
+.rv-logo-wave-3 {
+  animation-delay: 280ms;
+}
+.rv-logo-wave-4 {
+  animation-delay: 420ms;
+}
+.rv-logo-wave-5 {
+  animation-delay: 560ms;
+}
+
+.rv-pdf-highlight-pulse {
+  animation: rv-pdf-hl-pulse 1.2s ease-in-out 2;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rv-splash-logo,
+  .rv-splash-welcome,
+  .rv-splash-greeting {
+    opacity: 1 !important;
+    transform: none !important;
+    animation: none !important;
+  }
+  .rv-splash-halo,
+  .rv-logo-wave-bar {
+    animation: none !important;
+  }
+}
+

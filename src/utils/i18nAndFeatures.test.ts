@@ -1,0 +1,185 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import {
+  SUPPORTED_UI_LANGUAGES,
+  detectDeviceUiLanguage,
+  formatI18nTemplate,
+  getDayPeriodForHour,
+  getDictionary,
+  getHtmlLangForUiLanguage,
+  getTimeOfDayGreeting,
+  resolveEffectiveUiLanguage,
+  uiLanguageToTranslationTarget,
+} from './i18n';
+import { getLegalDocumentContent } from './legalContent';
+import {
+  clampSelectionToolbarPosition,
+  convertClientRectsToPagePercentages,
+  getHighlightNoteBadgeAnchor,
+  mergeSameLineHighlightRects,
+} from './pdfHighlights';
+import {
+  CONSENT_POLICY_VERSION,
+  buildConsentRecord,
+  formatConsentDate,
+  isConsentValid,
+} from './consentPolicy';
+
+describe('Multilingual detection & time-of-day greeting', () => {
+  it('detects all 6 supported device languages and falls back to English for unsupported ones', () => {
+    assert.equal(detectDeviceUiLanguage(['pt-BR', 'en-US']), 'pt');
+    assert.equal(detectDeviceUiLanguage(['en-GB']), 'en');
+    assert.equal(detectDeviceUiLanguage(['es-MX']), 'es');
+    assert.equal(detectDeviceUiLanguage(['fr-CA', 'en']), 'fr');
+    assert.equal(detectDeviceUiLanguage(['it-IT']), 'it');
+    assert.equal(detectDeviceUiLanguage(['de-AT']), 'de');
+    assert.equal(detectDeviceUiLanguage(['ja-JP', 'ko-KR']), 'en');
+    assert.equal(detectDeviceUiLanguage([], 'pt-PT'), 'pt');
+    assert.equal(detectDeviceUiLanguage(null, null), 'en');
+  });
+
+  it('resolves auto vs manual preference and aligns HTML lang and translation targets', () => {
+    assert.equal(resolveEffectiveUiLanguage('auto', 'pt'), 'pt');
+    assert.equal(resolveEffectiveUiLanguage('fr', 'pt'), 'fr');
+    assert.equal(getHtmlLangForUiLanguage('pt'), 'pt-BR');
+    assert.equal(getHtmlLangForUiLanguage('en'), 'en');
+    assert.equal(uiLanguageToTranslationTarget('pt'), 'pt-BR');
+    assert.equal(uiLanguageToTranslationTarget('es'), 'es');
+  });
+
+  it('computes morning, afternoon, and evening greetings accurately at hour boundaries', () => {
+    assert.equal(getDayPeriodForHour(5), 'morning');
+    assert.equal(getDayPeriodForHour(11), 'morning');
+    assert.equal(getDayPeriodForHour(12), 'afternoon');
+    assert.equal(getDayPeriodForHour(17), 'afternoon');
+    assert.equal(getDayPeriodForHour(18), 'evening');
+    assert.equal(getDayPeriodForHour(23), 'evening');
+    assert.equal(getDayPeriodForHour(0), 'evening');
+    assert.equal(getDayPeriodForHour(4), 'evening');
+
+    assert.deepEqual(getTimeOfDayGreeting('pt', 9), {
+      welcome: 'Seja bem-vindo',
+      greeting: 'Bom dia',
+      period: 'morning',
+    });
+    assert.deepEqual(getTimeOfDayGreeting('pt', 15), {
+      welcome: 'Seja bem-vindo',
+      greeting: 'Boa tarde',
+      period: 'afternoon',
+    });
+    assert.deepEqual(getTimeOfDayGreeting('pt', 21), {
+      welcome: 'Seja bem-vindo',
+      greeting: 'Boa noite',
+      period: 'evening',
+    });
+    assert.deepEqual(getTimeOfDayGreeting('en', 8), {
+      welcome: 'Welcome',
+      greeting: 'Good morning',
+      period: 'morning',
+    });
+    assert.deepEqual(getTimeOfDayGreeting('es', 14), {
+      welcome: 'Bienvenido',
+      greeting: 'Buenas tardes',
+      period: 'afternoon',
+    });
+    assert.deepEqual(getTimeOfDayGreeting('de', 20), {
+      welcome: 'Willkommen',
+      greeting: 'Guten Abend',
+      period: 'evening',
+    });
+  });
+
+  it('formats template strings and preserves RobVox + author authorship across all 6 languages', () => {
+    assert.equal(formatI18nTemplate('Página {page} de {total}', { page: 3, total: 12 }), 'Página 3 de 12');
+
+    for (const lang of SUPPORTED_UI_LANGUAGES) {
+      const dict = getDictionary(lang.code);
+      assert.ok(dict.aboutAuthorshipNote.includes('Robert Wagner Santos Barbosa'));
+      assert.ok(dict.aboutFooterSignature.includes('RobVox'));
+      assert.ok(dict.consentPerm5Title.trim().length > 0);
+      assert.ok(dict.cameraReadBtn.trim().length > 0);
+      assert.ok(dict.cameraVolatileBadge.trim().length > 0);
+      assert.ok(dict.sleepTimerOff.trim().length > 0);
+      assert.ok(dict.audioSettingsTitle.trim().length > 0);
+      assert.ok(dict.tutorialStep6Title.trim().length > 0);
+      assert.ok(dict.settingsCameraPermissionValue.trim().length > 0);
+
+      const terms = getLegalDocumentContent(lang.code, 'terms');
+      const privacy = getLegalDocumentContent(lang.code, 'privacy');
+      assert.ok(
+        terms.sections.some((s) =>
+          s.paragraphs.some((p) => p.includes('Robert Wagner Santos Barbosa'))
+        )
+      );
+      assert.ok(privacy.intro.includes('Robert Wagner Santos Barbosa'));
+      assert.ok(privacy.sections.length >= 2);
+      assert.ok(terms.sections.length >= 3);
+      assert.ok(
+        privacy.sections.some((s) =>
+          s.paragraphs.some((p) => p.includes('RAM'))
+        )
+      );
+    }
+  });
+});
+
+describe('PDF relative percentage highlights & selection toolbar positioning', () => {
+  it('converts client rects into page percentage coordinates and merges same-line spans', () => {
+    const pageBounds = { left: 100, top: 200, width: 500, height: 1000 };
+    const rects = convertClientRectsToPagePercentages(
+      [
+        { left: 150, top: 300, width: 100, height: 20 },
+        { left: 252, top: 301, width: 98, height: 19 },
+        { left: 150, top: 340, width: 120, height: 20 },
+      ],
+      pageBounds
+    );
+
+    assert.equal(rects.length, 2);
+    assert.equal(rects[0].x, 10);
+    assert.equal(rects[0].y, 10);
+    assert.equal(rects[0].width, 40);
+    assert.equal(rects[0].height, 2);
+    assert.equal(rects[1].y, 14);
+  });
+
+  it('computes top-right note badge anchor and clamps selection toolbar within viewport', () => {
+    const merged = mergeSameLineHighlightRects([
+      { x: 12, y: 20, width: 30, height: 2.5 },
+    ]);
+    const anchor = getHighlightNoteBadgeAnchor(merged);
+    assert.deepEqual(anchor, { leftPct: 42, topPct: 20 });
+
+    const pos = clampSelectionToolbarPosition({
+      anchorX: 10,
+      anchorY: 20,
+      toolbarWidth: 240,
+      toolbarHeight: 44,
+      viewportWidth: 390,
+      viewportHeight: 844,
+    });
+    assert.equal(pos.left, 12);
+    assert.ok(pos.top >= 12);
+  });
+});
+
+describe('Consent & permissions policy record', () => {
+  it('validates consent version and formats acceptance date', () => {
+    assert.equal(isConsentValid(null), false);
+    assert.equal(
+      isConsentValid({
+        accepted: true,
+        policyVersion: '0.9',
+        acceptedAt: '2026-12-01T10:00:00.000Z',
+        persistentStorageGranted: true,
+      }),
+      false
+    );
+
+    const record = buildConsentRecord(true, new Date('2026-12-03T15:00:00.000Z'));
+    assert.equal(record.policyVersion, CONSENT_POLICY_VERSION);
+    assert.equal(isConsentValid(record), true);
+    assert.ok(formatConsentDate(record.acceptedAt, 'pt').length > 4);
+    assert.ok(formatConsentDate(record.acceptedAt, 'en').length > 4);
+  });
+});

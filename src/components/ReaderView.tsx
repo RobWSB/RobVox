@@ -1,3 +1,10 @@
+/*
+ * RobVox — Aplicativo de Leitura e Narração
+ * Autor, Programador e Proprietário: Robert Wagner Santos Barbosa
+ * Produzido em: Dezembro de 2026
+ * Copyright (c) 2026 Robert Wagner Santos Barbosa. Todos os direitos reservados.
+ */
+
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist/types/src/display/api';
 import {
@@ -17,8 +24,14 @@ import {
   Languages,
   BookMarked,
   HelpCircle,
+  StickyNote,
 } from 'lucide-react';
 import { PdfOriginalCanvas } from './PdfOriginalCanvas';
+import {
+  PdfAnnotationViewer,
+  PdfNoteComposerModal,
+  PdfNotesPanel,
+} from './PdfAnnotationModals';
 import { RobVoxLogo } from './RobVoxLogo';
 import { ThemeSwitcher } from './ThemeSwitcher';
 import { BottomSheet } from './BottomSheet';
@@ -46,15 +59,20 @@ import {
   readSeenFlag,
   writeSeenFlag,
 } from '../utils/onboardingState';
+import { useI18n } from '../contexts/I18nContext';
 import { useTTS } from '../contexts/TTSContext';
 import { useTranslation } from '../contexts/TranslationContext';
 import { extractAllPagesRawLines, loadPdfDocument } from '../services/pdfEngine';
 import {
+  deleteAnnotation,
   deleteGlossaryEntry,
+  getAnnotationsByBook,
   getGlossaryByBook,
   getTranslationsByPdfHash,
+  saveAnnotation,
   saveGlossaryEntry,
 } from '../services/storage';
+import type { PdfAnnotationRecord, PdfHighlightRect } from '../utils/pdfHighlights';
 import {
   cleanAndReflowDocument,
   isImageOnlyDocument,
@@ -65,14 +83,10 @@ import {
   detectLanguageLocally,
   getLanguageShortLabel,
 } from '../utils/languageDetector';
-import {
-  buildTranslationCacheKey,
-  formatTranslatedExport,
-  type ExportTranslatedPage,
-} from '../utils/offlineTranslator';
+import { buildTranslationCacheKey } from '../utils/offlineTranslator';
+import { isBlockedReaderShortcut } from '../utils/mediaAccessPolicy';
 import {
   computeSha256Hex,
-  sanitizeFileName,
   validateExternalHttpsUrl,
   type ExternalUrlValidation,
 } from '../utils/security';
@@ -128,6 +142,7 @@ export function ReaderView({
   onOpenTutorial,
   onShowToast,
 }: ReaderViewProps) {
+  const { t } = useI18n();
   const tts = useTTS();
   const translation = useTranslation();
   const autoStartedRef = useRef(false);
@@ -208,6 +223,20 @@ export function ReaderView({
   const [glossaryEntries, setGlossaryEntries] = useState<GlossaryEntry[]>([]);
   const [glossaryOpen, setGlossaryOpen] = useState(false);
 
+  // PDF Mode Light-Yellow Highlights & Clickable Notes state (encrypted vault)
+  const [annotations, setAnnotations] = useState<PdfAnnotationRecord[]>([]);
+  const [pdfSelectionActive, setPdfSelectionActive] = useState(false);
+  const [notesPanelOpen, setNotesPanelOpen] = useState(false);
+  const [pulsingAnnotationId, setPulsingAnnotationId] = useState<string | null>(null);
+  const [viewingAnnotation, setViewingAnnotation] = useState<{
+    annotation: PdfAnnotationRecord;
+    anchor: { x: number; y: number };
+  } | null>(null);
+  const [noteComposer, setNoteComposer] = useState<{
+    annotation: PdfAnnotationRecord;
+    isEditing: boolean;
+  } | null>(null);
+
   const effectiveSourceLang: LanguageCode = languageOverride ?? detectedLanguage;
   const targetLang: LanguageCode = preferences.translationTargetLang;
 
@@ -238,12 +267,14 @@ export function ReaderView({
     return () => observer.disconnect();
   }, [sidebarOpen, pdfTranslationPanelOpen]);
 
-  // Load glossary entries for this book from IndexedDB
+  // Load glossary entries & encrypted PDF annotations for this book from IndexedDB
   useEffect(() => {
     let active = true;
-    getGlossaryByBook(book.id)
-      .then((entries) => {
-        if (active) setGlossaryEntries(entries);
+    Promise.all([getGlossaryByBook(book.id), getAnnotationsByBook(book.id)])
+      .then(([entries, annRows]) => {
+        if (!active) return;
+        setGlossaryEntries(entries);
+        setAnnotations(annRows);
       })
       .catch(() => {
         // Ignore IDB errors
@@ -460,6 +491,10 @@ export function ReaderView({
       mobilePagesOpen ||
       translationSheetOpen ||
       glossaryOpen ||
+      notesPanelOpen ||
+      Boolean(viewingAnnotation) ||
+      Boolean(noteComposer) ||
+      pdfSelectionActive ||
       pageJumpOpen ||
       tutorialOpen,
     onTurnPage: handleGestureTurnPage,
@@ -668,8 +703,15 @@ export function ReaderView({
   };
 
   // Keyboard Shortcuts (Space = Play/Pause, Arrows = Page / Sentence while playing, +/- = Speed, PgUp/PgDn = Page, R = Mode, F = Focus)
+  // Also intercepts Ctrl/Cmd+S and Ctrl/Cmd+P to keep protected documents strictly inside the app.
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (isBlockedReaderShortcut({ ctrlKey: e.ctrlKey, metaKey: e.metaKey, key: e.key })) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+
       const target = e.target as HTMLElement | null;
       const tag = target?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
@@ -679,6 +721,9 @@ export function ReaderView({
         mobilePagesOpen ||
         translationSheetOpen ||
         glossaryOpen ||
+        notesPanelOpen ||
+        Boolean(viewingAnnotation) ||
+        Boolean(noteComposer) ||
         pageJumpOpen ||
         tutorialOpen
       ) {
@@ -779,9 +824,109 @@ export function ReaderView({
   const handleChangeTargetLang = useCallback(
     (lang: LanguageCode) => {
       setPageTranslations({});
-      onUpdatePreferences({ translationTargetLang: lang });
+      onUpdatePreferences({
+        translationTargetLang: lang,
+        translationTargetManuallySet: true,
+      });
     },
     [onUpdatePreferences]
+  );
+
+  // PDF Mode Selection, Copy, Light-Yellow Highlight & Clickable Note handlers
+  const handleCopyPdfText = useCallback(
+    async (text: string) => {
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch {
+        // Fallback silently if clipboard permission is unavailable
+      }
+      onShowToast?.('success', t('readerToastCopied'));
+    },
+    [onShowToast, t]
+  );
+
+  const handleCreatePdfHighlight = useCallback(
+    async (payload: {
+      selectedText: string;
+      rects: PdfHighlightRect[];
+      openNoteImmediately: boolean;
+    }) => {
+      const now = Date.now();
+      const record: PdfAnnotationRecord = {
+        id:
+          typeof crypto !== 'undefined' && crypto.randomUUID
+            ? crypto.randomUUID()
+            : `hl-${now}-${Math.random().toString(36).slice(2, 8)}`,
+        bookId: book.id,
+        pageNumber: currentPage,
+        selectedText: payload.selectedText,
+        note: '',
+        rects: payload.rects,
+        createdAt: now,
+        updatedAt: now,
+      };
+
+      await saveAnnotation(record);
+      setAnnotations((prev) =>
+        [...prev, record].sort((a, b) =>
+          a.pageNumber !== b.pageNumber ? a.pageNumber - b.pageNumber : a.createdAt - b.createdAt
+        )
+      );
+
+      if (payload.openNoteImmediately) {
+        setNoteComposer({ annotation: record, isEditing: false });
+      } else {
+        onShowToast?.('success', t('readerToastHighlighted'));
+      }
+    },
+    [book.id, currentPage, onShowToast, t]
+  );
+
+  const handleSaveAnnotationNote = useCallback(
+    async (noteText: string) => {
+      if (!noteComposer) return;
+      const updated: PdfAnnotationRecord = {
+        ...noteComposer.annotation,
+        note: noteText,
+        updatedAt: Date.now(),
+      };
+      await saveAnnotation(updated);
+      setAnnotations((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+      setNoteComposer(null);
+      setViewingAnnotation((prev) =>
+        prev && prev.annotation.id === updated.id ? { ...prev, annotation: updated } : prev
+      );
+      onShowToast?.('success', t('readerToastNoteSaved'));
+    },
+    [noteComposer, onShowToast, t]
+  );
+
+  const handleDeletePdfAnnotation = useCallback(
+    async (id: string) => {
+      await deleteAnnotation(id);
+      setAnnotations((prev) => prev.filter((item) => item.id !== id));
+      setViewingAnnotation((prev) => (prev?.annotation.id === id ? null : prev));
+      setNoteComposer((prev) => (prev?.annotation.id === id ? null : prev));
+      onShowToast?.('info', t('readerToastHighlightRemoved'));
+    },
+    [onShowToast, t]
+  );
+
+  const handleJumpToAnnotation = useCallback(
+    (ann: PdfAnnotationRecord) => {
+      setNotesPanelOpen(false);
+      if (mode !== 'original') {
+        setMode('original');
+      }
+      if (ann.pageNumber !== currentPage) {
+        goToPage(ann.pageNumber, { source: 'button' });
+      }
+      setPulsingAnnotationId(ann.id);
+      window.setTimeout(() => {
+        setPulsingAnnotationId((curr) => (curr === ann.id ? null : curr));
+      }, 2400);
+    },
+    [currentPage, goToPage, mode]
   );
 
   const handleTranslateCurrentPage = useCallback(async () => {
@@ -919,52 +1064,6 @@ export function ReaderView({
       // Ignore clipboard restrictions
     }
   }, [currentPageTranslations, hasCurrentPageTranslation, sentences]);
-
-  const handleExportTranslated = useCallback(
-    (format: 'txt' | 'md') => {
-      const exportPages: ExportTranslatedPage[] = [];
-      for (const page of reflowPages) {
-        const map = pageTranslations[page.pageNumber];
-        if (!map || Object.keys(map).length === 0) continue;
-        const units = buildPageNarrationUnits(page.pageNumber, page.blocks);
-        exportPages.push({
-          pageNumber: page.pageNumber,
-          originalSentences: units.sentences.map((s) => s.text),
-          translatedSentences: units.sentences.map((s) => map[s.sentenceIndexInPage] ?? s.text),
-        });
-      }
-      if (exportPages.length === 0) return;
-
-      const content = formatTranslatedExport(
-        book.title,
-        effectiveSourceLang,
-        targetLang,
-        exportPages,
-        format,
-        translationViewMode === 'bilingual'
-      );
-      const blobOut = new Blob([content], {
-        type: format === 'md' ? 'text/markdown;charset=utf-8' : 'text/plain;charset=utf-8',
-      });
-      const url = URL.createObjectURL(blobOut);
-      const a = document.createElement('a');
-      const baseName = sanitizeFileName(book.title).replace(/\.pdf$/i, '');
-      a.href = url;
-      a.download = `${baseName}_${targetLang}.${format}`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-    },
-    [
-      book.title,
-      effectiveSourceLang,
-      pageTranslations,
-      reflowPages,
-      targetLang,
-      translationViewMode,
-    ]
-  );
 
   const handleSaveGlossaryEntry = useCallback(
     async (entry: GlossaryEntry) => {
@@ -1356,7 +1455,7 @@ export function ReaderView({
           <div
             className="hidden sm:inline-flex items-center p-1 rounded-2xl bg-rv-surface border border-rv-border shrink-0"
             role="tablist"
-            aria-label="Modo do leitor"
+            aria-label={t('readerModeReading')}
           >
             <button
               type="button"
@@ -1370,7 +1469,7 @@ export function ReaderView({
               }`}
             >
               <FileText className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>PDF Original</span>
+              <span>{t('readerModePdf')}</span>
             </button>
             <button
               type="button"
@@ -1384,18 +1483,44 @@ export function ReaderView({
               }`}
             >
               <AlignLeft className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Modo Leitura</span>
+              <span>{t('readerModeReading')}</span>
             </button>
           </div>
 
-          {/* Right: Streamlined Essential Actions (Translate + Mobile Mode + Help + Appearance Sheet) */}
+          {/* Right: Streamlined Essential Actions (Notes in PDF + Translate + Mobile Mode + Help + Appearance Sheet) */}
           <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+            {mode === 'original' && (
+              <button
+                type="button"
+                data-testid="reader-notes-btn"
+                onClick={() => setNotesPanelOpen(true)}
+                aria-label={t('readerNotes')}
+                title={t('readerNotes')}
+                className={`relative inline-flex items-center justify-center gap-1.5 min-h-[40px] min-w-[40px] sm:min-h-[42px] px-2.5 sm:px-3 rounded-2xl border text-xs font-semibold whitespace-nowrap active:scale-95 transition-transform cursor-pointer ${
+                  notesPanelOpen
+                    ? 'bg-rv-accent text-rv-accent-contrast border-rv-accent'
+                    : 'bg-rv-surface text-rv-text border-rv-border hover:bg-rv-hover'
+                }`}
+              >
+                <StickyNote className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span className="hidden lg:inline">{t('readerNotes')}</span>
+                {annotations.length > 0 && (
+                  <span
+                    data-testid="reader-notes-badge"
+                    className="inline-flex h-4.5 min-w-[18px] px-1 items-center justify-center rounded-full bg-amber-300 text-[#0E1117] text-[10px] font-bold tabular-nums"
+                  >
+                    {annotations.length}
+                  </span>
+                )}
+              </button>
+            )}
+
             <button
               type="button"
               data-testid="reader-translate-btn"
               onClick={() => setTranslationSheetOpen(true)}
-              aria-label="Traduzir documento (atalho T)"
-              title="Traduzir (T)"
+              aria-label={t('readerTranslate')}
+              title={`${t('readerTranslate')} (T)`}
               className={`inline-flex items-center justify-center gap-1.5 min-h-[40px] min-w-[40px] sm:min-h-[42px] px-2.5 sm:px-3.5 rounded-2xl border text-xs font-semibold whitespace-nowrap active:scale-95 transition-transform cursor-pointer ${
                 translationViewMode !== 'original' || pdfTranslationPanelOpen
                   ? 'bg-rv-accent text-rv-accent-contrast border-rv-accent'
@@ -1403,27 +1528,25 @@ export function ReaderView({
               }`}
             >
               <Languages className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span className="hidden sm:inline">Traduzir</span>
+              <span className="hidden sm:inline">{t('readerTranslate')}</span>
             </button>
 
             <button
               type="button"
               onClick={() => handleSwitchMode(mode === 'original' ? 'reflow' : 'original')}
               aria-label={
-                mode === 'original'
-                  ? 'Alternar para Modo Leitura'
-                  : 'Alternar para PDF Original'
+                mode === 'original' ? t('readerModeReading') : t('readerModePdf')
               }
               className="sm:hidden min-h-[40px] px-2.5 rounded-2xl bg-rv-surface border border-rv-border text-xs font-semibold text-rv-text whitespace-nowrap active:scale-95 transition-transform cursor-pointer"
             >
-              {mode === 'original' ? 'Leitura' : 'PDF'}
+              {mode === 'original' ? t('readerModeReadingShort') : t('readerModePdfShort')}
             </button>
 
             <button
               type="button"
               onClick={onOpenTutorial}
-              aria-label="Como usar o RobVox"
-              title="Como usar o RobVox"
+              aria-label={t('navHelp')}
+              title={t('navHelp')}
               data-testid="reader-help-button"
               className="min-h-[40px] min-w-[40px] sm:min-h-[42px] sm:min-w-[42px] flex items-center justify-center rounded-2xl text-rv-muted hover:text-rv-text hover:bg-rv-surface active:scale-95 transition-transform cursor-pointer"
             >
@@ -1611,12 +1734,20 @@ export function ReaderView({
               containerWidth={stageWidth}
               pageTransitionClass={pageTransitionClass}
               pageTransitionKey={pageTransition.key}
+              annotations={annotations}
+              pulsingAnnotationId={pulsingAnnotationId}
               onZoomChange={setZoom}
               onSelectLink={handleSelectPdfLink}
               onCenterTap={() => {
                 if (wasRecentGesture()) return;
                 setFocusMode((prev) => !prev);
               }}
+              onCopySelection={(text) => void handleCopyPdfText(text)}
+              onCreateHighlight={(payload) => void handleCreatePdfHighlight(payload)}
+              onSelectAnnotation={(annotation, anchor) =>
+                setViewingAnnotation({ annotation, anchor })
+              }
+              onSelectionActiveChange={setPdfSelectionActive}
             />
           ) : (
             /* Modo Leitura com virada 3D de livro físico, Karaokê sincronizado e tela 100% limpa */
@@ -1964,18 +2095,20 @@ export function ReaderView({
             />
           )}
 
-            {/* Selection Floating Menu (Traduzir / Copiar / Ouvir trecho + Salvar no Glossário) */}
-            <SelectionTranslateMenu
-              containerRef={stageRef}
-              bookId={book.id}
-              pdfHash={pdfHash}
-              currentPage={currentPage}
-              sourceLang={effectiveSourceLang}
-              targetLang={targetLang}
-              resetKey={`${mode}:${currentPage}`}
-              onSpeakSelection={tts.speakSnippet}
-              onSaveToGlossary={handleSaveGlossaryEntry}
-            />
+            {/* Selection Floating Menu for Reflow Mode (Modo PDF has its dedicated Copy / Highlight / Note toolbar) */}
+            {mode === 'reflow' && (
+              <SelectionTranslateMenu
+                containerRef={stageRef}
+                bookId={book.id}
+                pdfHash={pdfHash}
+                currentPage={currentPage}
+                sourceLang={effectiveSourceLang}
+                targetLang={targetLang}
+                resetKey={`${mode}:${currentPage}`}
+                onSpeakSelection={tts.speakSnippet}
+                onSaveToGlossary={handleSaveGlossaryEntry}
+              />
+            )}
           </main>
 
           {/* Discreet vertical boundary indicator pill while pulling/scrolling past page edge */}
@@ -2015,7 +2148,6 @@ export function ReaderView({
             onTranslatePage={() => void handleTranslateCurrentPage()}
             onSentenceClick={(idx) => tts.jumpToSentence(idx, true)}
             onCopy={() => void handleCopyTranslatedPage()}
-            onExportMd={() => handleExportTranslated('md')}
             onClose={() => setPdfTranslationPanelOpen(false)}
           />
         )}
@@ -2039,7 +2171,6 @@ export function ReaderView({
           onTranslatePage={() => void handleTranslateCurrentPage()}
           onSentenceClick={(idx) => tts.jumpToSentence(idx, true)}
           onCopy={() => void handleCopyTranslatedPage()}
-          onExportMd={() => handleExportTranslated('md')}
           onClose={() => setPdfTranslationPanelOpen(false)}
         />
       )}
@@ -2094,7 +2225,6 @@ export function ReaderView({
         onTranslateFullDocument={() => void handleTranslateFullDocument()}
         onCancelFullDocument={handleCancelFullDocument}
         onCopyTranslatedPage={() => void handleCopyTranslatedPage()}
-        onExportTranslated={handleExportTranslated}
         onOpenGlossary={() => setGlossaryOpen(true)}
         onOpenTranslationSettings={onOpenSettings}
       />
@@ -2108,6 +2238,40 @@ export function ReaderView({
         onJumpToPage={goToPage}
         onSpeakText={tts.speakSnippet}
         onDeleteEntry={(id) => void handleDeleteGlossaryEntry(id)}
+      />
+
+      {/* PDF Light-Yellow Highlights & Clickable Notes Modals */}
+      <PdfAnnotationViewer
+        annotation={viewingAnnotation?.annotation ?? null}
+        anchor={viewingAnnotation?.anchor ?? null}
+        onClose={() => setViewingAnnotation(null)}
+        onEditNote={(ann) => {
+          setViewingAnnotation(null);
+          setNoteComposer({ annotation: ann, isEditing: ann.note.trim().length > 0 });
+        }}
+        onCopyExcerpt={(text) => void handleCopyPdfText(text)}
+        onDelete={(id) => void handleDeletePdfAnnotation(id)}
+      />
+
+      <PdfNoteComposerModal
+        open={noteComposer !== null}
+        isEditing={noteComposer?.isEditing ?? false}
+        excerpt={noteComposer?.annotation.selectedText ?? ''}
+        initialNote={noteComposer?.annotation.note ?? ''}
+        onCancel={() => setNoteComposer(null)}
+        onSave={(noteText) => void handleSaveAnnotationNote(noteText)}
+      />
+
+      <PdfNotesPanel
+        open={notesPanelOpen}
+        annotations={annotations}
+        onClose={() => setNotesPanelOpen(false)}
+        onJumpToAnnotation={handleJumpToAnnotation}
+        onEditAnnotation={(ann) => {
+          setNotesPanelOpen(false);
+          setNoteComposer({ annotation: ann, isEditing: ann.note.trim().length > 0 });
+        }}
+        onDeleteAnnotation={(id) => void handleDeletePdfAnnotation(id)}
       />
 
       {/* Mobile Bottom Sheet: Reading Controls */}

@@ -25,11 +25,15 @@ import {
   releaseScreenWakeLock,
 } from '../services/wakeLock';
 import {
-  deleteVoicePack,
-  getAllVoicePacks,
-  importCustomPiperOnnxPack,
-  installCatalogVoicePack,
+  getInstalledOfficialVoicePacks,
+  installOfficialVoicePack,
+  removeOfficialVoicePack,
 } from '../services/voicePackManager';
+import {
+  disposeOfflineTtsWorker,
+  synthesizeSentenceInWorker,
+} from '../services/offlineTtsClient';
+import { useAppInstall } from './AppInstallContext';
 import { useTranslation, type TranslationStatus } from './TranslationContext';
 import {
   getLanguageBcp47,
@@ -37,6 +41,20 @@ import {
   sortVoicesPrioritizingPtBr,
 } from '../utils/languageDetector';
 import { getCrossPageLookaheadIndices } from '../utils/bookPageTurn';
+import {
+  computeOfflineAudioPrefetchPlan,
+  resolveEffectiveVoiceSelection,
+  resolveFallbackVoiceAfterError,
+  resolveOfflineVoiceSpec,
+  type OfflineVoicePackId,
+  type OfflineVoiceSpec,
+  type VoiceTierId,
+} from '../utils/offlineVoicePacks';
+import {
+  getSleepTimerInitialSeconds,
+  parseSleepTimerMode,
+  resolveSleepTimerAfterSentence,
+} from '../utils/sleepTimer';
 import type {
   ActiveTtsEngine,
   BookRecord,
@@ -52,6 +70,8 @@ export interface ActiveNarrationSession {
   book: BookRecord;
   pdfHash: string;
   documentLanguage: LanguageCode;
+  dubbedTargetLanguage?: LanguageCode;
+  volatile?: boolean;
   currentPage: number;
   totalPages: number;
   sentences: NarrationSentence[];
@@ -73,13 +93,19 @@ interface DubbedResolution {
 interface TTSContextValue {
   // Engine & voice state
   activeEngine: ActiveTtsEngine;
+  activeVoiceTier: VoiceTierId;
+  activeVoiceSpec: OfflineVoiceSpec | null;
+  activeVoiceLabel: string;
+  activeVoiceShortLabel: string;
   enginePreference: TtsEnginePreference;
   webSpeechVoices: SpeechSynthesisVoice[];
   selectedWebSpeechVoiceURI: string;
   installedVoicePacks: VoicePackRecord[];
   activeNeuralVoiceId: string;
-  installingVoiceId: string | null;
+  installingVoiceId: OfflineVoicePackId | null;
   installProgress: number;
+  installStatusLabel: string;
+  testingVoiceTargetId: string | null;
 
   // Playback state
   isPlaying: boolean;
@@ -113,9 +139,11 @@ interface TTSContextValue {
   setEnginePreference: (pref: TtsEnginePreference) => void;
   selectWebSpeechVoice: (voiceURI: string) => void;
   selectNeuralVoice: (voiceId: string) => void;
+  selectDeviceVoice: () => void;
+  selectOfflineVoice: (voiceId: string) => void;
   setSleepTimer: (mode: SleepTimerMode) => void;
   clearStatusNotice: () => void;
-  testVoice: () => Promise<void>;
+  testVoice: (overrideTargetId?: 'device' | string) => Promise<void>;
 
   // Multi-language & Dubbed pt-BR narration
   narrationLanguageMode: NarrationLanguageMode;
@@ -132,9 +160,8 @@ interface TTSContextValue {
   clearSession: () => void;
 
   // Offline voice pack management
-  installVoicePack: (catalogId: string) => Promise<void>;
-  importPiperOnnx: (onnxFile: File, jsonFile: File | null) => Promise<void>;
-  removeVoicePack: (id: string) => Promise<void>;
+  installVoicePack: (packId: OfflineVoicePackId) => Promise<void>;
+  removeVoicePack: (packId: OfflineVoicePackId) => Promise<void>;
 }
 
 const TTSContext = createContext<TTSContextValue | null>(null);
@@ -146,7 +173,7 @@ interface TTSProviderProps {
   children: ReactNode;
 }
 
-const PREBUFFER_LOOKAHEAD = 3;
+const PREBUFFER_LOOKAHEAD = 2; // Pre-synthesize 1-2 sentences ahead in background worker
 const DUBBING_LOOKAHEAD = 3; // Pre-translate next 2-3 sentences in background
 const CHROME_CANCEL_DELAY_MS = 50; // Prevents Chrome Android silent drop after speechSynthesis.cancel()
 const SAFE_SPEECH_CHUNK_CHARS = 180;
@@ -158,21 +185,17 @@ export function TTSProvider({
   children,
 }: TTSProviderProps) {
   const translation = useTranslation();
+  const { plusVoiceAccess } = useAppInstall();
 
   // Persistent HTML5 <audio> element kept alive across the entire session
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const keepAliveUrlRef = useRef<string | null>(null);
 
-  // Worker & lookahead synthesis buffer
-  const workerRef = useRef<Worker | null>(null);
-  const pendingSynthRef = useRef<
-    Map<string, { resolve: (blob: Blob) => void; reject: (err: Error) => void }>
-  >(new Map());
-  const sentenceBufferRef = useRef<Map<number, Promise<{ blobUrl: string; blob: Blob }>>>(
+  // Lookahead synthesis buffer (keyed by `${voiceId}:${pdfHash}:${page}:${sentenceIndex}`)
+  const sentenceBufferRef = useRef<Map<string, Promise<{ blobUrl: string; blob: Blob }>>>(
     new Map()
   );
-  const bufferUrlsRef = useRef<Map<number, string>>(new Map());
-  const initializedVoiceIdRef = useRef<string | null>(null);
+  const bufferUrlsRef = useRef<Map<string, string>>(new Map());
 
   // Dubbing pre-translation lookahead queues (current page + cross-page cache for instant page turns)
   const dubbedQueueRef = useRef<Map<number, Promise<DubbedResolution>>>(new Map());
@@ -184,9 +207,13 @@ export function TTSProvider({
   const isPlayingRef = useRef(false);
   const currentSentenceIndexRef = useRef(0);
   const pendingAutoContinuePageRef = useRef<number | null>(null);
-  const sleepTimerModeRef = useRef<SleepTimerMode>('off');
+  const initialSleepMode = parseSleepTimerMode(preferences.sleepTimerMode);
+  const sleepTimerModeRef = useRef<SleepTimerMode>(initialSleepMode);
+  const sleepTimerPendingStopRef = useRef(false);
   const rateRef = useRef(preferences.ttsRate);
   const activeEngineRef = useRef<ActiveTtsEngine>('web-speech');
+  const activeVoiceSpecRef = useRef<OfflineVoiceSpec | null>(null);
+  const installedPackIdsRef = useRef<string[]>([]);
   const narrationLanguageModeRef = useRef<NarrationLanguageMode>(preferences.narrationLanguageMode);
   const speechDelayTimerRef = useRef<number | null>(null);
   // Hold strong ref to active SpeechSynthesisUtterance to prevent Chrome/Android GC dropping onend
@@ -195,8 +222,10 @@ export function TTSProvider({
   // UI React states
   const [webSpeechVoices, setWebSpeechVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [installedVoicePacks, setInstalledVoicePacks] = useState<VoicePackRecord[]>([]);
-  const [installingVoiceId, setInstallingVoiceId] = useState<string | null>(null);
+  const [installingVoiceId, setInstallingVoiceId] = useState<OfflineVoicePackId | null>(null);
   const [installProgress, setInstallProgress] = useState(0);
+  const [installStatusLabel, setInstallStatusLabel] = useState('');
+  const [testingVoiceTargetId, setTestingVoiceTargetId] = useState<string | null>(null);
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [isBuffering, setIsBuffering] = useState(false);
@@ -207,8 +236,10 @@ export function TTSProvider({
   const [documentLanguage, setDocumentLanguage] = useState<LanguageCode>('pt-BR');
   const [currentSentenceIndex, setCurrentSentenceIndex] = useState(0);
   const [sessionSentences, setSessionSentences] = useState<NarrationSentence[]>([]);
-  const [sleepTimerMode, setSleepTimerModeState] = useState<SleepTimerMode>('off');
-  const [sleepTimerRemainingSec, setSleepTimerRemainingSec] = useState<number | null>(null);
+  const [sleepTimerMode, setSleepTimerModeState] = useState<SleepTimerMode>(initialSleepMode);
+  const [sleepTimerRemainingSec, setSleepTimerRemainingSec] = useState<number | null>(() =>
+    getSleepTimerInitialSeconds(initialSleepMode)
+  );
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [dubbingActionNeeded, setDubbingActionNeeded] = useState<DubbingActionNeeded>(null);
   const [wakeLockActive, setWakeLockActive] = useState(false);
@@ -219,24 +250,36 @@ export function TTSProvider({
 
   const wakeLockSupported = useMemo(() => isWakeLockSupported(), []);
 
-  // Resolve active engine with transparent fallback to system voice if no offline pack is installed
-  const activeNeuralPack = useMemo(() => {
-    if (installedVoicePacks.length === 0) return null;
-    return (
-      installedVoicePacks.find((p) => p.id === preferences.ttsNeuralVoiceId) ??
-      installedVoicePacks[0]
-    );
-  }, [installedVoicePacks, preferences.ttsNeuralVoiceId]);
+  const installedPackIds = useMemo(
+    () => installedVoicePacks.map((p) => p.id),
+    [installedVoicePacks]
+  );
 
-  const activeEngine: ActiveTtsEngine = useMemo(() => {
-    if (preferences.ttsEnginePreference === 'web-speech') return 'web-speech';
-    if (activeNeuralPack) return 'neural-offline';
-    return 'web-speech';
-  }, [preferences.ttsEnginePreference, activeNeuralPack]);
+  // Resolve effective voice tier (device | piper | kokoro) with instant automatic fallback
+  const effectiveVoice = useMemo(
+    () =>
+      resolveEffectiveVoiceSelection({
+        enginePreference: preferences.ttsEnginePreference,
+        preferredOfflineVoiceId: preferences.ttsNeuralVoiceId,
+        installedPackIds,
+        allowPlusVoices: plusVoiceAccess.allowed,
+      }),
+    [
+      installedPackIds,
+      plusVoiceAccess.allowed,
+      preferences.ttsEnginePreference,
+      preferences.ttsNeuralVoiceId,
+    ]
+  );
+
+  const activeEngine: ActiveTtsEngine =
+    effectiveVoice.tier === 'device' ? 'web-speech' : 'neural-offline';
 
   useEffect(() => {
     activeEngineRef.current = activeEngine;
-  }, [activeEngine]);
+    activeVoiceSpecRef.current = effectiveVoice.activeVoice;
+    installedPackIdsRef.current = installedPackIds;
+  }, [activeEngine, effectiveVoice.activeVoice, installedPackIds]);
 
   useEffect(() => {
     rateRef.current = preferences.ttsRate;
@@ -245,6 +288,17 @@ export function TTSProvider({
   useEffect(() => {
     sleepTimerModeRef.current = sleepTimerMode;
   }, [sleepTimerMode]);
+
+  // Keep local Sleep Timer synced if loaded/updated from encrypted vault preferences
+  useEffect(() => {
+    const nextPref = parseSleepTimerMode(preferences.sleepTimerMode);
+    if (nextPref !== sleepTimerModeRef.current) {
+      sleepTimerModeRef.current = nextPref;
+      sleepTimerPendingStopRef.current = false;
+      setSleepTimerModeState(nextPref);
+      setSleepTimerRemainingSec(getSleepTimerInitialSeconds(nextPref));
+    }
+  }, [preferences.sleepTimerMode]);
 
   useEffect(() => {
     narrationLanguageModeRef.current = preferences.narrationLanguageMode;
@@ -261,10 +315,10 @@ export function TTSProvider({
     };
   }, []);
 
-  // Load installed offline voice packs from IndexedDB
+  // Load installed official offline voice packs from IndexedDB (cleans legacy synthetic entries)
   useEffect(() => {
     let active = true;
-    getAllVoicePacks()
+    getInstalledOfficialVoicePacks()
       .then((packs) => {
         if (active) setInstalledVoicePacks(packs);
       })
@@ -388,16 +442,25 @@ export function TTSProvider({
     }
   }, []);
 
-  // Clear neural WAV pre-buffer and dubbed translation lookahead queue safely
+  // Clear offline WAV pre-buffer and dubbed translation lookahead queue safely
   const clearNeuralBuffer = useCallback((preserveBookHash?: string, preserveFromPage?: number) => {
-    for (const url of bufferUrlsRef.current.values()) {
-      URL.revokeObjectURL(url);
-    }
-    bufferUrlsRef.current.clear();
-    sentenceBufferRef.current.clear();
-    dubbedQueueRef.current.clear();
-
     if (preserveBookHash && typeof preserveFromPage === 'number') {
+      const keepPageToken = `:${preserveBookHash}:${preserveFromPage}:`;
+      const keepNextToken = `:${preserveBookHash}:${preserveFromPage + 1}:`;
+
+      for (const [key, url] of bufferUrlsRef.current.entries()) {
+        if (!key.includes(keepPageToken) && !key.includes(keepNextToken)) {
+          URL.revokeObjectURL(url);
+          bufferUrlsRef.current.delete(key);
+          sentenceBufferRef.current.delete(key);
+        }
+      }
+      for (const key of sentenceBufferRef.current.keys()) {
+        if (!key.includes(keepPageToken) && !key.includes(keepNextToken)) {
+          sentenceBufferRef.current.delete(key);
+        }
+      }
+
       const keepCurrentPrefix = `${preserveBookHash}:${preserveFromPage}:`;
       const keepNextPrefix = `${preserveBookHash}:${preserveFromPage + 1}:`;
       for (const key of crossPageDubbedRef.current.keys()) {
@@ -406,10 +469,16 @@ export function TTSProvider({
         }
       }
     } else {
+      for (const url of bufferUrlsRef.current.values()) {
+        URL.revokeObjectURL(url);
+      }
+      bufferUrlsRef.current.clear();
+      sentenceBufferRef.current.clear();
       crossPageDubbedRef.current.clear();
     }
 
-    setBufferedAheadCount(0);
+    dubbedQueueRef.current.clear();
+    setBufferedAheadCount(bufferUrlsRef.current.size);
     setDubbingBufferedCount(crossPageDubbedRef.current.size);
   }, []);
 
@@ -434,62 +503,12 @@ export function TTSProvider({
     translation.quickOnlineEnabled,
   ]);
 
-  // Ensure neural Web Worker is ready with the active voice pack from IndexedDB
-  const ensureNeuralWorkerReady = useCallback(async (pack: VoicePackRecord): Promise<Worker> => {
-    if (!workerRef.current) {
-      const worker = new Worker(new URL('../workers/neuralTts.worker.ts', import.meta.url), {
-        type: 'module',
-      });
-      worker.onmessage = (event: MessageEvent) => {
-        const data = event.data as
-          | { type: 'READY'; voiceId: string }
-          | { type: 'AUDIO'; requestId: string; wavBuffer: ArrayBuffer; mimeType: string }
-          | { type: 'ERROR'; requestId: string; message: string };
-
-        if (data.type === 'AUDIO') {
-          const pending = pendingSynthRef.current.get(data.requestId);
-          if (pending) {
-            pendingSynthRef.current.delete(data.requestId);
-            pending.resolve(new Blob([data.wavBuffer], { type: data.mimeType || 'audio/wav' }));
-          }
-        } else if (data.type === 'ERROR') {
-          const pending = pendingSynthRef.current.get(data.requestId);
-          if (pending) {
-            pendingSynthRef.current.delete(data.requestId);
-            pending.reject(new Error(data.message));
-          }
-        }
-      };
-      workerRef.current = worker;
-    }
-
-    if (initializedVoiceIdRef.current !== pack.id) {
-      const modelBuffer = await pack.modelBlob.arrayBuffer();
-      workerRef.current.postMessage(
-        {
-          type: 'INIT',
-          voiceId: pack.id,
-          configJson: pack.configJson,
-          modelBuffer,
-        },
-        [modelBuffer]
-      );
-      initializedVoiceIdRef.current = pack.id;
-    }
-
-    return workerRef.current;
-  }, []);
-
   // Cleanup worker & object URLs on unmount
   useEffect(() => {
     return () => {
       clearPendingSpeechDelay();
       clearNeuralBuffer();
-      if (workerRef.current) {
-        workerRef.current.postMessage({ type: 'DISPOSE' });
-        workerRef.current.terminate();
-        workerRef.current = null;
-      }
+      disposeOfflineTtsWorker();
       if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
         window.speechSynthesis.cancel();
       }
@@ -497,36 +516,36 @@ export function TTSProvider({
     };
   }, [clearNeuralBuffer, clearPendingSpeechDelay]);
 
-  // Synthesize or retrieve a single sentence WAV Blob from the Worker lookahead cache
+  // Synthesize or retrieve a single sentence WAV Blob from the background Worker lookahead cache
   const fetchSentenceAudioUrl = useCallback(
-    (index: number, sentenceText: string, pack: VoicePackRecord): Promise<{ blobUrl: string; blob: Blob }> => {
-      const existing = sentenceBufferRef.current.get(index);
+    (
+      bufferKey: string,
+      sentenceText: string,
+      voiceSpec: OfflineVoiceSpec
+    ): Promise<{ blobUrl: string; blob: Blob }> => {
+      const existing = sentenceBufferRef.current.get(bufferKey);
       if (existing) return existing;
 
       const promise = (async () => {
-        const worker = await ensureNeuralWorkerReady(pack);
-        const requestId = `req-${index}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-
-        const blob = await new Promise<Blob>((resolve, reject) => {
-          pendingSynthRef.current.set(requestId, { resolve, reject });
-          worker.postMessage({
-            type: 'SYNTHESIZE',
-            requestId,
-            text: sentenceText,
-            rate: 1.0,
-          });
+        const blob = await synthesizeSentenceInWorker({
+          engine: voiceSpec.engine,
+          modelVoiceId: voiceSpec.modelVoiceId,
+          text: sentenceText,
+          speed: 1.0,
         });
-
         const blobUrl = URL.createObjectURL(blob);
-        bufferUrlsRef.current.set(index, blobUrl);
+        bufferUrlsRef.current.set(bufferKey, blobUrl);
         setBufferedAheadCount(bufferUrlsRef.current.size);
         return { blobUrl, blob };
-      })();
+      })().catch((err) => {
+        sentenceBufferRef.current.delete(bufferKey);
+        throw err;
+      });
 
-      sentenceBufferRef.current.set(index, promise);
+      sentenceBufferRef.current.set(bufferKey, promise);
       return promise;
     },
-    [ensureNeuralWorkerReady]
+    []
   );
 
   // Pre-translate a specific sentence on an upcoming page so page turns in Dubbed Mode are instantaneous
@@ -583,8 +602,9 @@ export function TTSProvider({
       session: ActiveNarrationSession,
       shouldDubToPtBr: boolean
     ): Promise<DubbedResolution> => {
+      const dubbedTarget = session.dubbedTargetLanguage ?? 'pt-BR';
       const originalText = session.sentences[index]?.text ?? '';
-      if (!shouldDubToPtBr || session.documentLanguage === 'pt-BR' || !originalText) {
+      if (!shouldDubToPtBr || session.documentLanguage === dubbedTarget || !originalText) {
         return { text: originalText, translated: false, status: 'ok' };
       }
 
@@ -604,7 +624,8 @@ export function TTSProvider({
           pdfHash: session.pdfHash,
           text: originalText,
           sourceLang: session.documentLanguage,
-          targetLang: 'pt-BR',
+          targetLang: dubbedTarget,
+          noPersist: Boolean(session.volatile),
         })
         .then((res): DubbedResolution => {
           if (res.status === 'ok') {
@@ -641,19 +662,25 @@ export function TTSProvider({
     [translation]
   );
 
-  // Pre-buffer next 2-3 sentences in background (including first sentences of NEXT page in Dubbed Mode)
+  // Pre-buffer next 1-2 sentences in background worker (including sentence 0 of NEXT page for instant book turns)
   const prebufferUpcoming = useCallback(
     (
       currentIdx: number,
       session: ActiveNarrationSession,
-      pack: VoicePackRecord | null,
+      voiceSpec: OfflineVoiceSpec | null,
       shouldDubToPtBr: boolean
     ) => {
-      for (const [idx, url] of bufferUrlsRef.current.entries()) {
-        if (idx < currentIdx - 1) {
-          URL.revokeObjectURL(url);
-          bufferUrlsRef.current.delete(idx);
-          sentenceBufferRef.current.delete(idx);
+      // Evict stale sentence audio buffers behind the playhead on the current page
+      const currentPagePrefix = `${voiceSpec?.id ?? ''}:${session.pdfHash}:${session.currentPage}:`;
+      for (const [key, url] of bufferUrlsRef.current.entries()) {
+        if (key.startsWith(currentPagePrefix)) {
+          const idxStr = key.slice(currentPagePrefix.length);
+          const idxNum = Number.parseInt(idxStr, 10);
+          if (Number.isFinite(idxNum) && idxNum < currentIdx - 1) {
+            URL.revokeObjectURL(url);
+            bufferUrlsRef.current.delete(key);
+            sentenceBufferRef.current.delete(key);
+          }
         }
       }
       for (const idx of dubbedQueueRef.current.keys()) {
@@ -661,6 +688,8 @@ export function TTSProvider({
           dubbedQueueRef.current.delete(idx);
         }
       }
+
+      const nextPageSentences = session.nextPageSentences ?? [];
 
       // Queue next 2-3 sentences ahead for continuous Dubbed pt-BR narration (within page + next page)
       if (
@@ -673,7 +702,6 @@ export function TTSProvider({
           void resolveSpokenText(i, session, true);
         }
 
-        const nextPageSentences = session.nextPageSentences ?? [];
         if (nextPageSentences.length > 0 && session.currentPage < session.totalPages) {
           const nextIndices = getCrossPageLookaheadIndices(
             currentIdx,
@@ -690,14 +718,47 @@ export function TTSProvider({
         }
       }
 
-      if (pack) {
-        const maxIdx = Math.min(session.sentences.length - 1, currentIdx + PREBUFFER_LOOKAHEAD);
-        for (let i = currentIdx + 1; i <= maxIdx; i += 1) {
+      // Queue next 1-2 sentences of Piper/Kokoro WAV synthesis in the background worker
+      if (voiceSpec) {
+        const plan = computeOfflineAudioPrefetchPlan({
+          currentIndex: currentIdx,
+          currentPageSentenceCount: session.sentences.length,
+          nextPageSentenceCount:
+            session.currentPage < session.totalPages ? nextPageSentences.length : 0,
+          lookahead: PREBUFFER_LOOKAHEAD,
+        });
+
+        for (const i of plan.currentPageIndices) {
+          const bufKey = `${voiceSpec.id}:${session.pdfHash}:${session.currentPage}:${i}`;
           void resolveSpokenText(i, session, shouldDubToPtBr).then((resolved) => {
-            return fetchSentenceAudioUrl(i, resolved.text, pack).catch(() => {
-              sentenceBufferRef.current.delete(i);
+            if (!resolved.text.trim()) return;
+            return fetchSentenceAudioUrl(bufKey, resolved.text, voiceSpec).catch(() => {
+              sentenceBufferRef.current.delete(bufKey);
             });
           });
+        }
+
+        if (plan.nextPageIndices.length > 0 && session.currentPage < session.totalPages) {
+          const nextPageNum = session.currentPage + 1;
+          for (const nIdx of plan.nextPageIndices) {
+            const nextSentence = nextPageSentences[nIdx];
+            if (!nextSentence) continue;
+            const bufKey = `${voiceSpec.id}:${session.pdfHash}:${nextPageNum}:${nIdx}`;
+            const crossKey = `${session.pdfHash}:${nextPageNum}:${nIdx}`;
+            const pretranslated = shouldDubToPtBr ? crossPageDubbedRef.current.get(crossKey) : undefined;
+            if (pretranslated) {
+              void pretranslated.then((resolved) => {
+                if (!resolved.text.trim()) return;
+                return fetchSentenceAudioUrl(bufKey, resolved.text, voiceSpec).catch(() => {
+                  sentenceBufferRef.current.delete(bufKey);
+                });
+              });
+            } else if (!shouldDubToPtBr || session.documentLanguage === 'pt-BR') {
+              void fetchSentenceAudioUrl(bufKey, nextSentence.text, voiceSpec).catch(() => {
+                sentenceBufferRef.current.delete(bufKey);
+              });
+            }
+          }
         }
       }
       setBufferedAheadCount(bufferUrlsRef.current.size);
@@ -903,19 +964,24 @@ export function TTSProvider({
       setCurrentSentenceIndex(index);
       isPlayingRef.current = true;
       setIsPlaying(true);
-      setHasMiniPlayerSession(true);
+      if (!session.volatile) {
+        setHasMiniPlayerSession(true);
+      }
 
-      updateMediaSessionMetadata({
-        title: session.book.title,
-        currentPage: session.currentPage,
-        totalPages: session.totalPages,
-        coverDataUrl: session.book.coverDataUrl,
-      });
+      if (!session.volatile) {
+        updateMediaSessionMetadata({
+          title: session.book.title,
+          currentPage: session.currentPage,
+          totalPages: session.totalPages,
+          coverDataUrl: session.book.coverDataUrl,
+        });
+      }
       updateMediaSessionPlaybackState('playing');
 
+      const dubbedTarget = session.dubbedTargetLanguage ?? 'pt-BR';
       const shouldDubToPtBr =
         narrationLanguageModeRef.current === 'dubbed-pt-br' &&
-        session.documentLanguage !== 'pt-BR';
+        session.documentLanguage !== dubbedTarget;
 
       let textToSpeak = session.sentences[index].text;
       let effectiveSpeechLang: LanguageCode = session.documentLanguage;
@@ -923,8 +989,13 @@ export function TTSProvider({
 
       if (shouldDubToPtBr) {
         // Kick off background lookahead for the next 2-3 sentences immediately while preparing current
-        if (translation.isPairReadyForTranslation(session.documentLanguage, 'pt-BR')) {
-          prebufferUpcoming(index, session, activeEngineRef.current === 'neural-offline' ? activeNeuralPack : null, true);
+        if (translation.isPairReadyForTranslation(session.documentLanguage, dubbedTarget)) {
+          prebufferUpcoming(
+            index,
+            session,
+            activeEngineRef.current === 'neural-offline' ? activeVoiceSpecRef.current : null,
+            true
+          );
         }
 
         setIsTranslatingCurrent(true);
@@ -936,7 +1007,7 @@ export function TTSProvider({
 
         if (resolved.status === 'ok' && resolved.translated) {
           textToSpeak = resolved.text;
-          effectiveSpeechLang = 'pt-BR';
+          effectiveSpeechLang = dubbedTarget;
           setDubbingActionNeeded(null);
           setStatusNotice(null);
         } else if (resolved.status === 'needs-engine') {
@@ -960,7 +1031,6 @@ export function TTSProvider({
         }
       } else {
         setDubbingActionNeeded(null);
-        setStatusNotice(null);
       }
 
       const handleSentenceFinished = () => {
@@ -969,23 +1039,50 @@ export function TTSProvider({
         if (!latestSession) return;
 
         const nextIdx = index + 1;
-        if (nextIdx < latestSession.sentences.length) {
-          latestSession.onPersistPosition(latestSession.currentPage, nextIdx);
+        const isLastSentenceOfPage = nextIdx >= latestSession.sentences.length;
+
+        // Smooth Sleep Timer check: finishes the active sentence first, pauses smoothly,
+        // and resets the timer automatically back to 'off' so the next session is never interrupted.
+        const sleepDecision = resolveSleepTimerAfterSentence({
+          mode: sleepTimerModeRef.current,
+          countdownPendingStop: sleepTimerPendingStopRef.current,
+          isLastSentenceOfPage,
+        });
+
+        if (sleepDecision.shouldPause) {
+          sleepTimerPendingStopRef.current = false;
+          sleepTimerModeRef.current = 'off';
+          setSleepTimerModeState('off');
+          setSleepTimerRemainingSec(null);
+          onUpdatePreferences({ sleepTimerMode: 'off' });
+          if (!latestSession.volatile) {
+            latestSession.onPersistPosition(
+              latestSession.currentPage,
+              isLastSentenceOfPage ? index : nextIdx
+            );
+          }
+          pauseInternal(
+            sleepDecision.reason === 'end-of-page'
+              ? 'Temporizador concluído ao final da página.'
+              : 'Temporizador de sono concluído — narração pausada.'
+          );
+          return;
+        }
+
+        if (!isLastSentenceOfPage) {
+          if (!latestSession.volatile) {
+            latestSession.onPersistPosition(latestSession.currentPage, nextIdx);
+          }
           void speakSentenceAt(nextIdx);
         } else {
-          latestSession.onPersistPosition(latestSession.currentPage, index);
-
-          if (sleepTimerModeRef.current === 'end-of-page') {
-            setSleepTimerModeState('off');
-            setSleepTimerRemainingSec(null);
-            pauseInternal('Temporizador concluído ao final da página.');
-            return;
+          if (!latestSession.volatile) {
+            latestSession.onPersistPosition(latestSession.currentPage, index);
           }
 
           if (latestSession.currentPage < latestSession.totalPages) {
             const nextPage = latestSession.currentPage + 1;
             pendingAutoContinuePageRef.current = nextPage;
-            // Preserve pre-translated sentences for the upcoming page so dubbing continues instantly
+            // Preserve pre-translated sentences & pre-synthesized audio for the upcoming page
             clearNeuralBuffer(latestSession.pdfHash, nextPage);
             latestSession.onRequestPageTurn(nextPage, 'tts-auto');
           } else {
@@ -994,62 +1091,120 @@ export function TTSProvider({
         }
       };
 
-      // Motor Principal: Offline Neural Audio Worker + Persistent <audio> WAV Queue
-      if (activeEngineRef.current === 'neural-offline' && activeNeuralPack) {
-        cancelSpeechOnly();
-        setIsBuffering(true);
-
-        try {
-          const { blobUrl } = await fetchSentenceAudioUrl(index, textToSpeak, activeNeuralPack);
-          if (playGenRef.current !== gen || !isPlayingRef.current) return;
-
-          setIsBuffering(false);
-          prebufferUpcoming(index, session, activeNeuralPack, shouldDubToPtBr);
-
-          const audio = audioRef.current;
-          if (!audio) {
-            pauseInternal();
-            return;
-          }
-
-          audio.loop = false;
-          audio.volume = 1;
-          audio.src = blobUrl;
-          audio.playbackRate = rateRef.current;
-          audio.onended = () => handleSentenceFinished();
-          audio.onerror = () => {
-            if (playGenRef.current !== gen) return;
-            pauseInternal('Não foi possível reproduzir o áudio offline nesta frase.');
-          };
-
-          await audio.play();
-        } catch {
-          if (playGenRef.current !== gen) return;
-          setIsBuffering(false);
-          pauseInternal('Reprodução pausada pelo navegador. Toque em Ouvir para continuar.');
+      const fallbackToWebSpeech = async (noticeOverride?: string) => {
+        if (playGenRef.current !== gen || !isPlayingRef.current) return;
+        if (noticeOverride) {
+          setStatusNotice(noticeOverride);
         }
+        startKeepAliveAudio();
+        if (shouldDubToPtBr) {
+          prebufferUpcoming(index, session, null, true);
+        }
+        await speakChunksWithWebSpeech(
+          textToSpeak,
+          effectiveSpeechLang,
+          gen,
+          handleSentenceFinished,
+          (errMsg) => pauseInternal(needsDubbingEngine ? undefined : errMsg)
+        );
+      };
+
+      // Motor Offline: Piper TTS (Faber) or Kokoro Plus (Dora / Alex) via Web Worker + Persistent <audio>
+      const currentVoiceSpec = activeVoiceSpecRef.current;
+      if (activeEngineRef.current === 'neural-offline' && currentVoiceSpec) {
+        const tryPlayWithOfflineVoice = async (
+          spec: OfflineVoiceSpec,
+          allowFallbackRetry: boolean
+        ): Promise<void> => {
+          cancelSpeechOnly();
+          setIsBuffering(true);
+          const bufKey = `${spec.id}:${session.pdfHash}:${session.currentPage}:${index}`;
+
+          try {
+            const { blobUrl } = await fetchSentenceAudioUrl(bufKey, textToSpeak, spec);
+            if (playGenRef.current !== gen || !isPlayingRef.current) return;
+
+            setIsBuffering(false);
+            prebufferUpcoming(index, session, spec, shouldDubToPtBr);
+
+            const audio = audioRef.current;
+            if (!audio) {
+              throw new Error('Elemento de áudio indisponível.');
+            }
+
+            audio.loop = false;
+            audio.volume = 1;
+            audio.src = blobUrl;
+            audio.playbackRate = rateRef.current;
+            audio.onended = () => handleSentenceFinished();
+            audio.onerror = () => {
+              if (playGenRef.current !== gen || !isPlayingRef.current) return;
+              // Never leave player silent on audio decode error: switch automatically to fallback voice
+              const fallback = resolveFallbackVoiceAfterError({
+                failedEngine: spec.engine,
+                installedPackIds: installedPackIdsRef.current,
+              });
+              if (fallback.nextTier === 'device') {
+                activeEngineRef.current = 'web-speech';
+                activeVoiceSpecRef.current = null;
+                onUpdatePreferences({ ttsEnginePreference: 'web-speech' });
+                void fallbackToWebSpeech(fallback.userNotice);
+              } else if (fallback.nextVoice && allowFallbackRetry) {
+                activeVoiceSpecRef.current = fallback.nextVoice;
+                onUpdatePreferences({ ttsNeuralVoiceId: fallback.nextVoice.id });
+                setStatusNotice(fallback.userNotice);
+                void tryPlayWithOfflineVoice(fallback.nextVoice, false);
+              } else {
+                activeEngineRef.current = 'web-speech';
+                activeVoiceSpecRef.current = null;
+                onUpdatePreferences({ ttsEnginePreference: 'web-speech' });
+                void fallbackToWebSpeech(
+                  'Não foi possível usar esta voz agora; alternando para a voz padrão.'
+                );
+              }
+            };
+
+            await audio.play();
+          } catch {
+            if (playGenRef.current !== gen || !isPlayingRef.current) return;
+            setIsBuffering(false);
+
+            // Automatic low-memory / worker-error protection: NEVER freeze or stay mute!
+            const fallback = resolveFallbackVoiceAfterError({
+              failedEngine: spec.engine,
+              installedPackIds: installedPackIdsRef.current,
+            });
+
+            if (fallback.nextTier === 'piper' && fallback.nextVoice && allowFallbackRetry) {
+              activeVoiceSpecRef.current = fallback.nextVoice;
+              onUpdatePreferences({
+                ttsEnginePreference: 'auto',
+                ttsNeuralVoiceId: fallback.nextVoice.id,
+              });
+              setStatusNotice(fallback.userNotice);
+              await tryPlayWithOfflineVoice(fallback.nextVoice, false);
+              return;
+            }
+
+            activeEngineRef.current = 'web-speech';
+            activeVoiceSpecRef.current = null;
+            onUpdatePreferences({ ttsEnginePreference: 'web-speech' });
+            await fallbackToWebSpeech(fallback.userNotice);
+          }
+        };
+
+        await tryPlayWithOfflineVoice(currentVoiceSpec, true);
         return;
       }
 
-      // Motor Secundário: System Voice (Web Speech) + Silent Keep-Alive Loop on Persistent <audio>
-      startKeepAliveAudio();
-      if (shouldDubToPtBr) {
-        prebufferUpcoming(index, session, null, true);
-      }
-
-      await speakChunksWithWebSpeech(
-        textToSpeak,
-        effectiveSpeechLang,
-        gen,
-        handleSentenceFinished,
-        (errMsg) => pauseInternal(needsDubbingEngine ? undefined : errMsg)
-      );
+      // Motor Instantâneo / Reserva Automática: Voz Padrão do Aparelho (Web Speech) + Keep-Alive <audio>
+      await fallbackToWebSpeech();
     },
     [
-      activeNeuralPack,
       cancelSpeechOnly,
       clearNeuralBuffer,
       fetchSentenceAudioUrl,
+      onUpdatePreferences,
       pauseInternal,
       prebufferUpcoming,
       resolveSpokenText,
@@ -1080,16 +1235,21 @@ export function TTSProvider({
         return;
       }
 
-      setSessionBook(nextSession.book);
-      setSessionPage(nextSession.currentPage);
-      setSessionTotalPages(nextSession.totalPages);
+      if (!nextSession.volatile) {
+        setSessionBook(nextSession.book);
+        setSessionPage(nextSession.currentPage);
+        setSessionTotalPages(nextSession.totalPages);
 
-      updateMediaSessionMetadata({
-        title: nextSession.book.title,
-        currentPage: nextSession.currentPage,
-        totalPages: nextSession.totalPages,
-        coverDataUrl: nextSession.book.coverDataUrl,
-      });
+        updateMediaSessionMetadata({
+          title: nextSession.book.title,
+          currentPage: nextSession.currentPage,
+          totalPages: nextSession.totalPages,
+          coverDataUrl: nextSession.book.coverDataUrl,
+        });
+      } else {
+        setSessionBook(null);
+        setHasMiniPlayerSession(false);
+      }
 
       if (pageChanged) {
         clearNeuralBuffer(nextSession.pdfHash, nextSession.currentPage);
@@ -1291,14 +1451,26 @@ export function TTSProvider({
     (pref: TtsEnginePreference) => {
       onUpdatePreferences({ ttsEnginePreference: pref });
       clearNeuralBuffer();
+      const nextResolved = resolveEffectiveVoiceSelection({
+        enginePreference: pref,
+        preferredOfflineVoiceId: preferences.ttsNeuralVoiceId,
+        installedPackIds: installedPackIdsRef.current,
+        allowPlusVoices: plusVoiceAccess.allowed,
+      });
+      activeEngineRef.current = nextResolved.tier === 'device' ? 'web-speech' : 'neural-offline';
+      activeVoiceSpecRef.current = nextResolved.activeVoice;
+
       if (isPlayingRef.current) {
-        const nextEffective: ActiveTtsEngine =
-          pref === 'web-speech' ? 'web-speech' : activeNeuralPack ? 'neural-offline' : 'web-speech';
-        activeEngineRef.current = nextEffective;
         void speakSentenceAt(currentSentenceIndexRef.current);
       }
     },
-    [activeNeuralPack, clearNeuralBuffer, onUpdatePreferences, speakSentenceAt]
+    [
+      clearNeuralBuffer,
+      onUpdatePreferences,
+      plusVoiceAccess.allowed,
+      preferences.ttsNeuralVoiceId,
+      speakSentenceAt,
+    ]
   );
 
   const selectWebSpeechVoice = useCallback(
@@ -1314,12 +1486,26 @@ export function TTSProvider({
     [onUpdatePreferences, speakSentenceAt, webSpeechVoices]
   );
 
-  const selectNeuralVoice = useCallback(
+  const selectDeviceVoice = useCallback(() => {
+    setEnginePreference('web-speech');
+  }, [setEnginePreference]);
+
+  const selectOfflineVoice = useCallback(
     (voiceId: string) => {
-      onUpdatePreferences({ ttsNeuralVoiceId: voiceId });
+      const spec = resolveOfflineVoiceSpec(voiceId);
+      if (!spec) return;
+      if (!installedPackIdsRef.current.includes(spec.packId)) return;
+      if (spec.engine === 'kokoro' && !plusVoiceAccess.allowed) return;
+
+      onUpdatePreferences({
+        ttsEnginePreference: 'auto',
+        ttsNeuralVoiceId: spec.id,
+      });
       clearNeuralBuffer();
-      initializedVoiceIdRef.current = null;
-      if (isPlayingRef.current && activeEngineRef.current === 'neural-offline') {
+      activeEngineRef.current = 'neural-offline';
+      activeVoiceSpecRef.current = spec;
+
+      if (isPlayingRef.current) {
         setTimeout(() => {
           if (isPlayingRef.current) {
             void speakSentenceAt(currentSentenceIndexRef.current);
@@ -1327,8 +1513,10 @@ export function TTSProvider({
         }, 0);
       }
     },
-    [clearNeuralBuffer, onUpdatePreferences, speakSentenceAt]
+    [clearNeuralBuffer, onUpdatePreferences, plusVoiceAccess.allowed, speakSentenceAt]
   );
+
+  const selectNeuralVoice = selectOfflineVoice;
 
   // Switch between Original Language narration and Dubbed pt-BR narration in real time
   const setNarrationLanguageMode = useCallback(
@@ -1347,124 +1535,165 @@ export function TTSProvider({
     [clearNeuralBuffer, onUpdatePreferences, speakSentenceAt, unlockSpeechOnUserGesture]
   );
 
-  // Quick "Testar voz" button handler so user can immediately confirm device speech works
-  const testVoice = useCallback(async () => {
-    const sampleText = 'Olá! A voz do RobVox está pronta para ler seus livros em português do Brasil.';
-    // Pause any active playback FIRST, then synchronously unlock speechSynthesis inside the click gesture
-    pauseInternal();
-    unlockSpeechOnUserGesture('pt-BR');
-    setIsTestingVoice(true);
+  // Quick "Testar voz" handler supporting testing any specific voice card (device, Faber, Dora, Alex)
+  const testVoice = useCallback(
+    async (overrideTargetId?: 'device' | string) => {
+      const sampleText =
+        'Olá! A voz do RobVox está pronta para ler seus livros em português do Brasil.';
+      // Pause any active playback FIRST, then synchronously unlock speechSynthesis & <audio> inside the click gesture
+      pauseInternal();
+      unlockSpeechOnUserGesture('pt-BR');
+      setIsTestingVoice(true);
 
-    if (activeEngineRef.current === 'neural-offline' && activeNeuralPack) {
-      try {
-        const { blobUrl } = await fetchSentenceAudioUrl(999998, sampleText, activeNeuralPack);
-        const audio = audioRef.current;
-        if (audio) {
+      const requestedSpec =
+        overrideTargetId === 'device'
+          ? null
+          : overrideTargetId
+            ? resolveOfflineVoiceSpec(overrideTargetId)
+            : activeEngineRef.current === 'neural-offline'
+              ? activeVoiceSpecRef.current
+              : null;
+
+      const canTestOfflineSpec =
+        requestedSpec !== null &&
+        installedPackIdsRef.current.includes(requestedSpec.packId) &&
+        (requestedSpec.engine !== 'kokoro' || plusVoiceAccess.allowed);
+
+      setTestingVoiceTargetId(canTestOfflineSpec && requestedSpec ? requestedSpec.id : 'device');
+
+      const finishTest = () => {
+        setIsTestingVoice(false);
+        setTestingVoiceTargetId(null);
+      };
+
+      const runDeviceVoiceTest = async (fallbackNotice?: string) => {
+        if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+          finishTest();
+          setStatusNotice(
+            fallbackNotice ||
+              'Este navegador não oferece voz nativa do aparelho. Baixe um pacote offline abaixo.'
+          );
+          return;
+        }
+
+        const voices = await ensureVoicesReady();
+        const ptVoice = pickBestWebSpeechVoiceForLanguage(
+          voices,
+          'pt-BR',
+          preferredWebSpeechURIRef.current
+        );
+
+        const runTestUtterance = (useDefaultVoice: boolean) => {
+          cancelSpeechOnly();
+          speechDelayTimerRef.current = window.setTimeout(() => {
+            speechDelayTimerRef.current = null;
+            const utterance = new SpeechSynthesisUtterance(sampleText);
+            utterance.lang = 'pt-BR';
+            if (ptVoice && !useDefaultVoice) {
+              utterance.voice = ptVoice;
+            }
+            utterance.rate = rateRef.current;
+            utterance.pitch = 1;
+            activeUtteranceRef.current = utterance;
+
+            utterance.onstart = () => {
+              setStatusNotice(
+                fallbackNotice ||
+                  (ptVoice && !useDefaultVoice
+                    ? `Testando voz do aparelho: ${ptVoice.name}.`
+                    : 'Testando voz padrão em Português do aparelho.')
+              );
+            };
+            utterance.onend = () => {
+              if (activeUtteranceRef.current === utterance) {
+                activeUtteranceRef.current = null;
+              }
+              finishTest();
+            };
+            utterance.onerror = (ev) => {
+              if (activeUtteranceRef.current === utterance) {
+                activeUtteranceRef.current = null;
+              }
+              if (ev.error === 'canceled' || ev.error === 'interrupted') {
+                finishTest();
+                return;
+              }
+              if (ptVoice && !useDefaultVoice && ev.error !== 'not-allowed') {
+                runTestUtterance(true);
+                return;
+              }
+              finishTest();
+              setStatusNotice(
+                'O aparelho não reproduziu o áudio de teste. Verifique o volume de mídia.'
+              );
+            };
+
+            try {
+              if (window.speechSynthesis.paused) {
+                window.speechSynthesis.resume();
+              }
+              window.speechSynthesis.speak(utterance);
+              window.setTimeout(finishTest, 7000);
+            } catch {
+              activeUtteranceRef.current = null;
+              finishTest();
+              setStatusNotice('Não foi possível iniciar o teste de voz neste aparelho.');
+            }
+          }, CHROME_CANCEL_DELAY_MS);
+        };
+
+        runTestUtterance(false);
+      };
+
+      if (canTestOfflineSpec && requestedSpec) {
+        const testKey = `test:${requestedSpec.id}`;
+        try {
+          setStatusNotice(`Preparando prévia de ${requestedSpec.displayName}...`);
+          const { blobUrl } = await fetchSentenceAudioUrl(testKey, sampleText, requestedSpec);
+          const audio = audioRef.current;
+          if (!audio) {
+            throw new Error('Elemento de áudio indisponível.');
+          }
           audio.loop = false;
           audio.volume = 1;
           audio.src = blobUrl;
           audio.playbackRate = rateRef.current;
           audio.onended = () => {
-            setIsTestingVoice(false);
+            finishTest();
             URL.revokeObjectURL(blobUrl);
-            bufferUrlsRef.current.delete(999998);
-            sentenceBufferRef.current.delete(999998);
+            bufferUrlsRef.current.delete(testKey);
+            sentenceBufferRef.current.delete(testKey);
           };
           audio.onerror = () => {
-            setIsTestingVoice(false);
+            URL.revokeObjectURL(blobUrl);
+            bufferUrlsRef.current.delete(testKey);
+            sentenceBufferRef.current.delete(testKey);
+            void runDeviceVoiceTest(
+              'Não foi possível usar esta voz agora; alternando para a voz padrão.'
+            );
           };
-          setStatusNotice(`Testando voz offline: ${activeNeuralPack.name}.`);
+          setStatusNotice(`Testando ${requestedSpec.displayName}.`);
           await audio.play();
           return;
-        }
-      } catch {
-        setIsTestingVoice(false);
-        setStatusNotice('Não foi possível reproduzir o teste da voz offline.');
-        return;
-      }
-    }
-
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-      setIsTestingVoice(false);
-      setStatusNotice('Este navegador não oferece voz nativa do aparelho. Baixe uma voz offline.');
-      return;
-    }
-
-    const voices = await ensureVoicesReady();
-    const ptVoice = pickBestWebSpeechVoiceForLanguage(
-      voices,
-      'pt-BR',
-      preferredWebSpeechURIRef.current
-    );
-
-    const runTestUtterance = (useDefaultVoice: boolean) => {
-      cancelSpeechOnly();
-      speechDelayTimerRef.current = window.setTimeout(() => {
-        speechDelayTimerRef.current = null;
-        const utterance = new SpeechSynthesisUtterance(sampleText);
-        utterance.lang = 'pt-BR';
-        if (ptVoice && !useDefaultVoice) {
-          utterance.voice = ptVoice;
-        }
-        utterance.rate = rateRef.current;
-        utterance.pitch = 1;
-        activeUtteranceRef.current = utterance;
-
-        utterance.onstart = () => {
-          setStatusNotice(
-            ptVoice && !useDefaultVoice
-              ? `Testando voz: ${ptVoice.name} (${ptVoice.lang}).`
-              : 'Testando voz padrão em Português do aparelho.'
-          );
-        };
-        utterance.onend = () => {
-          if (activeUtteranceRef.current === utterance) {
-            activeUtteranceRef.current = null;
-          }
-          setIsTestingVoice(false);
-        };
-        utterance.onerror = (ev) => {
-          if (activeUtteranceRef.current === utterance) {
-            activeUtteranceRef.current = null;
-          }
-          if (ev.error === 'canceled' || ev.error === 'interrupted') {
-            setIsTestingVoice(false);
-            return;
-          }
-          if (ptVoice && !useDefaultVoice && ev.error !== 'not-allowed') {
-            runTestUtterance(true);
-            return;
-          }
-          setIsTestingVoice(false);
-          setStatusNotice(
-            'O aparelho não reproduziu o áudio de teste. Verifique o volume de mídia ou baixe uma voz offline.'
-          );
-        };
-
-        try {
-          if (window.speechSynthesis.paused) {
-            window.speechSynthesis.resume();
-          }
-          window.speechSynthesis.speak(utterance);
-          // Safety fallback in case headless/muted browser doesn't fire onend
-          window.setTimeout(() => setIsTestingVoice(false), 7000);
         } catch {
-          activeUtteranceRef.current = null;
-          setIsTestingVoice(false);
-          setStatusNotice('Não foi possível iniciar o teste de voz neste aparelho.');
+          await runDeviceVoiceTest(
+            'Não foi possível usar esta voz agora; alternando para a voz padrão.'
+          );
+          return;
         }
-      }, CHROME_CANCEL_DELAY_MS);
-    };
+      }
 
-    runTestUtterance(false);
-  }, [
-    activeNeuralPack,
-    cancelSpeechOnly,
-    ensureVoicesReady,
-    fetchSentenceAudioUrl,
-    pauseInternal,
-    unlockSpeechOnUserGesture,
-  ]);
+      await runDeviceVoiceTest();
+    },
+    [
+      cancelSpeechOnly,
+      ensureVoicesReady,
+      fetchSentenceAudioUrl,
+      pauseInternal,
+      plusVoiceAccess.allowed,
+      unlockSpeechOnUserGesture,
+    ]
+  );
 
   // One-shot excerpt narration for the text selection floating menu ("Ouvir trecho")
   const speakSnippet = useCallback(
@@ -1475,69 +1704,73 @@ export function TTSProvider({
       pauseInternal();
       unlockSpeechOnUserGesture(targetLang);
 
-      if (activeEngineRef.current === 'neural-offline' && activeNeuralPack) {
-        void fetchSentenceAudioUrl(999999, clean, activeNeuralPack)
+      const speakSnippetDevice = () => {
+        if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+          setStatusNotice('A voz do aparelho não está disponível neste navegador.');
+          return;
+        }
+
+        void ensureVoicesReady().then((voices) => {
+          const chunks = chunkLongSentence(clean, SAFE_SPEECH_CHUNK_CHARS);
+          const voice = pickBestWebSpeechVoiceForLanguage(
+            voices,
+            targetLang,
+            targetLang === 'pt-BR' ? preferredWebSpeechURIRef.current : undefined
+          );
+          const bcp47 = getLanguageBcp47(targetLang);
+
+          cancelSpeechOnly();
+          speechDelayTimerRef.current = window.setTimeout(() => {
+            speechDelayTimerRef.current = null;
+            const runChunk = (i: number) => {
+              if (i >= chunks.length) {
+                activeUtteranceRef.current = null;
+                return;
+              }
+              const utterance = new SpeechSynthesisUtterance(chunks[i]);
+              utterance.lang = bcp47;
+              if (voice) utterance.voice = voice;
+              utterance.rate = rateRef.current;
+              activeUtteranceRef.current = utterance;
+              utterance.onend = () => runChunk(i + 1);
+              if (window.speechSynthesis.paused) {
+                window.speechSynthesis.resume();
+              }
+              window.speechSynthesis.speak(utterance);
+            };
+            runChunk(0);
+          }, CHROME_CANCEL_DELAY_MS);
+        });
+      };
+
+      const activeSpec = activeVoiceSpecRef.current;
+      if (activeEngineRef.current === 'neural-offline' && activeSpec) {
+        const snippetKey = `snippet:${activeSpec.id}:${Date.now()}`;
+        void fetchSentenceAudioUrl(snippetKey, clean, activeSpec)
           .then(({ blobUrl }) => {
             const audio = audioRef.current;
-            if (!audio) return;
+            if (!audio) throw new Error('Audio unavailable');
             audio.loop = false;
             audio.volume = 1;
             audio.src = blobUrl;
             audio.playbackRate = rateRef.current;
             audio.onended = () => {
               URL.revokeObjectURL(blobUrl);
-              bufferUrlsRef.current.delete(999999);
-              sentenceBufferRef.current.delete(999999);
+              bufferUrlsRef.current.delete(snippetKey);
+              sentenceBufferRef.current.delete(snippetKey);
             };
-            void audio.play().catch(() => {
-              // Ignore autoplay rejections
-            });
+            return audio.play();
           })
           .catch(() => {
-            setStatusNotice('Não foi possível reproduzir o trecho selecionado.');
+            setStatusNotice('Não foi possível usar esta voz agora; alternando para a voz padrão.');
+            speakSnippetDevice();
           });
         return;
       }
 
-      if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-        setStatusNotice('A voz do aparelho não está disponível neste navegador.');
-        return;
-      }
-
-      void ensureVoicesReady().then((voices) => {
-        const chunks = chunkLongSentence(clean, SAFE_SPEECH_CHUNK_CHARS);
-        const voice = pickBestWebSpeechVoiceForLanguage(
-          voices,
-          targetLang,
-          targetLang === 'pt-BR' ? preferredWebSpeechURIRef.current : undefined
-        );
-        const bcp47 = getLanguageBcp47(targetLang);
-
-        cancelSpeechOnly();
-        speechDelayTimerRef.current = window.setTimeout(() => {
-          speechDelayTimerRef.current = null;
-          const runChunk = (i: number) => {
-            if (i >= chunks.length) {
-              activeUtteranceRef.current = null;
-              return;
-            }
-            const utterance = new SpeechSynthesisUtterance(chunks[i]);
-            utterance.lang = bcp47;
-            if (voice) utterance.voice = voice;
-            utterance.rate = rateRef.current;
-            activeUtteranceRef.current = utterance;
-            utterance.onend = () => runChunk(i + 1);
-            if (window.speechSynthesis.paused) {
-              window.speechSynthesis.resume();
-            }
-            window.speechSynthesis.speak(utterance);
-          };
-          runChunk(0);
-        }, CHROME_CANCEL_DELAY_MS);
-      });
+      speakSnippetDevice();
     },
     [
-      activeNeuralPack,
       cancelSpeechOnly,
       ensureVoicesReady,
       fetchSentenceAudioUrl,
@@ -1546,35 +1779,36 @@ export function TTSProvider({
     ]
   );
 
-  // Sleep Timer configuration & 1s countdown while playing
-  const setSleepTimer = useCallback((mode: SleepTimerMode) => {
-    setSleepTimerModeState(mode);
-    sleepTimerModeRef.current = mode;
-    if (mode === 'off' || mode === 'end-of-page') {
-      setSleepTimerRemainingSec(null);
-    } else {
-      setSleepTimerRemainingSec(Number(mode) * 60);
-    }
-  }, []);
+  // Sleep Timer configuration & 1s countdown while playing (persisted & synced with Settings)
+  const setSleepTimer = useCallback(
+    (mode: SleepTimerMode) => {
+      const safeMode = parseSleepTimerMode(mode);
+      sleepTimerPendingStopRef.current = false;
+      setSleepTimerModeState(safeMode);
+      sleepTimerModeRef.current = safeMode;
+      setSleepTimerRemainingSec(getSleepTimerInitialSeconds(safeMode));
+      onUpdatePreferences({ sleepTimerMode: safeMode });
+    },
+    [onUpdatePreferences]
+  );
 
   useEffect(() => {
-    if (!isPlaying || sleepTimerRemainingSec === null) return;
+    if (!isPlaying || sleepTimerRemainingSec === null || sleepTimerRemainingSec <= 0) return;
 
     const timer = window.setInterval(() => {
       setSleepTimerRemainingSec((prev) => {
         if (prev === null) return null;
         if (prev <= 1) {
-          setSleepTimerModeState('off');
-          sleepTimerModeRef.current = 'off';
-          pauseInternal('Temporizador de sono concluído — narração pausada.');
-          return null;
+          // Do not cut off mid-sentence: arm smooth stop after the active sentence finishes
+          sleepTimerPendingStopRef.current = true;
+          return 0;
         }
         return prev - 1;
       });
     }, 1000);
 
     return () => window.clearInterval(timer);
-  }, [isPlaying, sleepTimerRemainingSec, pauseInternal]);
+  }, [isPlaying, sleepTimerRemainingSec]);
 
   // Register Android Lock Screen & Bluetooth Media Session handlers
   useEffect(() => {
@@ -1617,51 +1851,49 @@ export function TTSProvider({
     };
   }, [isPlaying, preferences.keepScreenAwake]);
 
-  // Offline voice pack management actions
+  // Offline voice pack management actions (Piper pt_BR-faber-medium & Kokoro Plus pf_dora/pm_alex)
   const installVoicePack = useCallback(
-    async (catalogId: string) => {
-      setInstallingVoiceId(catalogId);
-      setInstallProgress(5);
+    async (packId: OfflineVoicePackId) => {
+      setInstallingVoiceId(packId);
+      setInstallProgress(2);
+      setInstallStatusLabel('Baixando...');
       try {
-        const saved = await installCatalogVoicePack(catalogId, setInstallProgress);
+        const saved = await installOfficialVoicePack(packId, (ev) => {
+          setInstallProgress(ev.progress);
+          if (ev.statusLabel) {
+            setInstallStatusLabel(ev.statusLabel);
+          }
+        });
         setInstalledVoicePacks((prev) => {
           const without = prev.filter((p) => p.id !== saved.id);
           return [saved, ...without];
         });
+        const defaultVoiceId =
+          packId === 'kokoro-plus-ptbr' ? 'kokoro-pf_dora' : 'piper-pt_BR-faber-medium';
         onUpdatePreferences({
-          ttsNeuralVoiceId: saved.id,
+          ttsNeuralVoiceId: defaultVoiceId,
           ttsEnginePreference: 'auto',
         });
         onStorageChanged();
+      } catch (err) {
+        setStatusNotice(
+          'Não foi possível baixar este pacote agora. Verifique sua internet ou espaço livre; a voz padrão continua funcionando normalmente.'
+        );
+        throw err;
       } finally {
         setInstallingVoiceId(null);
         setInstallProgress(0);
+        setInstallStatusLabel('');
       }
-    },
-    [onStorageChanged, onUpdatePreferences]
-  );
-
-  const importPiperOnnx = useCallback(
-    async (onnxFile: File, jsonFile: File | null) => {
-      const saved = await importCustomPiperOnnxPack(onnxFile, jsonFile);
-      setInstalledVoicePacks((prev) => [saved, ...prev]);
-      onUpdatePreferences({
-        ttsNeuralVoiceId: saved.id,
-        ttsEnginePreference: 'auto',
-      });
-      onStorageChanged();
     },
     [onStorageChanged, onUpdatePreferences]
   );
 
   const removeVoicePack = useCallback(
-    async (id: string) => {
-      await deleteVoicePack(id);
+    async (packId: OfflineVoicePackId) => {
+      await removeOfficialVoicePack(packId);
       clearNeuralBuffer();
-      if (initializedVoiceIdRef.current === id) {
-        initializedVoiceIdRef.current = null;
-      }
-      setInstalledVoicePacks((prev) => prev.filter((p) => p.id !== id));
+      setInstalledVoicePacks((prev) => prev.filter((p) => p.id !== packId));
       onStorageChanged();
     },
     [clearNeuralBuffer, onStorageChanged]
@@ -1675,13 +1907,19 @@ export function TTSProvider({
   const value = useMemo<TTSContextValue>(
     () => ({
       activeEngine,
+      activeVoiceTier: effectiveVoice.tier,
+      activeVoiceSpec: effectiveVoice.activeVoice,
+      activeVoiceLabel: effectiveVoice.displayLabel,
+      activeVoiceShortLabel: effectiveVoice.shortLabel,
       enginePreference: preferences.ttsEnginePreference,
       webSpeechVoices,
       selectedWebSpeechVoiceURI: selectedWebSpeechVoice?.voiceURI ?? '',
       installedVoicePacks,
-      activeNeuralVoiceId: activeNeuralPack?.id ?? '',
+      activeNeuralVoiceId: effectiveVoice.activeVoice?.id ?? '',
       installingVoiceId,
       installProgress,
+      installStatusLabel,
+      testingVoiceTargetId,
       isPlaying,
       isBuffering,
       isTranslatingCurrent,
@@ -1709,6 +1947,8 @@ export function TTSProvider({
       setEnginePreference,
       selectWebSpeechVoice,
       selectNeuralVoice,
+      selectDeviceVoice,
+      selectOfflineVoice,
       setSleepTimer,
       clearStatusNotice: () => {
         setStatusNotice(null);
@@ -1726,20 +1966,21 @@ export function TTSProvider({
       hasMiniPlayerSession,
       clearSession: () => bindSession(null),
       installVoicePack,
-      importPiperOnnx,
       removeVoicePack,
     }),
     [
       activeEngine,
+      effectiveVoice,
       preferences.ttsEnginePreference,
       preferences.ttsRate,
       preferences.narrationLanguageMode,
       webSpeechVoices,
       selectedWebSpeechVoice,
       installedVoicePacks,
-      activeNeuralPack,
       installingVoiceId,
       installProgress,
+      installStatusLabel,
+      testingVoiceTargetId,
       isPlaying,
       isBuffering,
       isTranslatingCurrent,
@@ -1772,12 +2013,13 @@ export function TTSProvider({
       setEnginePreference,
       selectWebSpeechVoice,
       selectNeuralVoice,
+      selectDeviceVoice,
+      selectOfflineVoice,
       setSleepTimer,
       testVoice,
       setNarrationLanguageMode,
       speakSnippet,
       installVoicePack,
-      importPiperOnnx,
       removeVoicePack,
     ]
   );

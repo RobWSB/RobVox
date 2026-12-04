@@ -75,6 +75,7 @@ export interface TranslateSentenceRequest {
   sourceLang: LanguageCode;
   targetLang: LanguageCode;
   bypassCache?: boolean;
+  noPersist?: boolean;
 }
 
 export type TranslationStatus = 'ok' | 'needs-engine' | 'error';
@@ -703,7 +704,7 @@ export function TranslationProvider({
         cleanSource
       );
 
-      if (!req.bypassCache) {
+      if (!req.bypassCache && !req.noPersist) {
         const memHit = memoryCacheRef.current.get(cacheKey);
         if (memHit && memHit.status === 'ok') {
           return { ...memHit, fromCache: true };
@@ -805,22 +806,24 @@ export function TranslationProvider({
               fromCache: false,
               status: 'ok',
             };
-            memoryCacheRef.current.set(cacheKey, finalResult);
+            if (!req.noPersist) {
+              memoryCacheRef.current.set(cacheKey, finalResult);
 
-            try {
-              await saveCachedTranslation({
-                cacheKey,
-                pdfHash: req.pdfHash || 'ad-hoc',
-                sourceLang: req.sourceLang,
-                targetLang: req.targetLang,
-                sourceText: cleanSource,
-                translatedText: finalResult.translatedText,
-                engine,
-                updatedAt: Date.now(),
-              });
-              setCacheCount((prev) => prev + 1);
-            } catch {
-              // Ignore cache write errors
+              try {
+                await saveCachedTranslation({
+                  cacheKey,
+                  pdfHash: req.pdfHash || 'ad-hoc',
+                  sourceLang: req.sourceLang,
+                  targetLang: req.targetLang,
+                  sourceText: cleanSource,
+                  translatedText: finalResult.translatedText,
+                  engine,
+                  updatedAt: Date.now(),
+                });
+                setCacheCount((prev) => prev + 1);
+              } catch {
+                // Ignore cache write errors
+              }
             }
 
             return finalResult;

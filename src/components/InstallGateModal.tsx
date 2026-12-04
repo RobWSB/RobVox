@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Download, MoreVertical, PlusSquare, Share } from 'lucide-react';
 import { BottomSheet } from './BottomSheet';
 import { RobVoxLogo } from './RobVoxLogo';
+import { useI18n } from '../contexts/I18nContext';
 import type { InstallPlatform } from '../utils/installPrompt';
 
 interface InstallGateModalProps {
@@ -23,6 +24,7 @@ export function InstallGateModal({
   onClose,
   onInstallClick,
 }: InstallGateModalProps) {
+  const { t } = useI18n();
   const [inlineGuide, setInlineGuide] = useState<'ios-guide' | 'browser-guide' | null>(null);
 
   // Reset inline step guide cleanly whenever the modal opens or closes
@@ -43,7 +45,7 @@ export function InstallGateModal({
     <BottomSheet
       open={open}
       onClose={onClose}
-      title="Instalar o RobVox"
+      title={t('installGateTitle')}
       maxWidthClass="md:max-w-md"
     >
       <div
@@ -57,12 +59,10 @@ export function InstallGateModal({
 
           <div className="space-y-2">
             <h3 className="text-base sm:text-lg font-bold tracking-tight text-white leading-snug">
-              Instale o RobVox para liberar mais 5 arquivos
+              {t('installGateHeadline')}
             </h3>
             <p className="text-xs sm:text-[13px] text-[#D1D5DB] leading-relaxed">
-              Você já testou o RobVox com seu primeiro arquivo pelo navegador. Instale o aplicativo
-              gratuitamente no seu aparelho para desbloquear mais 5 arquivos em PDF e usar mesmo sem
-              internet.
+              {t('installGateBody')}
             </p>
           </div>
 
@@ -79,7 +79,7 @@ export function InstallGateModal({
             className="w-full min-h-[48px] px-5 rounded-2xl rv-brand-cta text-sm font-semibold inline-flex items-center justify-center gap-2 active:scale-[0.98] transition-transform cursor-pointer disabled:opacity-60"
           >
             <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>{isPrompting ? 'Abrindo instalação...' : 'Instalar aplicativo'}</span>
+            <span>{isPrompting ? t('installBtnOpening') : t('installBtn')}</span>
           </button>
 
           {/* Inline 2-step visual guide for Safari (iPhone/iPad) or browsers without automatic prompt */}
@@ -91,8 +91,8 @@ export function InstallGateModal({
             >
               <p className="text-xs font-semibold text-rv-text">
                 {inlineGuide === 'ios-guide'
-                  ? 'Como instalar no iPhone ou iPad:'
-                  : 'Como instalar pelo navegador:'}
+                  ? t('installGuideTitleIos')
+                  : t('installGuideTitleBrowser')}
               </p>
 
               {inlineGuide === 'ios-guide' ? (
@@ -102,8 +102,7 @@ export function InstallGateModal({
                       <Share className="w-3.5 h-3.5" aria-hidden="true" />
                     </span>
                     <span className="pt-0.5">
-                      <strong className="font-semibold">1.</strong> Toque no ícone{' '}
-                      <strong className="font-semibold">Compartilhar</strong> na barra do Safari.
+                      <strong className="font-semibold">1.</strong> {t('installGuideIosStep1')}
                     </span>
                   </li>
                   <li className="flex items-start gap-2.5 text-xs text-rv-text leading-relaxed">
@@ -111,11 +110,7 @@ export function InstallGateModal({
                       <PlusSquare className="w-3.5 h-3.5" aria-hidden="true" />
                     </span>
                     <span className="pt-0.5">
-                      <strong className="font-semibold">2.</strong> Escolha{' '}
-                      <strong className="font-semibold">
-                        &ldquo;Adicionar à Tela de Início&rdquo;
-                      </strong>
-                      .
+                      <strong className="font-semibold">2.</strong> {t('installGuideIosStep2')}
                     </span>
                   </li>
                 </ol>
@@ -126,8 +121,7 @@ export function InstallGateModal({
                       <MoreVertical className="w-3.5 h-3.5" aria-hidden="true" />
                     </span>
                     <span className="pt-0.5">
-                      <strong className="font-semibold">1.</strong> Toque no menu do navegador{' '}
-                      <strong className="font-semibold">(⋮)</strong> no canto da tela.
+                      <strong className="font-semibold">1.</strong> {t('installGuideBrowserStep1')}
                     </span>
                   </li>
                   <li className="flex items-start gap-2.5 text-xs text-rv-text leading-relaxed">
@@ -135,12 +129,7 @@ export function InstallGateModal({
                       <Download className="w-3.5 h-3.5" aria-hidden="true" />
                     </span>
                     <span className="pt-0.5">
-                      <strong className="font-semibold">2.</strong> Escolha{' '}
-                      <strong className="font-semibold">&ldquo;Instalar aplicativo&rdquo;</strong> ou{' '}
-                      <strong className="font-semibold">
-                        &ldquo;Adicionar à tela inicial&rdquo;
-                      </strong>
-                      .
+                      <strong className="font-semibold">2.</strong> {t('installGuideBrowserStep2')}
                     </span>
                   </li>
                 </ol>
@@ -155,7 +144,7 @@ export function InstallGateModal({
             data-testid="install-gate-continue"
             className="w-full min-h-[44px] px-4 rounded-2xl text-xs sm:text-sm font-semibold text-rv-muted hover:text-rv-text hover:bg-rv-surface active:scale-[0.98] transition-transform cursor-pointer"
           >
-            Continuar lendo meu arquivo atual
+            {t('installGateContinue')}
           </button>
         </div>
       </div>

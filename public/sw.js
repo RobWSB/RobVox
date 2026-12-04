@@ -1,8 +1,9 @@
 /* RobVox Offline-First Service Worker + Android Web Share Target */
 
-const STATIC_CACHE = 'robvox-static-v5';
+const STATIC_CACHE = 'robvox-static-v7';
 const FONT_CACHE = 'robvox-fonts-v1';
 const SHARE_CACHE = 'robvox-share-target-v1';
+const ENGINE_CACHE = 'robvox-offline-engines-v1';
 
 const APP_SHELL_URLS = [
   '/',
@@ -14,6 +15,16 @@ const APP_SHELL_URLS = [
   '/pwa-maskable-512x512.png',
   '/apple-touch-icon.png',
 ];
+
+function isPreservedOfflineModelCache(cacheKey) {
+  const lower = cacheKey.toLowerCase();
+  return (
+    lower === ENGINE_CACHE ||
+    lower === 'kokoro-voices' ||
+    lower.includes('transformers') ||
+    lower.includes('piper')
+  );
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -32,7 +43,11 @@ self.addEventListener('activate', (event) => {
         Promise.all(
           keys
             .filter(
-              (key) => key !== STATIC_CACHE && key !== FONT_CACHE && key !== SHARE_CACHE
+              (key) =>
+                key !== STATIC_CACHE &&
+                key !== FONT_CACHE &&
+                key !== SHARE_CACHE &&
+                !isPreservedOfflineModelCache(key)
             )
             .map((key) => caches.delete(key))
         )
@@ -122,14 +137,38 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // CacheFirst for offline voice/translation ESM & WASM engines loaded from jsDelivr
+  if (url.origin === 'https://cdn.jsdelivr.net') {
+    event.respondWith(
+      caches.open(ENGINE_CACHE).then(async (cache) => {
+        const cached = await cache.match(event.request);
+        if (cached) return cached;
+        try {
+          const response = await fetch(event.request);
+          if (response.ok) {
+            cache.put(event.request, response.clone());
+          }
+          return response;
+        } catch {
+          return new Response('', { status: 503 });
+        }
+      })
+    );
+    return;
+  }
+
   // Only handle same-origin app assets (never interfere with opt-in external APIs)
   if (url.origin !== self.location.origin) return;
 
-  // NetworkFirst for navigations & same-origin assets with offline cache fallback
+  // NetworkFirst for navigations & same-origin assets with offline cache fallback (never cache PDF binaries)
   event.respondWith(
     fetch(event.request)
       .then((response) => {
-        if (response.ok && response.type === 'basic') {
+        const contentType = response.headers.get('Content-Type') || '';
+        const isPdfPayload =
+          url.pathname.toLowerCase().endsWith('.pdf') ||
+          contentType.toLowerCase().includes('application/pdf');
+        if (response.ok && response.type === 'basic' && !isPdfPayload) {
           const copy = response.clone();
           caches.open(STATIC_CACHE).then((cache) => cache.put(event.request, copy));
         }

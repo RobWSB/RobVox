@@ -9,6 +9,7 @@ interface RobVoxLogoProps {
    * - "mark": Transparent background displaying only the #0F766E -> #38BDF8 vector emblem.
    */
   variant?: 'badge' | 'mark';
+  animateWaves?: boolean;
 }
 
 /**
@@ -20,6 +21,7 @@ export function RobVoxLogo({
   className = '',
   size = 32,
   variant = 'badge',
+  animateWaves = false,
 }: RobVoxLogoProps) {
   const uid = useId().replace(/:/g, '');
   const brandGradId = `rv-brand-grad-${uid}`;
@@ -105,11 +107,51 @@ export function RobVoxLogo({
       />
 
       {/* 5 Vertical Rounded Soundwave Bars */}
-      <rect x="300" y="229" width="15" height="54" rx="7.5" fill={`url(#${brandGradId})`} />
-      <rect x="324" y="183" width="15" height="146" rx="7.5" fill={`url(#${brandGradId})`} />
-      <rect x="348" y="207" width="15" height="98" rx="7.5" fill={`url(#${brandGradId})`} />
-      <rect x="372" y="154" width="15" height="204" rx="7.5" fill={`url(#${brandGradId})`} />
-      <rect x="396" y="218" width="15" height="76" rx="7.5" fill={`url(#${brandGradId})`} />
+      <rect
+        x="300"
+        y="229"
+        width="15"
+        height="54"
+        rx="7.5"
+        fill={`url(#${brandGradId})`}
+        className={animateWaves ? 'rv-logo-wave-bar rv-logo-wave-1' : undefined}
+      />
+      <rect
+        x="324"
+        y="183"
+        width="15"
+        height="146"
+        rx="7.5"
+        fill={`url(#${brandGradId})`}
+        className={animateWaves ? 'rv-logo-wave-bar rv-logo-wave-2' : undefined}
+      />
+      <rect
+        x="348"
+        y="207"
+        width="15"
+        height="98"
+        rx="7.5"
+        fill={`url(#${brandGradId})`}
+        className={animateWaves ? 'rv-logo-wave-bar rv-logo-wave-3' : undefined}
+      />
+      <rect
+        x="372"
+        y="154"
+        width="15"
+        height="204"
+        rx="7.5"
+        fill={`url(#${brandGradId})`}
+        className={animateWaves ? 'rv-logo-wave-bar rv-logo-wave-4' : undefined}
+      />
+      <rect
+        x="396"
+        y="218"
+        width="15"
+        height="76"
+        rx="7.5"
+        fill={`url(#${brandGradId})`}
+        className={animateWaves ? 'rv-logo-wave-bar rv-logo-wave-5' : undefined}
+      />
     </svg>
   );
 }

@@ -1,7 +1,13 @@
+/*
+ * RobVox — Aplicativo de Leitura e Narração
+ * Autor, Programador e Proprietário: Robert Wagner Santos Barbosa
+ * Produzido em: Dezembro de 2026
+ * Copyright (c) 2026 Robert Wagner Santos Barbosa. Todos os direitos reservados.
+ */
+
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import {
   DEFAULT_PREFERENCES,
-  type BookBlobRecord,
   type BookRecord,
   type GlossaryEntry,
   type StorageSummary,
@@ -10,20 +16,68 @@ import {
   type UserPreferences,
   type VoicePackRecord,
 } from '../types/robvox';
+import { buildOpaqueVaultBlobKey } from '../utils/mediaAccessPolicy';
+import type { AppConsentRecord } from '../utils/consentPolicy';
+import type { PdfAnnotationRecord } from '../utils/pdfHighlights';
+import {
+  deleteSealedBlobFromOpfs,
+  isEncryptedVaultEnvelope,
+  readSealedBlobFromOpfs,
+  sealJsonRecordForVault,
+  sealPdfBlobForVault,
+  unsealJsonRecordFromVault,
+  unsealPdfBlobFromVault,
+  writeSealedBlobToOpfs,
+  type EncryptedVaultEnvelope,
+} from './secureVault';
+
+interface SealedBookRow {
+  id: string;
+  lastReadAt: number | null;
+  addedAt: number;
+  sealed: EncryptedVaultEnvelope;
+}
+
+interface SealedBlobRow {
+  id: string; // Opaque key `rvx_blob_<uuid>.dat` (never real title or `.pdf`)
+  sealed?: EncryptedVaultEnvelope;
+  blob?: Blob; // Legacy unencrypted fallback only for transparent migration
+  storedInOpfs?: boolean;
+}
+
+interface SealedPreferencesRow {
+  key: string;
+  sealed: EncryptedVaultEnvelope;
+}
+
+interface SealedGlossaryRow {
+  id: string;
+  bookId: string;
+  sealed: EncryptedVaultEnvelope;
+}
+
+interface SealedAnnotationRow {
+  id: string;
+  bookId: string;
+  sealed: EncryptedVaultEnvelope;
+}
 
 interface RobVoxDBSchema extends DBSchema {
   books: {
     key: string;
-    value: BookRecord;
+    value: BookRecord | SealedBookRow;
     indexes: { 'by-lastReadAt': number; 'by-addedAt': number };
   };
   pdfBlobs: {
     key: string;
-    value: BookBlobRecord;
+    value: SealedBlobRow;
   };
   preferences: {
     key: string;
-    value: UserPreferences & { key: string };
+    value:
+      | (UserPreferences & { key: string })
+      | (AppConsentRecord & { key: string })
+      | SealedPreferencesRow;
   };
   voicePacks: {
     key: string;
@@ -40,14 +94,20 @@ interface RobVoxDBSchema extends DBSchema {
   };
   glossary: {
     key: string;
-    value: GlossaryEntry;
+    value: GlossaryEntry | SealedGlossaryRow;
+    indexes: { 'by-bookId': string };
+  };
+  annotations: {
+    key: string;
+    value: PdfAnnotationRecord | SealedAnnotationRow;
     indexes: { 'by-bookId': string };
   };
 }
 
 const DB_NAME = 'robvox-local-db';
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 const PREFS_KEY = 'user-preferences';
+const CONSENT_KEY = 'app-consent';
 
 let dbPromise: Promise<IDBPDatabase<RobVoxDBSchema>> | null = null;
 
@@ -80,10 +140,23 @@ function getDb(): Promise<IDBPDatabase<RobVoxDBSchema>> {
           const glossaryStore = db.createObjectStore('glossary', { keyPath: 'id' });
           glossaryStore.createIndex('by-bookId', 'bookId');
         }
+        if (!db.objectStoreNames.contains('annotations')) {
+          const annotationsStore = db.createObjectStore('annotations', { keyPath: 'id' });
+          annotationsStore.createIndex('by-bookId', 'bookId');
+        }
       },
     });
   }
   return dbPromise;
+}
+
+function isSealedRow(row: unknown): row is { sealed: EncryptedVaultEnvelope } {
+  return (
+    typeof row === 'object' &&
+    row !== null &&
+    'sealed' in row &&
+    isEncryptedVaultEnvelope((row as { sealed?: unknown }).sealed)
+  );
 }
 
 export async function requestPersistentStorage(): Promise<boolean> {
@@ -135,8 +208,17 @@ export async function getPreferences(): Promise<UserPreferences> {
     const db = await getDb();
     const record = await db.get('preferences', PREFS_KEY);
     if (!record) return { ...DEFAULT_PREFERENCES };
-    const { key: _ignored, ...prefs } = record;
-    return { ...DEFAULT_PREFERENCES, ...prefs };
+
+    if (isSealedRow(record)) {
+      const unsealed = await unsealJsonRecordFromVault<UserPreferences>(record.sealed);
+      return unsealed ? { ...DEFAULT_PREFERENCES, ...unsealed } : { ...DEFAULT_PREFERENCES };
+    }
+
+    // Transparent migration for legacy unencrypted preferences
+    const { key: _ignored, ...legacyPrefs } = record as UserPreferences & { key: string };
+    const merged = { ...DEFAULT_PREFERENCES, ...legacyPrefs };
+    void savePreferences(merged).catch(() => undefined);
+    return merged;
   } catch {
     return { ...DEFAULT_PREFERENCES };
   }
@@ -144,49 +226,185 @@ export async function getPreferences(): Promise<UserPreferences> {
 
 export async function savePreferences(prefs: UserPreferences): Promise<void> {
   const db = await getDb();
+  const sealed = await sealJsonRecordForVault(prefs, 'rvx_prefs.dat');
+  if (sealed) {
+    await db.put('preferences', { key: PREFS_KEY, sealed });
+    return;
+  }
   await db.put('preferences', { ...prefs, key: PREFS_KEY });
+}
+
+export async function getConsentRecord(): Promise<AppConsentRecord | null> {
+  try {
+    const db = await getDb();
+    const record = await db.get('preferences', CONSENT_KEY);
+    if (!record) return null;
+    if (isSealedRow(record)) {
+      return await unsealJsonRecordFromVault<AppConsentRecord>(record.sealed);
+    }
+    if ('accepted' in record && 'policyVersion' in record) {
+      const { key: _ignored, ...plain } = record as AppConsentRecord & { key: string };
+      return plain;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveConsentRecord(record: AppConsentRecord): Promise<void> {
+  const db = await getDb();
+  const sealed = await sealJsonRecordForVault(record, 'rvx_consent.dat');
+  if (sealed) {
+    await db.put('preferences', { key: CONSENT_KEY, sealed });
+    return;
+  }
+  await db.put('preferences', { ...record, key: CONSENT_KEY });
 }
 
 export async function getAllBooks(): Promise<BookRecord[]> {
   const db = await getDb();
-  return db.getAll('books');
+  const rows = await db.getAll('books');
+  const results: BookRecord[] = [];
+  const legacyToMigrate: BookRecord[] = [];
+
+  for (const row of rows) {
+    if (isSealedRow(row)) {
+      const unsealed = await unsealJsonRecordFromVault<BookRecord>(row.sealed);
+      if (unsealed) {
+        results.push(unsealed);
+      }
+    } else if (row && typeof row === 'object' && 'title' in row) {
+      const legacyBook = row as BookRecord;
+      results.push(legacyBook);
+      legacyToMigrate.push(legacyBook);
+    }
+  }
+
+  // Transparently encrypt any legacy plaintext book metadata in the background
+  if (legacyToMigrate.length > 0) {
+    void Promise.all(legacyToMigrate.map((b) => updateBook(b))).catch(() => undefined);
+  }
+
+  return results;
 }
 
 export async function getBookBlob(id: string): Promise<Blob | null> {
   const db = await getDb();
-  const record = await db.get('pdfBlobs', id);
-  return record?.blob ?? null;
+  const opaqueKey = buildOpaqueVaultBlobKey(id);
+
+  // 1. Primary path: encrypted opaque record (`rvx_blob_<uuid>.dat`)
+  const opaqueRow = await db.get('pdfBlobs', opaqueKey);
+  if (opaqueRow) {
+    if (opaqueRow.sealed) {
+      return unsealPdfBlobFromVault(opaqueRow.sealed);
+    }
+    if (opaqueRow.storedInOpfs) {
+      const opfsEnv = await readSealedBlobFromOpfs(opaqueKey);
+      if (opfsEnv) {
+        return unsealPdfBlobFromVault(opfsEnv);
+      }
+    }
+    if (opaqueRow.blob) {
+      return opaqueRow.blob;
+    }
+  }
+
+  // 2. Fallback check in OPFS directly
+  const opfsFallback = await readSealedBlobFromOpfs(opaqueKey);
+  if (opfsFallback) {
+    return unsealPdfBlobFromVault(opfsFallback);
+  }
+
+  // 3. Transparent migration path for legacy unencrypted blobs keyed by raw book.id
+  const legacyRow = await db.get('pdfBlobs', id);
+  if (legacyRow?.blob) {
+    const legacyBlob = legacyRow.blob;
+    void (async () => {
+      try {
+        const sealed = await sealPdfBlobForVault(id, legacyBlob);
+        if (sealed.envelope) {
+          const tx = db.transaction('pdfBlobs', 'readwrite');
+          await tx.store.put({ id: sealed.opaqueKey, sealed: sealed.envelope });
+          await tx.store.delete(id);
+          await tx.done;
+        }
+      } catch {
+        // Keep legacy row intact if background migration fails
+      }
+    })();
+    return legacyBlob;
+  }
+
+  return null;
+}
+
+async function buildStoredBookRow(book: BookRecord): Promise<BookRecord | SealedBookRow> {
+  const sealed = await sealJsonRecordForVault(book, `rvx_meta_${book.id}.dat`);
+  if (sealed) {
+    return {
+      id: book.id,
+      lastReadAt: book.lastReadAt,
+      addedAt: book.addedAt,
+      sealed,
+    };
+  }
+  return book;
 }
 
 export async function saveBookWithBlob(book: BookRecord, blob: Blob): Promise<void> {
   await requestPersistentStorage();
   const db = await getDb();
+  const [storedBookRow, sealedBlob] = await Promise.all([
+    buildStoredBookRow(book),
+    sealPdfBlobForVault(book.id, blob),
+  ]);
+
+  let blobRow: SealedBlobRow;
+  if (sealedBlob.envelope) {
+    // Store encrypted binary in OPFS when available and keep sealed envelope in private IndexedDB
+    const savedInOpfs = await writeSealedBlobToOpfs(sealedBlob.opaqueKey, sealedBlob.envelope);
+    blobRow = savedInOpfs
+      ? { id: sealedBlob.opaqueKey, sealed: sealedBlob.envelope, storedInOpfs: true }
+      : { id: sealedBlob.opaqueKey, sealed: sealedBlob.envelope };
+  } else {
+    blobRow = { id: sealedBlob.opaqueKey, blob: sealedBlob.fallbackBlob ?? blob };
+  }
+
   const tx = db.transaction(['books', 'pdfBlobs'], 'readwrite');
   await Promise.all([
-    tx.objectStore('books').put(book),
-    tx.objectStore('pdfBlobs').put({ id: book.id, blob }),
+    tx.objectStore('books').put(storedBookRow),
+    tx.objectStore('pdfBlobs').put(blobRow),
     tx.done,
   ]);
 }
 
 export async function updateBook(book: BookRecord): Promise<void> {
   const db = await getDb();
-  await db.put('books', book);
+  const storedRow = await buildStoredBookRow(book);
+  await db.put('books', storedRow);
 }
 
 export async function deleteBook(id: string): Promise<void> {
   const db = await getDb();
-  const tx = db.transaction(['books', 'pdfBlobs', 'glossary'], 'readwrite');
-  const glossaryKeys = await tx.objectStore('glossary').index('by-bookId').getAllKeys(id);
+  const opaqueKey = buildOpaqueVaultBlobKey(id);
+  const tx = db.transaction(['books', 'pdfBlobs', 'glossary', 'annotations'], 'readwrite');
+  const [glossaryKeys, annotationKeys] = await Promise.all([
+    tx.objectStore('glossary').index('by-bookId').getAllKeys(id),
+    tx.objectStore('annotations').index('by-bookId').getAllKeys(id),
+  ]);
   await Promise.all([
     tx.objectStore('books').delete(id),
-    tx.objectStore('pdfBlobs').delete(id),
+    tx.objectStore('pdfBlobs').delete(opaqueKey),
+    tx.objectStore('pdfBlobs').delete(id), // Remove legacy unencrypted key if present
     ...glossaryKeys.map((key) => tx.objectStore('glossary').delete(key)),
+    ...annotationKeys.map((key) => tx.objectStore('annotations').delete(key)),
     tx.done,
   ]);
+  await deleteSealedBlobFromOpfs(opaqueKey);
 }
 
-// Etapa 2: Offline Voice Packs
+// Offline Voice Packs (metadata only; model files reside in origin-private OPFS/Cache)
 export async function getAllVoicePacks(): Promise<VoicePackRecord[]> {
   const db = await getDb();
   return db.getAll('voicePacks');
@@ -213,7 +431,7 @@ export async function clearAllVoicePacks(): Promise<void> {
   await db.clear('voicePacks');
 }
 
-// Etapa 3: Translation Cache (keyed by PDF hash + language pair + sentence hash)
+// Translation Cache (keyed by PDF hash + language pair + sentence hash)
 export async function getCachedTranslation(
   cacheKey: string
 ): Promise<TranslationCacheRecord | undefined> {
@@ -243,7 +461,7 @@ export async function clearTranslationCache(): Promise<void> {
   await db.clear('translations');
 }
 
-// Etapa 3: Offline Translation Model Packs
+// Offline Translation Model Packs
 export async function getAllTranslationPacks(): Promise<TranslationModelPackRecord[]> {
   const db = await getDb();
   return db.getAll('translationPacks');
@@ -265,20 +483,40 @@ export async function clearAllTranslationPacks(): Promise<void> {
   await db.clear('translationPacks');
 }
 
-// Etapa 3: Document Glossary & Notes
+// Document Glossary & Notes (encrypted at rest with transparent legacy read)
+async function unsealGlossaryRows(rows: Array<GlossaryEntry | SealedGlossaryRow>): Promise<GlossaryEntry[]> {
+  const entries: GlossaryEntry[] = [];
+  for (const row of rows) {
+    if (isSealedRow(row)) {
+      const entry = await unsealJsonRecordFromVault<GlossaryEntry>(row.sealed);
+      if (entry) entries.push(entry);
+    } else if (row && typeof row === 'object' && 'sourceText' in row) {
+      entries.push(row as GlossaryEntry);
+    }
+  }
+  return entries;
+}
+
 export async function getAllGlossaryEntries(): Promise<GlossaryEntry[]> {
   const db = await getDb();
-  return db.getAll('glossary');
+  const rows = await db.getAll('glossary');
+  return unsealGlossaryRows(rows);
 }
 
 export async function getGlossaryByBook(bookId: string): Promise<GlossaryEntry[]> {
   const db = await getDb();
-  const entries = await db.getAllFromIndex('glossary', 'by-bookId', bookId);
+  const rows = await db.getAllFromIndex('glossary', 'by-bookId', bookId);
+  const entries = await unsealGlossaryRows(rows);
   return entries.sort((a, b) => b.createdAt - a.createdAt);
 }
 
 export async function saveGlossaryEntry(entry: GlossaryEntry): Promise<void> {
   const db = await getDb();
+  const sealed = await sealJsonRecordForVault(entry, `rvx_note_${entry.id}.dat`);
+  if (sealed) {
+    await db.put('glossary', { id: entry.id, bookId: entry.bookId, sealed });
+    return;
+  }
   await db.put('glossary', entry);
 }
 
@@ -291,3 +529,51 @@ export async function clearAllGlossaryEntries(): Promise<void> {
   const db = await getDb();
   await db.clear('glossary');
 }
+
+// PDF Highlights & Clickable Notes (encrypted inside vault, auto-cleaned when deleting a PDF)
+async function unsealAnnotationRows(
+  rows: Array<PdfAnnotationRecord | SealedAnnotationRow>
+): Promise<PdfAnnotationRecord[]> {
+  const items: PdfAnnotationRecord[] = [];
+  for (const row of rows) {
+    if (isSealedRow(row)) {
+      const record = await unsealJsonRecordFromVault<PdfAnnotationRecord>(row.sealed);
+      if (record) items.push(record);
+    } else if (row && typeof row === 'object' && 'selectedText' in row) {
+      items.push(row as PdfAnnotationRecord);
+    }
+  }
+  return items;
+}
+
+export async function getAnnotationsByBook(bookId: string): Promise<PdfAnnotationRecord[]> {
+  const db = await getDb();
+  const rows = await db.getAllFromIndex('annotations', 'by-bookId', bookId);
+  const items = await unsealAnnotationRows(rows);
+  return items.sort((a, b) =>
+    a.pageNumber !== b.pageNumber ? a.pageNumber - b.pageNumber : a.createdAt - b.createdAt
+  );
+}
+
+export async function saveAnnotation(record: PdfAnnotationRecord): Promise<void> {
+  const db = await getDb();
+  const sealed = await sealJsonRecordForVault(record, `rvx_hl_${record.id}.dat`);
+  if (sealed) {
+    await db.put('annotations', { id: record.id, bookId: record.bookId, sealed });
+    return;
+  }
+  await db.put('annotations', record);
+}
+
+export async function deleteAnnotation(id: string): Promise<void> {
+  const db = await getDb();
+  await db.delete('annotations', id);
+}
+
+export async function deleteAnnotationsByBook(bookId: string): Promise<void> {
+  const db = await getDb();
+  const tx = db.transaction('annotations', 'readwrite');
+  const keys = await tx.store.index('by-bookId').getAllKeys(bookId);
+  await Promise.all([...keys.map((key) => tx.store.delete(key)), tx.done]);
+}
+

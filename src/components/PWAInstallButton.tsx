@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Download, Smartphone, WifiOff } from 'lucide-react';
 import { useAppInstall } from '../contexts/AppInstallContext';
+import { useI18n } from '../contexts/I18nContext';
 
 export function useOnlineStatus() {
   const [isOnline, setIsOnline] = useState(
@@ -33,6 +34,7 @@ interface PWAInstallButtonProps {
  */
 export function PWAInstallButton({ variant = 'header' }: PWAInstallButtonProps) {
   const { isInstalled, isPrompting, shouldShowBanner, triggerInstall } = useAppInstall();
+  const { t } = useI18n();
 
   // Never show install UI when already running installed in standalone mode
   if (isInstalled) {
@@ -50,12 +52,12 @@ export function PWAInstallButton({ variant = 'header' }: PWAInstallButtonProps) 
         type="button"
         disabled={isPrompting}
         onClick={() => void triggerInstall()}
-        aria-label="Instalar aplicativo RobVox no aparelho"
+        aria-label={t('installBtn')}
         data-testid="header-install-button"
         className="hidden md:inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3.5 rounded-2xl border border-rv-border bg-rv-surface text-xs font-semibold text-rv-text hover:bg-rv-hover active:scale-95 transition-transform whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
       >
         <Download className="w-4 h-4 shrink-0 text-rv-accent" aria-hidden="true" />
-        <span>Instalar aplicativo</span>
+        <span>{t('installBtn')}</span>
       </button>
     );
   }
@@ -69,13 +71,14 @@ export function PWAInstallButton({ variant = 'header' }: PWAInstallButtonProps) 
       className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-2xl rv-brand-cta text-xs font-semibold active:scale-95 transition-transform whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
     >
       <Smartphone className="w-4 h-4 shrink-0" aria-hidden="true" />
-      <span>{isPrompting ? 'Abrindo...' : 'Instalar no aparelho'}</span>
+      <span>{isPrompting ? t('installBtnOpening') : t('installInDevice')}</span>
     </button>
   );
 }
 
 export function OfflineIndicator() {
   const isOnline = useOnlineStatus();
+  const { t } = useI18n();
   if (isOnline) return null;
 
   return (
@@ -85,7 +88,7 @@ export function OfflineIndicator() {
       className="fixed top-16 md:top-5 right-4 z-40 inline-flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-rv-elevated border border-rv-warning/40 text-rv-warning text-xs font-semibold rv-float-shadow select-none"
     >
       <WifiOff className="w-4 h-4 shrink-0" aria-hidden="true" />
-      <span>Sem conexão — usando arquivos do aparelho</span>
+      <span>{t('shelfOfflineBanner')}</span>
     </div>
   );
 }

@@ -12,6 +12,7 @@ import { BottomSheet } from '../components/BottomSheet';
 import { InstallGateModal } from '../components/InstallGateModal';
 import { PlusLimitModal } from '../components/PlusLimitModal';
 import { RobVoxLogo } from '../components/RobVoxLogo';
+import { useI18n } from './I18nContext';
 import {
   clearCapturedInstallPrompt,
   getCapturedInstallPrompt,
@@ -33,12 +34,14 @@ import {
   INSTALLED_IMPORTS_STORAGE_KEY,
   PLAN_STATUS_STORAGE_KEY,
   evaluateImportAccess,
+  evaluatePlusVoiceAccess,
   getInstalledFreeUsage,
   parseImportCounter,
   parsePlanStatus,
   type ImportAccessEvaluation,
   type InstalledFreeUsageInfo,
   type PlanStatus,
+  type PlusVoiceAccessEvaluation,
 } from '../utils/planLimits';
 
 type GuideKind = 'ios-guide' | 'browser-guide' | null;
@@ -48,6 +51,7 @@ interface AppInstallContextValue {
   hasNativePrompt: boolean;
   platform: InstallPlatform;
   planStatus: PlanStatus;
+  plusVoiceAccess: PlusVoiceAccessEvaluation;
   shouldShowBanner: boolean;
   isPrompting: boolean;
   browserImportsCount: number;
@@ -116,7 +120,20 @@ function readStoredPlanStatus(): PlanStatus {
   }
 }
 
-export function AppInstallProvider({ children }: { children: ReactNode }) {
+interface AppInstallProviderProps {
+  children: ReactNode;
+  hasValidConsent?: boolean;
+  onRequestInstallConsent?: () => Promise<boolean>;
+  onAppInstalled?: () => void;
+}
+
+export function AppInstallProvider({
+  children,
+  hasValidConsent = true,
+  onRequestInstallConsent,
+  onAppInstalled,
+}: AppInstallProviderProps) {
+  const { t } = useI18n();
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(() =>
     getCapturedInstallPrompt()
   );
@@ -151,6 +168,7 @@ export function AppInstallProvider({ children }: { children: ReactNode }) {
       setActiveGuide(null);
       setInstallGateOpen(false);
       clearCapturedInstallPrompt();
+      onAppInstalled?.();
     };
 
     const standaloneQuery =
@@ -162,6 +180,7 @@ export function AppInstallProvider({ children }: { children: ReactNode }) {
         setIsInstalled(true);
         setActiveGuide(null);
         setInstallGateOpen(false);
+        onAppInstalled?.();
       }
     };
 
@@ -177,7 +196,7 @@ export function AppInstallProvider({ children }: { children: ReactNode }) {
         standaloneQuery.removeEventListener('change', handleDisplayModeChange);
       }
     };
-  }, []);
+  }, [onAppInstalled]);
 
   const dismissBanner = useCallback(() => {
     const until = computeDismissUntilTimestamp(Date.now());
@@ -259,6 +278,11 @@ export function AppInstallProvider({ children }: { children: ReactNode }) {
       return 'accepted';
     }
 
+    if (!hasValidConsent && onRequestInstallConsent) {
+      const confirmed = await onRequestInstallConsent();
+      if (!confirmed) return 'dismissed';
+    }
+
     const currentPrompt = deferredPrompt ?? getCapturedInstallPrompt();
     const action = resolveInstallClickAction({
       hasDeferredPrompt: Boolean(currentPrompt),
@@ -275,6 +299,7 @@ export function AppInstallProvider({ children }: { children: ReactNode }) {
         if (choice.outcome === 'accepted') {
           setIsInstalled(true);
           setInstallGateOpen(false);
+          onAppInstalled?.();
           return 'accepted';
         }
         return 'dismissed';
@@ -286,10 +311,15 @@ export function AppInstallProvider({ children }: { children: ReactNode }) {
     }
 
     return action === 'ios-guide' ? 'ios-guide' : 'browser-guide';
-  }, [deferredPrompt, isInstalled, platform]);
+  }, [deferredPrompt, hasValidConsent, isInstalled, onAppInstalled, onRequestInstallConsent, platform]);
 
   const triggerInstall = useCallback(async (): Promise<boolean> => {
     if (isInstalled) return true;
+
+    if (!hasValidConsent && onRequestInstallConsent) {
+      const confirmed = await onRequestInstallConsent();
+      if (!confirmed) return false;
+    }
 
     const currentPrompt = deferredPrompt ?? getCapturedInstallPrompt();
     const action = resolveInstallClickAction({
@@ -307,6 +337,7 @@ export function AppInstallProvider({ children }: { children: ReactNode }) {
         if (choice.outcome === 'accepted') {
           setIsInstalled(true);
           setInstallGateOpen(false);
+          onAppInstalled?.();
           return true;
         }
         return false;
@@ -320,7 +351,7 @@ export function AppInstallProvider({ children }: { children: ReactNode }) {
 
     setActiveGuide(action === 'ios-guide' ? 'ios-guide' : 'browser-guide');
     return false;
-  }, [deferredPrompt, isInstalled, platform]);
+  }, [deferredPrompt, hasValidConsent, isInstalled, onAppInstalled, onRequestInstallConsent, platform]);
 
   const shouldShowBanner = useMemo(
     () =>
@@ -342,12 +373,18 @@ export function AppInstallProvider({ children }: { children: ReactNode }) {
     [installedImportsCount, isInstalled, planStatus]
   );
 
+  const plusVoiceAccess = useMemo(
+    () => evaluatePlusVoiceAccess({ planStatus }),
+    [planStatus]
+  );
+
   const value = useMemo<AppInstallContextValue>(
     () => ({
       isInstalled,
       hasNativePrompt: Boolean(deferredPrompt),
       platform,
       planStatus,
+      plusVoiceAccess,
       shouldShowBanner,
       isPrompting,
       browserImportsCount,
@@ -381,6 +418,7 @@ export function AppInstallProvider({ children }: { children: ReactNode }) {
       planStatus,
       platform,
       plusLimitOpen,
+      plusVoiceAccess,
       recordSuccessfulImport,
       shouldShowBanner,
       triggerInstall,
@@ -409,10 +447,10 @@ export function AppInstallProvider({ children }: { children: ReactNode }) {
         onClose={() => setActiveGuide(null)}
         title={
           activeGuide === 'ios-guide'
-            ? 'Instalar no iPhone ou iPad'
-            : 'Instalar o RobVox no aparelho'
+            ? t('installGuideTitleIos')
+            : t('installGuideTitleBrowser')
         }
-        subtitle="Acesso rápido direto da tela inicial, mesmo sem internet"
+        subtitle={t('installGuideSubtitle')}
         maxWidthClass="md:max-w-md"
       >
         <div
@@ -426,7 +464,7 @@ export function AppInstallProvider({ children }: { children: ReactNode }) {
             <div className="min-w-0">
               <p className="text-sm font-bold rv-brand-text-gradient">RobVox</p>
               <p className="text-xs text-[#D1D5DB] leading-snug">
-                Abre em tela cheia com seus livros e áudios sempre à mão.
+                {t('installGuideBannerDesc')}
               </p>
             </div>
           </div>
@@ -438,8 +476,7 @@ export function AppInstallProvider({ children }: { children: ReactNode }) {
                   <Share className="w-4 h-4" aria-hidden="true" />
                 </span>
                 <p className="text-sm text-rv-text leading-relaxed pt-1">
-                  <strong className="font-semibold">1.</strong> Toque no ícone{' '}
-                  <strong className="font-semibold">Compartilhar</strong> na barra do Safari.
+                  <strong className="font-semibold">1.</strong> {t('installGuideIosStep1')}
                 </p>
               </li>
               <li className="flex items-start gap-3 p-3.5 rounded-2xl bg-rv-surface border border-rv-border">
@@ -447,11 +484,7 @@ export function AppInstallProvider({ children }: { children: ReactNode }) {
                   <PlusSquare className="w-4 h-4" aria-hidden="true" />
                 </span>
                 <p className="text-sm text-rv-text leading-relaxed pt-1">
-                  <strong className="font-semibold">2.</strong> Escolha{' '}
-                  <strong className="font-semibold">
-                    &ldquo;Adicionar à Tela de Início&rdquo;
-                  </strong>
-                  .
+                  <strong className="font-semibold">2.</strong> {t('installGuideIosStep2')}
                 </p>
               </li>
             </ol>
@@ -462,8 +495,7 @@ export function AppInstallProvider({ children }: { children: ReactNode }) {
                   <MoreVertical className="w-4 h-4" aria-hidden="true" />
                 </span>
                 <p className="text-sm text-rv-text leading-relaxed pt-1">
-                  <strong className="font-semibold">1.</strong> Toque no menu do navegador{' '}
-                  <strong className="font-semibold">(⋮)</strong> no canto da tela.
+                  <strong className="font-semibold">1.</strong> {t('installGuideBrowserStep1')}
                 </p>
               </li>
               <li className="flex items-start gap-3 p-3.5 rounded-2xl bg-rv-surface border border-rv-border">
@@ -471,17 +503,14 @@ export function AppInstallProvider({ children }: { children: ReactNode }) {
                   <Download className="w-4 h-4" aria-hidden="true" />
                 </span>
                 <p className="text-sm text-rv-text leading-relaxed pt-1">
-                  <strong className="font-semibold">2.</strong> Escolha{' '}
-                  <strong className="font-semibold">&ldquo;Instalar aplicativo&rdquo;</strong> ou{' '}
-                  <strong className="font-semibold">&ldquo;Adicionar à tela inicial&rdquo;</strong>.
+                  <strong className="font-semibold">2.</strong> {t('installGuideBrowserStep2')}
                 </p>
               </li>
             </ol>
           )}
 
           <p className="text-xs text-rv-muted leading-relaxed">
-            Depois de instalado, o ícone oficial do RobVox fica na sua tela inicial e seus arquivos
-            continuam disponíveis mesmo sem conexão.
+            {t('installGuideFooter')}
           </p>
 
           <button
@@ -490,7 +519,7 @@ export function AppInstallProvider({ children }: { children: ReactNode }) {
             data-testid="install-guide-close"
             className="w-full min-h-[46px] rounded-2xl rv-brand-cta text-sm font-semibold active:scale-[0.98] transition-transform cursor-pointer"
           >
-            Entendi
+            {t('commonUnderstood')}
           </button>
         </div>
       </BottomSheet>

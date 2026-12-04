@@ -31,9 +31,6 @@ export default defineConfig(() => {
     worker: {
       format: 'es' as const,
     },
-    optimizeDeps: {
-      exclude: ['@huggingface/transformers'],
-    },
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),

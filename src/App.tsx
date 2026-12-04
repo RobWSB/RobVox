@@ -1,3 +1,10 @@
+/**
+ * RobVox — Aplicativo de Leitura e Narração
+ * Autor, Programador e Proprietário: Robert Wagner Santos Barbosa
+ * Produzido em: Dezembro de 2026
+ * Copyright (c) 2026 Robert Wagner Santos Barbosa. Todos os direitos reservados.
+ */
+
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { LibraryView } from './components/LibraryView';
 import { ReaderView } from './components/ReaderView';
@@ -6,6 +13,9 @@ import { AppShellNav, type AppNavTab } from './components/AppShellNav';
 import { FloatingMiniPlayer } from './components/FloatingMiniPlayer';
 import { InstallBanner } from './components/InstallBanner';
 import { InteractiveTutorialModal } from './components/InteractiveTutorialModal';
+import { PermissionsConsentModal } from './components/PermissionsConsentModal';
+import { SplashScreen } from './components/SplashScreen';
+import { CameraReaderModal } from './components/CameraReaderModal';
 import { ToastHost, type ToastMessage } from './components/ToastHost';
 import {
   readSeenFlag,
@@ -13,6 +23,7 @@ import {
   writeSeenFlag,
 } from './utils/onboardingState';
 import { AppInstallProvider, useAppInstall } from './contexts/AppInstallContext';
+import { I18nProvider, useI18n } from './contexts/I18nContext';
 import { TranslationProvider } from './contexts/TranslationContext';
 import { TTSProvider, useTTS } from './contexts/TTSContext';
 import {
@@ -26,6 +37,7 @@ import {
   getAllTranslationPacks,
   getAllVoicePacks,
   getBookBlob,
+  getConsentRecord,
   getPreferences,
   getStorageSummary,
   getTranslationCacheCount,
@@ -54,6 +66,12 @@ import {
   validatePdfMagicBytes,
 } from './utils/security';
 import { calculateProgressPercent } from './utils/libraryFilters';
+import { isConsentValid, type AppConsentRecord } from './utils/consentPolicy';
+import {
+  uiLanguageToTranslationTarget,
+  type AppLanguagePreference,
+  type SupportedUiLanguage,
+} from './utils/i18n';
 import {
   DEFAULT_PREFERENCES,
   type BookRecord,
@@ -68,6 +86,15 @@ function createBookId(): string {
   return `book-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 }
 
+function isAutostartBypassEnabled(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return new URLSearchParams(window.location.search).get('autostart') === '1';
+  } catch {
+    return false;
+  }
+}
+
 interface RobVoxShellProps {
   preferences: UserPreferences;
   books: BookRecord[];
@@ -77,6 +104,9 @@ interface RobVoxShellProps {
   activeReader: { book: BookRecord; blob: Blob; autoPlay?: boolean } | null;
   settingsOpen: boolean;
   tutorialOpen: boolean;
+  splashVisible: boolean;
+  consentModalMode: 'onboarding' | 'install' | null;
+  consentRecord: AppConsentRecord | null;
   storageSummary: StorageSummary;
   cacheCounts: SelectiveCacheCounts;
   onDismissToast: () => void;
@@ -116,6 +146,9 @@ function RobVoxShell({
   activeReader,
   settingsOpen,
   tutorialOpen,
+  splashVisible,
+  consentModalMode,
+  consentRecord,
   storageSummary,
   cacheCounts,
   onDismissToast,
@@ -141,6 +174,8 @@ function RobVoxShell({
   const tts = useTTS();
   const appInstall = useAppInstall();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [cameraReaderOpen, setCameraReaderOpen] = useState(false);
+  const [cameraConsentAcknowledged, setCameraConsentAcknowledged] = useState(false);
 
   // Floating Mini-Player shows on the Shelf whenever a narration session is playing or paused
   const miniPlayerBook =
@@ -153,6 +188,9 @@ function RobVoxShell({
     !miniPlayerBook &&
     !settingsOpen &&
     !tutorialOpen &&
+    !cameraReaderOpen &&
+    !splashVisible &&
+    !consentModalMode &&
     !loadingLibrary &&
     !appInstall.installGateOpen &&
     !appInstall.plusLimitOpen &&
@@ -294,6 +332,7 @@ function RobVoxShell({
             }
             onChangeViewMode={(libraryView) => onUpdatePreferences({ libraryView })}
             onOpenTutorial={onOpenTutorial}
+            onOpenCameraReader={() => setCameraReaderOpen(true)}
           />
 
           {/* Spotify-style Floating Mini-Player when returning to Shelf with active/paused audio */}
@@ -336,6 +375,7 @@ function RobVoxShell({
         storage={storageSummary}
         booksCount={books.length}
         cacheCounts={cacheCounts}
+        consentRecord={consentRecord}
         onUpdatePreferences={onUpdatePreferences}
         onRefreshStorage={() => void onRefreshStorage()}
         onRequestPersistence={() => void onRequestPersistence()}
@@ -350,12 +390,45 @@ function RobVoxShell({
 
       <InteractiveTutorialModal open={tutorialOpen} onClose={onCloseTutorial} />
 
+      <CameraReaderModal
+        open={cameraReaderOpen}
+        consentAcknowledged={cameraConsentAcknowledged}
+        onAcknowledgeConsent={() => setCameraConsentAcknowledged(true)}
+        onClose={() => setCameraReaderOpen(false)}
+      />
+
       <ToastHost
         toast={toast}
         onDismiss={onDismissToast}
         elevatedAboveMiniPlayer={Boolean(miniPlayerBook) || Boolean(activeReader)}
       />
     </>
+  );
+}
+
+/**
+ * Bridge inside I18nProvider so AppInstallProvider's `appinstalled` event re-runs device language detection.
+ */
+function InstallBridge({
+  hasValidConsent,
+  onRequestInstallConsent,
+  children,
+}: {
+  hasValidConsent: boolean;
+  onRequestInstallConsent: () => Promise<boolean>;
+  children: React.ReactNode;
+}) {
+  const { refreshDeviceLanguage } = useI18n();
+  return (
+    <AppInstallProvider
+      hasValidConsent={hasValidConsent}
+      onRequestInstallConsent={onRequestInstallConsent}
+      onAppInstalled={() => {
+        refreshDeviceLanguage();
+      }}
+    >
+      {children}
+    </AppInstallProvider>
   );
 }
 
@@ -366,6 +439,11 @@ export default function App() {
   const [importing, setImporting] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
+  const [splashVisible, setSplashVisible] = useState<boolean>(() => !isAutostartBypassEnabled());
+  const [consentRecord, setConsentRecord] = useState<AppConsentRecord | null>(null);
+  const [consentModalMode, setConsentModalMode] = useState<'onboarding' | 'install' | null>(null);
+  const installConsentResolverRef = useRef<((confirmed: boolean) => void) | null>(null);
+
   const [activeReader, setActiveReader] = useState<{
     book: BookRecord;
     blob: Blob;
@@ -373,7 +451,7 @@ export default function App() {
   } | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [tutorialOpen, setTutorialOpen] = useState(false);
-  const tutorialAutoCheckedRef = useRef(false);
+  const onboardingCheckedRef = useRef(false);
   const [storageSummary, setStorageSummary] = useState<StorageSummary>({
     usageBytes: 0,
     quotaBytes: 0,
@@ -388,14 +466,36 @@ export default function App() {
     glossary: 0,
   });
 
-  // Show the interactive tutorial automatically once on the very first launch
+  const hasValidConsent = isConsentValid(consentRecord);
+
+  // Strict first-visit sequence: SplashScreen -> Permissions/Consent (if needed) -> Tutorial (if needed) -> Estante
   useEffect(() => {
-    if (loadingLibrary || tutorialAutoCheckedRef.current) return;
-    tutorialAutoCheckedRef.current = true;
+    if (splashVisible || loadingLibrary || onboardingCheckedRef.current) return;
+    onboardingCheckedRef.current = true;
+
+    if (isAutostartBypassEnabled()) {
+      return;
+    }
+
+    if (!isConsentValid(consentRecord)) {
+      setConsentModalMode('onboarding');
+      return;
+    }
+
     if (!readSeenFlag(TUTORIAL_SEEN_STORAGE_KEY)) {
       setTutorialOpen(true);
     }
-  }, [loadingLibrary]);
+  }, [splashVisible, loadingLibrary, consentRecord]);
+
+  const handleRequestInstallConsent = useCallback((): Promise<boolean> => {
+    if (isConsentValid(consentRecord)) {
+      return Promise.resolve(true);
+    }
+    return new Promise<boolean>((resolve) => {
+      installConsentResolverRef.current = resolve;
+      setConsentModalMode('install');
+    });
+  }, [consentRecord]);
 
   const handleCloseTutorial = useCallback(() => {
     writeSeenFlag(TUTORIAL_SEEN_STORAGE_KEY, true);
@@ -443,6 +543,67 @@ export default function App() {
       const next = { ...prev, ...patch };
       void savePreferences(next);
       return next;
+    });
+  }, []);
+
+  const handleConsentConfirmed = useCallback(
+    (record: AppConsentRecord) => {
+      const previousMode = consentModalMode;
+      setConsentRecord(record);
+      setConsentModalMode(null);
+      void refreshStorage();
+
+      if (installConsentResolverRef.current) {
+        installConsentResolverRef.current(true);
+        installConsentResolverRef.current = null;
+      }
+
+      if (
+        previousMode === 'onboarding' &&
+        !isAutostartBypassEnabled() &&
+        !readSeenFlag(TUTORIAL_SEEN_STORAGE_KEY)
+      ) {
+        setTutorialOpen(true);
+      }
+    },
+    [consentModalMode, refreshStorage]
+  );
+
+  const handleConsentCanceled = useCallback(() => {
+    setConsentModalMode(null);
+    if (installConsentResolverRef.current) {
+      installConsentResolverRef.current(false);
+      installConsentResolverRef.current = null;
+    }
+  }, []);
+
+  const handleChangeUiLanguage = useCallback(
+    (next: AppLanguagePreference) => {
+      setPreferences((prev) => {
+        const patch: Partial<UserPreferences> = { uiLanguage: next };
+        if (next !== 'auto' && !prev.translationTargetManuallySet) {
+          patch.translationTargetLang = uiLanguageToTranslationTarget(next);
+        }
+        const updated = { ...prev, ...patch };
+        void savePreferences(updated);
+        return updated;
+      });
+    },
+    []
+  );
+
+  const handleDetectedDeviceLanguage = useCallback((detected: SupportedUiLanguage) => {
+    setPreferences((prev) => {
+      if (prev.uiLanguage !== 'auto' || prev.translationTargetManuallySet) {
+        return prev;
+      }
+      const alignedTarget = uiLanguageToTranslationTarget(detected);
+      if (prev.translationTargetLang === alignedTarget) {
+        return prev;
+      }
+      const updated = { ...prev, translationTargetLang: alignedTarget };
+      void savePreferences(updated);
+      return updated;
     });
   }, []);
 
@@ -545,19 +706,21 @@ export default function App() {
     });
   }, [handleImportFiles]);
 
-  // Bootstrap preferences, local library, and first-run starter sample PDFs
+  // Bootstrap preferences, consent record, local library, and first-run starter sample PDFs
   useEffect(() => {
     let active = true;
 
     async function bootstrap() {
       try {
-        const [loadedPrefs, loadedBooks] = await Promise.all([
+        const [loadedPrefs, loadedBooks, loadedConsent] = await Promise.all([
           getPreferences(),
           getAllBooks(),
+          getConsentRecord(),
         ]);
         if (!active) return;
 
         setPreferences(loadedPrefs);
+        setConsentRecord(loadedConsent);
 
         if (!loadedPrefs.seededSamples && loadedBooks.length === 0) {
           const samples = createStarterSamplePdfs();
@@ -645,6 +808,8 @@ export default function App() {
 
       await updateBook(updated);
       setBooks((prev) => prev.map((b) => (b.id === updated.id ? updated : b)));
+      // Release any previous decrypted reader blob reference before mounting the next document
+      setActiveReader(null);
       setActiveReader({ book: updated, blob, autoPlay: options?.autoPlay });
     },
     [showToast]
@@ -716,7 +881,7 @@ export default function App() {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    showToast('success', 'Cópia de segurança exportada com sucesso.');
+    showToast('success', 'Cópia das preferências e progresso salva.');
   }, [preferences, showToast]);
 
   const handleImportBackupFile = useCallback(
@@ -817,50 +982,73 @@ export default function App() {
   }, [refreshStorage]);
 
   return (
-    <AppInstallProvider>
-      <TranslationProvider
-        preferences={preferences}
-        onUpdatePreferences={handleUpdatePreferences}
-        onStorageChanged={() => void refreshStorage()}
+    <I18nProvider
+      languagePreference={preferences.uiLanguage}
+      onChangeLanguagePreference={handleChangeUiLanguage}
+      onDetectedLanguageChange={handleDetectedDeviceLanguage}
+    >
+      <InstallBridge
+        hasValidConsent={hasValidConsent}
+        onRequestInstallConsent={handleRequestInstallConsent}
       >
-      <TTSProvider
-        preferences={preferences}
-        onUpdatePreferences={handleUpdatePreferences}
-        onStorageChanged={() => void refreshStorage()}
-      >
-        <RobVoxShell
+        <TranslationProvider
           preferences={preferences}
-          books={books}
-          loadingLibrary={loadingLibrary}
-          importing={importing}
-          toast={toast}
-          activeReader={activeReader}
-          settingsOpen={settingsOpen}
-          tutorialOpen={tutorialOpen}
-          storageSummary={storageSummary}
-          cacheCounts={cacheCounts}
-          onDismissToast={() => setToast(null)}
-          onShowToast={showToast}
-          onImportFiles={handleImportFiles}
-          onOpenBook={handleOpenBook}
-          onCloseReader={() => setActiveReader(null)}
-          onUpdateBook={handleUpdateBook}
-          onDeleteBook={handleDeleteBook}
-          onReaderProgressChange={handleReaderProgressChange}
-          onReaderBookMetaUpdate={handleReaderBookMetaUpdate}
           onUpdatePreferences={handleUpdatePreferences}
-          onOpenSettings={handleOpenSettings}
-          onCloseSettings={() => setSettingsOpen(false)}
-          onOpenTutorial={handleOpenTutorial}
-          onCloseTutorial={handleCloseTutorial}
-          onRefreshStorage={refreshStorage}
-          onRequestPersistence={handleRequestPersistence}
-          onExportBackup={handleExportBackup}
-          onImportBackupFile={handleImportBackupFile}
-          onClearSelectiveCache={handleClearSelectiveCache}
-        />
-      </TTSProvider>
-    </TranslationProvider>
-    </AppInstallProvider>
+          onStorageChanged={() => void refreshStorage()}
+        >
+          <TTSProvider
+            preferences={preferences}
+            onUpdatePreferences={handleUpdatePreferences}
+            onStorageChanged={() => void refreshStorage()}
+          >
+            <RobVoxShell
+              preferences={preferences}
+              books={books}
+              loadingLibrary={loadingLibrary}
+              importing={importing}
+              toast={toast}
+              activeReader={activeReader}
+              settingsOpen={settingsOpen}
+              tutorialOpen={tutorialOpen}
+              splashVisible={splashVisible}
+              consentModalMode={consentModalMode}
+              consentRecord={consentRecord}
+              storageSummary={storageSummary}
+              cacheCounts={cacheCounts}
+              onDismissToast={() => setToast(null)}
+              onShowToast={showToast}
+              onImportFiles={handleImportFiles}
+              onOpenBook={handleOpenBook}
+              onCloseReader={() => setActiveReader(null)}
+              onUpdateBook={handleUpdateBook}
+              onDeleteBook={handleDeleteBook}
+              onReaderProgressChange={handleReaderProgressChange}
+              onReaderBookMetaUpdate={handleReaderBookMetaUpdate}
+              onUpdatePreferences={handleUpdatePreferences}
+              onOpenSettings={handleOpenSettings}
+              onCloseSettings={() => setSettingsOpen(false)}
+              onOpenTutorial={handleOpenTutorial}
+              onCloseTutorial={handleCloseTutorial}
+              onRefreshStorage={refreshStorage}
+              onRequestPersistence={handleRequestPersistence}
+              onExportBackup={handleExportBackup}
+              onImportBackupFile={handleImportBackupFile}
+              onClearSelectiveCache={handleClearSelectiveCache}
+            />
+
+            {/* Step 1 of Launch Flow: Animated Splash Screen with dynamic time-of-day shimmer greeting */}
+            {splashVisible && <SplashScreen onFinish={() => setSplashVisible(false)} />}
+
+            {/* Step 2 of Launch Flow / Pre-Install Gate: Commercial Permissions & Legal Consent Modal */}
+            <PermissionsConsentModal
+              open={consentModalMode !== null}
+              mode={consentModalMode ?? 'onboarding'}
+              onConfirmed={handleConsentConfirmed}
+              onCancel={consentModalMode === 'install' ? handleConsentCanceled : undefined}
+            />
+          </TTSProvider>
+        </TranslationProvider>
+      </InstallBridge>
+    </I18nProvider>
   );
 }

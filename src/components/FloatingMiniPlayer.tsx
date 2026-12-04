@@ -46,8 +46,10 @@ export function FloatingMiniPlayer({
                 <img
                   src={book.coverDataUrl}
                   alt={`Capa de ${book.title}`}
+                  draggable={false}
+                  onContextMenu={(e) => e.preventDefault()}
                   referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover object-top"
+                  className="w-full h-full object-cover object-top select-none"
                 />
               ) : (
                 <div className="w-full h-full flex items-center justify-center text-rv-accent">

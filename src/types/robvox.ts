@@ -1,3 +1,5 @@
+import type { AppLanguagePreference } from '../utils/i18n';
+
 export type ThemeProfile = 'editorial' | 'audio-dark' | 'study';
 
 export type ReaderMode = 'original' | 'reflow';
@@ -37,6 +39,8 @@ export type NarrationLanguageMode = 'original' | 'dubbed-pt-br';
 export type Level3ProviderType = 'libretranslate' | 'custom-json';
 
 export interface UserPreferences {
+  uiLanguage: AppLanguagePreference;
+  translationTargetManuallySet?: boolean;
   theme: ThemeProfile;
   editorialSepia: boolean;
   libraryView: LibraryViewMode;
@@ -53,6 +57,7 @@ export interface UserPreferences {
   ttsWebSpeechVoiceURI: string;
   ttsNeuralVoiceId: string;
   keepScreenAwake: boolean;
+  sleepTimerMode: SleepTimerMode;
   // Etapa 3: Translation & Multi-language Narration preferences
   translationTargetLang: LanguageCode;
   translationLevelPreference: TranslationLevelPreference;
@@ -67,6 +72,8 @@ export interface UserPreferences {
 }
 
 export const DEFAULT_PREFERENCES: UserPreferences = {
+  uiLanguage: 'auto',
+  translationTargetManuallySet: false,
   theme: 'audio-dark',
   editorialSepia: false,
   libraryView: 'grid',
@@ -82,6 +89,7 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   ttsWebSpeechVoiceURI: '',
   ttsNeuralVoiceId: 'piper-pt_BR-faber-medium',
   keepScreenAwake: true,
+  sleepTimerMode: 'off',
   translationTargetLang: 'pt-BR',
   translationLevelPreference: 'auto',
   narrationLanguageMode: 'original',
@@ -126,7 +134,7 @@ export interface VoicePackRecord {
   name: string;
   language: string;
   quality: 'leve' | 'media' | 'alta';
-  format: 'piper-onnx-local' | 'robvox-neural-local';
+  format: 'piper-web-opfs' | 'kokoro-web-cache' | 'piper-onnx-local' | 'robvox-neural-local';
   sampleRate: number;
   pitchHz: number;
   timbre: 'warm' | 'clear' | 'deep';

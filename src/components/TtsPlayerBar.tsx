@@ -7,16 +7,17 @@ import {
   ChevronsLeft,
   ChevronsRight,
   Timer,
-  Volume2,
   Sliders,
   Headphones,
   Loader2,
   X,
   Languages,
 } from 'lucide-react';
+import { useI18n } from '../contexts/I18nContext';
 import { useTTS } from '../contexts/TTSContext';
 import { useTranslation } from '../contexts/TranslationContext';
 import { BottomSheet } from './BottomSheet';
+import { OfflineVoiceCenter } from './OfflineVoiceCenter';
 import {
   formatCountdownMmSs,
   formatRemainingTimePt,
@@ -27,7 +28,6 @@ import type {
   NarrationLanguageMode,
   SleepTimerMode,
   ThemeProfile,
-  TtsEnginePreference,
 } from '../types/robvox';
 
 interface TtsPlayerBarProps {
@@ -42,15 +42,6 @@ interface TtsPlayerBarProps {
 
 const SPEED_PRESETS = [0.75, 1, 1.25, 1.5, 1.75, 2, 2.5] as const;
 
-const SLEEP_OPTIONS: Array<{ id: SleepTimerMode; label: string }> = [
-  { id: 'off', label: 'Desativado' },
-  { id: '15', label: '15 min' },
-  { id: '30', label: '30 min' },
-  { id: '45', label: '45 min' },
-  { id: '60', label: '60 min' },
-  { id: 'end-of-page', label: 'Fim da página' },
-];
-
 export function TtsPlayerBar({
   book,
   theme,
@@ -60,9 +51,19 @@ export function TtsPlayerBar({
   onNextPage,
   onOpenVoiceSettings,
 }: TtsPlayerBarProps) {
+  const { t } = useI18n();
   const tts = useTTS();
   const translation = useTranslation();
   const [audioSheetOpen, setAudioSheetOpen] = useState(false);
+
+  const sleepOptions: Array<{ id: SleepTimerMode; label: string }> = [
+    { id: 'off', label: t('sleepTimerOff') },
+    { id: '15', label: t('sleepTimer15') },
+    { id: '30', label: t('sleepTimer30') },
+    { id: '45', label: t('sleepTimer45') },
+    { id: '60', label: t('sleepTimer60') },
+    { id: 'end-of-page', label: t('sleepTimerEndOfPage') },
+  ];
 
   const isPodcastTheme = theme === 'audio-dark';
   const isStudyTheme = theme === 'study';
@@ -76,10 +77,7 @@ export function TtsPlayerBar({
   const formatRate = (rate: number) =>
     `${Number.isInteger(rate) ? rate.toFixed(1) : rate.toString().replace('.', ',')}x`;
 
-  const engineLabel =
-    tts.activeEngine === 'neural-offline'
-      ? 'Voz natural offline'
-      : 'Voz do dispositivo';
+  const engineLabel = tts.activeVoiceLabel;
 
   const sentenceCounter =
     tts.totalSentencesInPage > 0
@@ -93,7 +91,7 @@ export function TtsPlayerBar({
 
   const sleepBadgeLabel =
     tts.sleepTimerMode === 'end-of-page'
-      ? 'Fim pág.'
+      ? t('sleepTimerEndOfPageShort')
       : tts.sleepTimerRemainingSec !== null
         ? formatCountdownMmSs(tts.sleepTimerRemainingSec)
         : null;
@@ -181,8 +179,10 @@ export function TtsPlayerBar({
                     <img
                       src={book.coverDataUrl}
                       alt={`Miniatura de ${book.title}`}
+                      draggable={false}
+                      onContextMenu={(e) => e.preventDefault()}
                       referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover object-top"
+                      className="w-full h-full object-cover object-top select-none"
                     />
                   ) : (
                     <div className="w-full h-full flex items-center justify-center text-rv-accent">
@@ -198,9 +198,9 @@ export function TtsPlayerBar({
                     <p className="text-xs font-semibold text-rv-text truncate">{book.title}</p>
                     <p className="text-[11px] text-rv-muted tabular-nums truncate">
                       {tts.isPlaying ? (
-                        <span className="text-rv-secondary font-medium">Ouvindo</span>
+                        <span className="text-rv-secondary font-medium">{t('playerListening')}</span>
                       ) : (
-                        <span>Pausado</span>
+                        <span>{t('playerPaused')}</span>
                       )}
                       <span aria-hidden="true"> · </span>
                       {sentenceCounter}
@@ -231,9 +231,7 @@ export function TtsPlayerBar({
             <span className="sm:hidden text-[11px] text-rv-muted truncate max-w-[145px]">
               {tts.narrationLanguageMode === 'dubbed-pt-br' && tts.documentLanguage !== 'pt-BR'
                 ? 'Dublado em português'
-                : tts.activeEngine === 'neural-offline'
-                  ? 'Voz offline'
-                  : 'Voz do aparelho'}
+                : tts.activeVoiceShortLabel}
             </span>
           </div>
 
@@ -356,7 +354,7 @@ export function TtsPlayerBar({
                 ) : (
                   <>
                     <Sliders className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    <span className="hidden sm:inline">Voz e Sono</span>
+                    <span className="hidden sm:inline">{t('playerVoiceAndSleep')}</span>
                   </>
                 )}
               </button>
@@ -369,14 +367,14 @@ export function TtsPlayerBar({
       <BottomSheet
         open={audioSheetOpen}
         onClose={() => setAudioSheetOpen(false)}
-        title="Narração e Áudio"
+        title={t('playerAudioSheetTitle')}
         subtitle={engineLabel}
       >
         {/* Speed Control */}
         <section className="space-y-2.5">
           <div className="flex items-center justify-between text-xs">
             <label htmlFor="tts-speed-range" className="font-semibold text-rv-muted">
-              Velocidade da fala
+              {t('playerSpeechSpeed')}
             </label>
             <span className="font-semibold text-rv-accent tabular-nums">
               {formatRate(tts.rate)}
@@ -419,7 +417,7 @@ export function TtsPlayerBar({
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
               <Languages className="w-4 h-4 text-rv-accent" aria-hidden="true" />
-              <p className="text-xs font-semibold text-rv-muted">Idioma da narração</p>
+              <p className="text-xs font-semibold text-rv-muted">{t('playerNarrationLang')}</p>
             </div>
             <span className="text-[11px] text-rv-muted">
               Livro: <strong className="text-rv-text">{getLanguageShortLabel(tts.documentLanguage)}</strong>
@@ -503,136 +501,41 @@ export function TtsPlayerBar({
             )}
         </section>
 
-        {/* Voice Type Selection */}
-        <section className="space-y-2.5 pt-4 border-t border-rv-border">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-semibold text-rv-muted">Tipo de voz</p>
-            <button
-              type="button"
-              onClick={() => {
-                setAudioSheetOpen(false);
-                onOpenVoiceSettings();
-              }}
-              className="text-xs font-semibold text-rv-accent hover:underline min-h-[36px] px-2 cursor-pointer"
-            >
-              Baixar vozes offline
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            {(
-              [
-                ['auto', 'Automático', 'Usa voz offline se disponível'],
-                ['neural-offline', 'Voz natural offline', 'Ideal para tela bloqueada'],
-                ['web-speech', 'Voz do dispositivo', 'Pronta para uso imediato'],
-              ] as Array<[TtsEnginePreference, string, string]>
-            ).map(([prefId, title, desc]) => {
-              const selected = tts.enginePreference === prefId;
-              return (
-                <button
-                  key={prefId}
-                  type="button"
-                  aria-pressed={selected}
-                  onClick={() => tts.setEnginePreference(prefId)}
-                  className={`text-left p-3 rounded-2xl border min-h-[44px] active:scale-[0.99] transition-transform cursor-pointer ${
-                    selected
-                      ? 'border-rv-accent bg-rv-accent-soft/70'
-                      : 'border-rv-border bg-rv-surface hover:bg-rv-hover'
-                  }`}
-                >
-                  <p className="text-xs font-semibold text-rv-text">{title}</p>
-                  <p className="text-[11px] text-rv-muted mt-0.5">{desc}</p>
-                </button>
-              );
-            })}
-          </div>
-
-          {tts.installedVoicePacks.length === 0 && tts.enginePreference !== 'web-speech' && (
-            <p className="text-xs text-rv-muted bg-rv-surface border border-rv-border rounded-2xl px-3.5 py-2.5">
-              Nenhuma voz offline foi baixada ainda — o RobVox está usando automaticamente a{' '}
-              <strong className="text-rv-text font-medium">voz do dispositivo</strong>.
-            </p>
-          )}
-        </section>
-
-        {/* Voice Selector + Test Voice button */}
-        <section className="space-y-2.5 pt-4 border-t border-rv-border">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5">
-              <Volume2 className="w-4 h-4 text-rv-accent" aria-hidden="true" />
-              <label htmlFor="tts-voice-select" className="text-xs font-semibold text-rv-muted">
-                {tts.activeEngine === 'neural-offline'
-                  ? 'Voz natural offline instalada'
-                  : 'Voz do dispositivo'}
-              </label>
-            </div>
-            <button
-              type="button"
-              data-testid="test-voice-btn"
-              onClick={() => void tts.testVoice()}
-              disabled={tts.isTestingVoice}
-              className="inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-xl border border-rv-accent/40 bg-rv-accent-soft/70 hover:bg-rv-accent-soft text-rv-accent text-xs font-semibold active:scale-95 transition-transform cursor-pointer disabled:opacity-60"
-            >
-              <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{tts.isTestingVoice ? 'Testando...' : 'Testar voz'}</span>
-            </button>
-          </div>
-
-          {tts.activeEngine === 'neural-offline' ? (
-            <select
-              id="tts-voice-select"
-              value={tts.activeNeuralVoiceId}
-              onChange={(e) => tts.selectNeuralVoice(e.target.value)}
-              className="w-full min-h-[46px] px-3.5 rounded-2xl bg-rv-surface border border-rv-border text-sm text-rv-text"
-            >
-              {tts.installedVoicePacks.map((pack) => (
-                <option key={pack.id} value={pack.id}>
-                  {pack.name} · {pack.language}
-                </option>
-              ))}
-            </select>
-          ) : tts.webSpeechVoices.length > 0 ? (
-            <select
-              id="tts-voice-select"
-              value={tts.selectedWebSpeechVoiceURI}
-              onChange={(e) => tts.selectWebSpeechVoice(e.target.value)}
-              className="w-full min-h-[46px] px-3.5 rounded-2xl bg-rv-surface border border-rv-border text-sm text-rv-text"
-            >
-              {tts.webSpeechVoices.map((voice) => (
-                <option key={voice.voiceURI} value={voice.voiceURI}>
-                  {voice.name} ({voice.lang})
-                </option>
-              ))}
-            </select>
-          ) : (
-            <p className="text-xs text-rv-muted px-3.5 py-2.5 rounded-2xl bg-rv-surface border border-rv-border">
-              Usando a voz padrão em Português do seu aparelho.
-            </p>
-          )}
-        </section>
+        {/* Vozes e Pacotes Offline — Quick Menu */}
+        <OfflineVoiceCenter
+          variant="player"
+          onOpenSettings={() => {
+            setAudioSheetOpen(false);
+            onOpenVoiceSettings();
+          }}
+        />
 
         {/* Sleep Timer */}
-        <section className="space-y-2.5 pt-4 border-t border-rv-border">
+        <section className="space-y-2.5 pt-4 border-t border-rv-border" data-testid="player-sleep-timer-section">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
               <Timer className="w-4 h-4 text-rv-accent" aria-hidden="true" />
-              <p className="text-xs font-semibold text-rv-muted">Temporizador de sono</p>
+              <p className="text-xs font-semibold text-rv-muted">{t('sleepTimerTitle')}</p>
             </div>
             {sleepBadgeLabel && (
-              <span className="text-xs font-semibold text-rv-accent tabular-nums">
-                Ativo: {sleepBadgeLabel}
+              <span
+                data-testid="player-sleep-timer-active-badge"
+                className="text-xs font-semibold text-rv-accent tabular-nums"
+              >
+                {t('sleepTimerActivePrefix')} {sleepBadgeLabel}
               </span>
             )}
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-            {SLEEP_OPTIONS.map((opt) => {
+            {sleepOptions.map((opt) => {
               const active = tts.sleepTimerMode === opt.id;
               return (
                 <button
                   key={opt.id}
                   type="button"
                   aria-pressed={active}
+                  data-testid={`player-sleep-option-${opt.id}`}
                   onClick={() => tts.setSleepTimer(opt.id)}
                   className={`min-h-[44px] px-3 rounded-2xl border text-xs font-semibold active:scale-95 transition-transform cursor-pointer ${
                     active

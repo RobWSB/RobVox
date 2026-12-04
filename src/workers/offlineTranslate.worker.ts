@@ -1,11 +1,51 @@
-import { env, pipeline } from '@huggingface/transformers';
 import { resolveOpusModelPlan } from '../utils/offlineTranslator';
 import type { LanguageCode } from '../types/robvox';
 
-// Configure Transformers.js to fetch ONNX weights directly from Hugging Face Hub
-// and persist them automatically in the browser's Cache Storage for offline reuse.
-env.allowLocalModels = false;
-env.useBrowserCache = true;
+const TRANSFORMERS_ESM_URL =
+  'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/+esm';
+
+interface TransformersModule {
+  env: {
+    allowLocalModels: boolean;
+    useBrowserCache: boolean;
+  };
+  pipeline: (
+    task: 'translation',
+    modelId: string,
+    options?: {
+      dtype?: string;
+      progress_callback?: (info: {
+        status?: string;
+        file?: string;
+        loaded?: number;
+        total?: number;
+        progress?: number;
+      }) => void;
+    }
+  ) => Promise<unknown>;
+}
+
+let transformersModulePromise: Promise<TransformersModule> | null = null;
+
+function loadTransformersModule(): Promise<TransformersModule> {
+  if (!transformersModulePromise) {
+    transformersModulePromise = (
+      import(/* @vite-ignore */ TRANSFORMERS_ESM_URL) as Promise<TransformersModule>
+    )
+      .then((mod) => {
+        // Fetch ONNX weights directly from Hugging Face Hub and persist them
+        // in the browser's Cache Storage for offline reuse.
+        mod.env.allowLocalModels = false;
+        mod.env.useBrowserCache = true;
+        return mod;
+      })
+      .catch((err) => {
+        transformersModulePromise = null;
+        throw err;
+      });
+  }
+  return transformersModulePromise;
+}
 
 type TranslationPipelineFn = (
   input: string,
@@ -49,6 +89,7 @@ async function getOrLoadPipeline(
   const fileProgress = new Map<string, { loaded: number; total: number }>();
 
   const loadPromise = (async () => {
+    const { pipeline } = await loadTransformersModule();
     const pipe = (await pipeline('translation', modelId, {
       dtype: 'q8',
       progress_callback: (info: {

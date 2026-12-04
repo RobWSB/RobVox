@@ -1,4 +1,4 @@
-import { Copy, Check, Languages, X, Volume2, Download } from 'lucide-react';
+import { Copy, Check, Languages, X, Volume2 } from 'lucide-react';
 import { getLanguageShortLabel } from '../utils/languageDetector';
 import type { NarrationSentence } from '../utils/sentenceSplitter';
 import type { LanguageCode, TranslationViewMode } from '../types/robvox';
@@ -18,7 +18,6 @@ interface PdfTranslationPanelProps {
   onTranslatePage: () => void;
   onSentenceClick: (index: number) => void;
   onCopy: () => void;
-  onExportMd: () => void;
   onClose: () => void;
   variant: 'desktop-split' | 'mobile-drawer';
 }
@@ -38,7 +37,6 @@ export function PdfTranslationPanel({
   onTranslatePage,
   onSentenceClick,
   onCopy,
-  onExportMd,
   onClose,
   variant,
 }: PdfTranslationPanelProps) {
@@ -72,16 +70,6 @@ export function PdfTranslationPanel({
             className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-rv-muted hover:text-rv-text hover:bg-rv-surface disabled:opacity-40 cursor-pointer active:scale-95 transition-transform"
           >
             {copied ? <Check className="w-4 h-4 text-rv-accent" /> : <Copy className="w-4 h-4" />}
-          </button>
-          <button
-            type="button"
-            onClick={onExportMd}
-            disabled={!hasAnyTranslation}
-            aria-label="Exportar texto formatado"
-            title="Exportar texto formatado"
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-rv-muted hover:text-rv-text hover:bg-rv-surface disabled:opacity-40 cursor-pointer active:scale-95 transition-transform"
-          >
-            <Download className="w-4 h-4" />
           </button>
           <button
             type="button"

@@ -1,13 +1,16 @@
+/**
+ * RobVox — Aplicativo de Leitura e Narração
+ * Autor, Programador e Proprietário: Robert Wagner Santos Barbosa
+ * Produzido em: Dezembro de 2026
+ * Copyright (c) 2026 Robert Wagner Santos Barbosa. Todos os direitos reservados.
+ */
+
 import { useRef, useState } from 'react';
 import {
   HardDrive,
   ShieldCheck,
   Keyboard,
   RefreshCw,
-  Headphones,
-  Download,
-  Trash2,
-  CheckCircle2,
   Upload,
   Smartphone,
   Languages,
@@ -15,20 +18,29 @@ import {
   DatabaseBackup,
   FileDown,
   Eraser,
-  Volume2,
   Globe,
   HelpCircle,
+  FileText,
+  Lock,
+  Timer,
 } from 'lucide-react';
 import { BottomSheet } from './BottomSheet';
+import { LegalDocumentModal } from './LegalDocumentModal';
 import { ThemeSwitcher } from './ThemeSwitcher';
 import { FreePlanUsageCard } from './FreePlanUsageCard';
+import { OfflineVoiceCenter } from './OfflineVoiceCenter';
 import { PWAInstallButton } from './PWAInstallButton';
 import { RobVoxLogo } from './RobVoxLogo';
 import { useAppInstall } from '../contexts/AppInstallContext';
+import { useI18n } from '../contexts/I18nContext';
 import { useTTS } from '../contexts/TTSContext';
 import { useTranslation } from '../contexts/TranslationContext';
-import { OFFLINE_VOICE_CATALOG } from '../services/voicePackManager';
 import { OFFLINE_TRANSLATION_CATALOG } from '../services/translationPackManager';
+import { APP_AUTHORSHIP } from '../utils/appAuthorship';
+import { formatConsentDate, type AppConsentRecord } from '../utils/consentPolicy';
+import { SUPPORTED_UI_LANGUAGES, type AppLanguagePreference } from '../utils/i18n';
+import type { LegalDocumentKind } from '../utils/legalContent';
+import type { OfflineVoicePackId } from '../utils/offlineVoicePacks';
 import { formatBytesPt } from '../utils/libraryFilters';
 import {
   MAX_MAX_SIZE_MB,
@@ -36,8 +48,10 @@ import {
   clampMaxSizeMb,
   validateTranslationEndpointUrl,
 } from '../utils/security';
+import { formatCountdownMmSs } from '../utils/sentenceSplitter';
 import type {
   Level3ProviderType,
+  SleepTimerMode,
   StorageSummary,
   ThemeProfile,
   TranslationLevelPreference,
@@ -58,6 +72,7 @@ interface SettingsModalProps {
   storage: StorageSummary;
   booksCount: number;
   cacheCounts: SelectiveCacheCounts;
+  consentRecord: AppConsentRecord | null;
   onUpdatePreferences: (patch: Partial<UserPreferences>) => void;
   onRefreshStorage: () => void;
   onRequestPersistence: () => void;
@@ -78,6 +93,7 @@ export function SettingsModal({
   storage,
   booksCount,
   cacheCounts,
+  consentRecord,
   onUpdatePreferences,
   onRefreshStorage,
   onRequestPersistence,
@@ -86,60 +102,23 @@ export function SettingsModal({
   onClearSelectiveCache,
   onOpenTutorial,
 }: SettingsModalProps) {
+  const { language, languagePreference, setLanguagePreference, t } = useI18n();
   const tts = useTTS();
   const translation = useTranslation();
   const { isInstalled } = useAppInstall();
 
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
-  const [voiceFeedback, setVoiceFeedback] = useState<string | null>(null);
-  const [voiceError, setVoiceError] = useState<string | null>(null);
+  const [openLegalKind, setOpenLegalKind] = useState<LegalDocumentKind | null>(null);
   const [translationFeedback, setTranslationFeedback] = useState<string | null>(null);
   const [backupFeedback, setBackupFeedback] = useState<{
     type: 'success' | 'error';
     message: string;
   } | null>(null);
 
-  const customVoiceInputRef = useRef<HTMLInputElement | null>(null);
-  const customVoiceConfigRef = useRef<HTMLInputElement | null>(null);
   const backupInputRef = useRef<HTMLInputElement | null>(null);
-  const [pendingVoiceFile, setPendingVoiceFile] = useState<File | null>(null);
 
   const handleThemeChange = (theme: ThemeProfile) => {
     onUpdatePreferences({ theme });
-  };
-
-  const handleInstallCatalog = async (catalogId: string) => {
-    setVoiceError(null);
-    setVoiceFeedback(null);
-    try {
-      await tts.installVoicePack(catalogId);
-      setVoiceFeedback(
-        'Voz natural salva no aparelho e ativada para ouvir mesmo com a tela bloqueada.'
-      );
-    } catch (err) {
-      setVoiceError(err instanceof Error ? err.message : 'Não foi possível baixar o pacote de voz.');
-    }
-  };
-
-  const handleRemovePack = async (id: string) => {
-    setVoiceError(null);
-    setVoiceFeedback(null);
-    await tts.removeVoicePack(id);
-    setVoiceFeedback('Pacote de voz removido do aparelho.');
-  };
-
-  const handleImportVoiceFile = async (voiceFile: File, configFile: File | null) => {
-    setVoiceError(null);
-    setVoiceFeedback(null);
-    try {
-      await tts.importPiperOnnx(voiceFile, configFile);
-      setPendingVoiceFile(null);
-      setVoiceFeedback('Voz personalizada salva no aparelho com sucesso.');
-    } catch (err) {
-      setVoiceError(
-        err instanceof Error ? err.message : 'Não foi possível importar o arquivo de voz.'
-      );
-    }
   };
 
   const [translationError, setTranslationError] = useState<string | null>(null);
@@ -195,7 +174,7 @@ export function SettingsModal({
       }
     } else if (target === 'voicePacks') {
       for (const pack of tts.installedVoicePacks) {
-        await tts.removeVoicePack(pack.id);
+        await tts.removeVoicePack(pack.id as OfflineVoicePackId);
       }
     }
     await onClearSelectiveCache(target);
@@ -206,11 +185,12 @@ export function SettingsModal({
   };
 
   return (
+    <>
     <BottomSheet
       open={open}
       onClose={onClose}
-      title="Ajustes"
-      subtitle="Aparência, vozes offline, tradução e armazenamento no aparelho"
+      title={t('settingsTitle')}
+      subtitle={t('settingsSubtitle')}
       maxWidthClass="md:max-w-2xl"
     >
       {/* Discreet Installed Free-Plan Usage Indicator */}
@@ -220,14 +200,14 @@ export function SettingsModal({
       <div
         className="grid grid-cols-4 gap-1 p-1 rounded-2xl bg-rv-surface border border-rv-border"
         role="tablist"
-        aria-label="Seções de ajustes"
+        aria-label={t('settingsTitle')}
       >
         {(
           [
-            ['general', 'Aparência'],
-            ['translation', 'Tradução'],
-            ['storage', 'Dados'],
-            ['about', 'Sobre'],
+            ['general', t('settingsTabGeneral')],
+            ['translation', t('settingsTabTranslation')],
+            ['storage', t('settingsTabData')],
+            ['about', t('settingsTabAbout')],
           ] as Array<[SettingsTab, string]>
         ).map(([tabId, label]) => (
           <button
@@ -248,12 +228,47 @@ export function SettingsModal({
         ))}
       </div>
 
-      {/* TAB 1: APARÊNCIA & VOZES */}
+      {/* TAB 1: APARÊNCIA, IDIOMA & VOZES */}
       {activeTab === 'general' && (
         <div className="space-y-6 pt-1">
+          {/* App Interface Language Selector (Automatic device language by default) */}
+          <section
+            data-testid="settings-language-section"
+            className="p-4 rounded-2xl bg-rv-surface border border-rv-border space-y-2.5"
+          >
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <div className="space-y-0.5 min-w-0 flex-1">
+                <div className="flex items-center gap-2">
+                  <Globe className="w-4 h-4 text-rv-accent shrink-0" aria-hidden="true" />
+                  <label
+                    htmlFor="robvox-ui-language-select"
+                    className="text-sm font-semibold text-rv-text"
+                  >
+                    {t('settingsLanguageTitle')}
+                  </label>
+                </div>
+                <p className="text-xs text-rv-muted leading-snug">{t('settingsLanguageDesc')}</p>
+              </div>
+              <select
+                id="robvox-ui-language-select"
+                data-testid="settings-language-select"
+                value={languagePreference}
+                onChange={(e) => setLanguagePreference(e.target.value as AppLanguagePreference)}
+                className="min-h-[42px] px-3.5 rounded-xl bg-rv-elevated border border-rv-border text-xs font-semibold text-rv-text focus:outline-none focus:ring-2 focus:ring-rv-accent/50 cursor-pointer"
+              >
+                <option value="auto">{t('settingsLanguageAuto')}</option>
+                {SUPPORTED_UI_LANGUAGES.map((item) => (
+                  <option key={item.code} value={item.code}>
+                    {item.nativeLabel}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </section>
+
           {/* Visual Profiles */}
           <section className="space-y-3">
-            <h3 className="text-sm font-semibold text-rv-text">Estilo de leitura</h3>
+            <h3 className="text-sm font-semibold text-rv-text">{t('settingsReadingStyle')}</h3>
             <ThemeSwitcher
               theme={preferences.theme}
               editorialSepia={preferences.editorialSepia}
@@ -265,185 +280,68 @@ export function SettingsModal({
             />
           </section>
 
-          {/* Offline Natural Voices */}
+          {/* Vozes e Pacotes Offline (Central Completa) */}
+          <OfflineVoiceCenter variant="settings" />
+
+          {/* Audio Narration Settings — Sleep Timer (Off by default, synced in real time with player) */}
           <section
+            data-testid="settings-sleep-timer-section"
             className="space-y-3 pt-5 border-t border-rv-border"
-            aria-label="Vozes offline"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Headphones className="w-4 h-4 text-rv-accent" aria-hidden="true" />
-                <h3 className="text-sm font-semibold text-rv-text">Voz e narração</h3>
+                <Timer className="w-4 h-4 text-rv-accent shrink-0" aria-hidden="true" />
+                <h3 className="text-sm font-semibold text-rv-text">{t('audioSettingsTitle')}</h3>
               </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  data-testid="settings-test-voice-btn"
-                  onClick={() => void tts.testVoice()}
-                  disabled={tts.isTestingVoice}
-                  className="inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-xl border border-rv-accent/40 bg-rv-accent-soft/70 hover:bg-rv-accent-soft text-rv-accent text-xs font-semibold active:scale-95 transition-transform cursor-pointer disabled:opacity-60"
-                >
-                  <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>{tts.isTestingVoice ? 'Testando...' : 'Testar voz'}</span>
-                </button>
-              </div>
+              <span
+                data-testid="settings-sleep-timer-status"
+                className="text-xs font-semibold text-rv-accent tabular-nums"
+              >
+                {tts.sleepTimerMode === 'off'
+                  ? t('sleepTimerStatusOff')
+                  : tts.sleepTimerMode === 'end-of-page'
+                    ? `${t('sleepTimerActivePrefix')} ${t('sleepTimerEndOfPageShort')}`
+                    : tts.sleepTimerRemainingSec !== null
+                      ? `${t('sleepTimerActivePrefix')} ${formatCountdownMmSs(tts.sleepTimerRemainingSec)}`
+                      : `${t('sleepTimerActivePrefix')} ${tts.sleepTimerMode} min`}
+              </span>
             </div>
 
-            <p className="text-xs text-rv-muted leading-relaxed">
-              {tts.activeEngine === 'neural-offline'
-                ? 'Usando voz natural offline salva no aparelho.'
-                : 'Usando voz do dispositivo (pronta para uso imediato). Baixe uma voz offline abaixo se quiser ouvir com a tela bloqueada.'}
-            </p>
+            <div className="p-4 rounded-2xl bg-rv-surface border border-rv-border space-y-3">
+              <div className="space-y-0.5">
+                <p className="text-sm font-semibold text-rv-text">{t('sleepTimerTitle')}</p>
+                <p className="text-xs text-rv-muted leading-relaxed">{t('sleepTimerDesc')}</p>
+              </div>
 
-            {tts.statusNotice && (
-              <p
-                role="status"
-                className="text-xs px-3.5 py-2.5 rounded-2xl bg-rv-accent-soft text-rv-text border border-rv-accent/30"
-              >
-                {tts.statusNotice}
-              </p>
-            )}
-
-            {voiceFeedback && (
-              <p
-                role="status"
-                className="text-xs px-3.5 py-2.5 rounded-2xl bg-rv-accent-soft text-rv-text border border-rv-accent/30"
-              >
-                {voiceFeedback}
-              </p>
-            )}
-            {voiceError && (
-              <p
-                role="alert"
-                className="text-xs px-3.5 py-2.5 rounded-2xl bg-rv-danger-soft text-rv-danger border border-rv-danger/30"
-              >
-                {voiceError}
-              </p>
-            )}
-
-            <div className="space-y-2.5">
-              {OFFLINE_VOICE_CATALOG.map((item) => {
-                const installed = tts.installedVoicePacks.find((p) => p.id === item.id);
-                const isActive = installed && tts.activeNeuralVoiceId === item.id;
-                const isInstalling = tts.installingVoiceId === item.id;
-
-                return (
-                  <div
-                    key={item.id}
-                    data-testid={`voice-pack-${item.id}`}
-                    className="p-3.5 rounded-2xl bg-rv-surface border border-rv-border flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                  >
-                    <div className="min-w-0 space-y-0.5">
-                      <div className="flex items-center gap-2">
-                        <p className="text-sm font-semibold text-rv-text">{item.name}</p>
-                        {installed && (
-                          <CheckCircle2
-                            className="w-4 h-4 text-rv-accent shrink-0"
-                            aria-hidden="true"
-                          />
-                        )}
-                      </div>
-                      <p className="text-xs text-rv-muted leading-snug">{item.description}</p>
-                      <p className="text-[11px] text-rv-muted tabular-nums">
-                        {installed
-                          ? `Salvo no aparelho · ${formatBytesPt(installed.sizeBytes)}`
-                          : item.estimatedSizeLabel}
-                      </p>
-                    </div>
-
-                    <div className="flex items-center gap-2 shrink-0">
-                      {installed ? (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => tts.selectNeuralVoice(installed.id)}
-                            aria-pressed={Boolean(isActive)}
-                            className={`min-h-[44px] px-4 rounded-xl border text-xs font-semibold cursor-pointer whitespace-nowrap active:scale-95 transition-transform ${
-                              isActive
-                                ? 'bg-rv-accent text-rv-accent-contrast border-rv-accent'
-                                : 'bg-rv-elevated text-rv-text border-rv-border hover:bg-rv-hover'
-                            }`}
-                          >
-                            {isActive ? 'Voz ativa' : 'Usar voz'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void handleRemovePack(installed.id)}
-                            aria-label={`Remover voz ${item.name}`}
-                            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-rv-border bg-rv-elevated text-rv-muted hover:text-rv-danger hover:bg-rv-danger-soft/60 cursor-pointer active:scale-95 transition-transform"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={tts.installingVoiceId !== null}
-                          onClick={() => void handleInstallCatalog(item.id)}
-                          className="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl bg-rv-accent hover:bg-rv-accent-hover text-rv-accent-contrast text-xs font-semibold cursor-pointer disabled:opacity-60 whitespace-nowrap active:scale-95 transition-transform"
-                        >
-                          <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
-                          <span>
-                            {isInstalling ? `Baixando ${tts.installProgress}%...` : 'Baixar voz'}
-                          </span>
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Custom local voice file import */}
-            <div className="p-3.5 rounded-2xl bg-rv-surface/70 border border-dashed border-rv-border space-y-2.5">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div>
-                  <p className="text-xs font-semibold text-rv-text">
-                    Adicionar arquivo de voz personalizado
-                  </p>
-                  <p className="text-[11px] text-rv-muted">
-                    Importe um pacote de voz salvo no seu aparelho para ouvir offline.
-                  </p>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <input
-                    ref={customVoiceInputRef}
-                    type="file"
-                    accept=".onnx"
-                    className="sr-only"
-                    aria-label="Selecionar arquivo de voz offline"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (file) {
-                        setPendingVoiceFile(file);
-                        void handleImportVoiceFile(file, null);
-                        e.target.value = '';
-                      }
-                    }}
-                  />
-                  <input
-                    ref={customVoiceConfigRef}
-                    type="file"
-                    accept=".json"
-                    className="sr-only"
-                    aria-label="Selecionar arquivo de ajuste da voz"
-                    onChange={(e) => {
-                      const configFile = e.target.files?.[0] ?? null;
-                      if (pendingVoiceFile && configFile) {
-                        void handleImportVoiceFile(pendingVoiceFile, configFile);
-                        e.target.value = '';
-                      }
-                    }}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => customVoiceInputRef.current?.click()}
-                    className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 rounded-xl border border-rv-border bg-rv-elevated text-xs font-medium text-rv-text hover:bg-rv-hover cursor-pointer whitespace-nowrap active:scale-95 transition-transform"
-                  >
-                    <Upload className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Importar voz</span>
-                  </button>
-                </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                {(
+                  [
+                    { id: 'off', label: t('sleepTimerOff') },
+                    { id: '15', label: t('sleepTimer15') },
+                    { id: '30', label: t('sleepTimer30') },
+                    { id: '45', label: t('sleepTimer45') },
+                    { id: '60', label: t('sleepTimer60') },
+                    { id: 'end-of-page', label: t('sleepTimerEndOfPage') },
+                  ] as Array<{ id: SleepTimerMode; label: string }>
+                ).map((opt) => {
+                  const active = tts.sleepTimerMode === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      aria-pressed={active}
+                      data-testid={`settings-sleep-option-${opt.id}`}
+                      onClick={() => tts.setSleepTimer(opt.id)}
+                      className={`min-h-[42px] px-3 rounded-xl border text-xs font-semibold active:scale-95 transition-transform cursor-pointer ${
+                        active
+                          ? 'bg-rv-accent text-rv-accent-contrast border-rv-accent'
+                          : 'bg-rv-elevated text-rv-text border-rv-border hover:bg-rv-hover'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           </section>
@@ -452,24 +350,23 @@ export function SettingsModal({
           <section className="space-y-3 pt-5 border-t border-rv-border">
             <div className="flex items-center gap-2">
               <Smartphone className="w-4 h-4 text-rv-accent" aria-hidden="true" />
-              <h3 className="text-sm font-semibold text-rv-text">Tela, bateria e aplicativo</h3>
+              <h3 className="text-sm font-semibold text-rv-text">{t('settingsScreenSection')}</h3>
             </div>
 
             <div className="flex items-center justify-between gap-4 p-4 rounded-2xl bg-rv-surface border border-rv-border">
               <div className="space-y-0.5">
                 <p className="text-sm font-medium text-rv-text">
-                  Manter tela acesa durante a leitura
+                  {t('settingsKeepAwakeTitle')}
                 </p>
                 <p className="text-xs text-rv-muted leading-snug">
-                  Desative para bloquear a tela e economizar bateria ouvindo pelos fones ou controles
-                  de mídia.
+                  {t('settingsKeepAwakeDesc')}
                 </p>
               </div>
               <button
                 type="button"
                 role="switch"
                 aria-checked={preferences.keepScreenAwake}
-                aria-label="Manter tela acesa durante a leitura"
+                aria-label={t('settingsKeepAwakeTitle')}
                 onClick={() =>
                   onUpdatePreferences({ keepScreenAwake: !preferences.keepScreenAwake })
                 }
@@ -479,7 +376,7 @@ export function SettingsModal({
                     : 'bg-rv-elevated text-rv-text border-rv-border hover:bg-rv-hover'
                 }`}
               >
-                {preferences.keepScreenAwake ? 'Tela acesa' : 'Bloquear livre'}
+                {preferences.keepScreenAwake ? t('settingsKeepAwakeOn') : t('settingsKeepAwakeOff')}
               </button>
             </div>
 
@@ -489,9 +386,9 @@ export function SettingsModal({
                 className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-rv-surface border border-rv-border"
               >
                 <div className="space-y-0.5 min-w-0 flex-1">
-                  <p className="text-sm font-medium text-rv-text">Instalar no aparelho</p>
+                  <p className="text-sm font-medium text-rv-text">{t('settingsInstallTitle')}</p>
                   <p className="text-xs text-rv-muted leading-snug">
-                    Acesse seus livros direto da tela inicial em tela cheia, mesmo sem internet.
+                    {t('settingsInstallDesc')}
                   </p>
                 </div>
                 <PWAInstallButton variant="settings" />
@@ -499,9 +396,9 @@ export function SettingsModal({
             )}
             <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-rv-surface border border-rv-border">
               <div className="space-y-0.5 min-w-0 flex-1">
-                <p className="text-sm font-medium text-rv-text">Guia rápido de uso</p>
+                <p className="text-sm font-medium text-rv-text">{t('settingsTutorialTitle')}</p>
                 <p className="text-xs text-rv-muted leading-snug">
-                  Reveja o passo a passo de troca de páginas, Modo Foco, narração e tradução.
+                  {t('settingsTutorialDesc')}
                 </p>
               </div>
               <button
@@ -511,7 +408,7 @@ export function SettingsModal({
                 className="inline-flex items-center gap-1.5 min-h-[42px] px-4 rounded-xl border border-rv-border bg-rv-elevated hover:bg-rv-hover text-xs font-semibold text-rv-text active:scale-95 transition-transform cursor-pointer whitespace-nowrap shrink-0"
               >
                 <HelpCircle className="w-4 h-4 text-rv-accent" aria-hidden="true" />
-                <span>Ver tutorial de uso</span>
+                <span>{t('settingsTutorialBtn')}</span>
               </button>
             </div>
           </section>
@@ -520,7 +417,7 @@ export function SettingsModal({
           <section className="space-y-2.5 pt-5 border-t border-rv-border">
             <div className="flex items-center gap-2">
               <Keyboard className="w-4 h-4 text-rv-accent" aria-hidden="true" />
-              <h3 className="text-sm font-semibold text-rv-text">Atalhos de teclado</h3>
+              <h3 className="text-sm font-semibold text-rv-text">{t('settingsShortcutsTitle')}</h3>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
               {[
@@ -923,36 +820,128 @@ export function SettingsModal({
         </div>
       )}
 
-      {/* TAB 3: ARMAZENAMENTO, CÓPIA DE SEGURANÇA E LIMPEZA */}
+      {/* TAB 3: ARMAZENAMENTO, PERMISSÕES, CÓPIA DE SEGURANÇA E LIMPEZA */}
       {activeTab === 'storage' && (
         <div className="space-y-5 pt-1" data-testid="settings-storage-panel">
+          {/* Commercial Permissions & Privacy Card */}
+          <section
+            data-testid="settings-permissions-card"
+            className="p-4 rounded-2xl bg-rv-surface border border-rv-border space-y-3.5"
+          >
+            <div className="flex items-start gap-2.5">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-rv-accent-soft text-rv-accent">
+                <Lock className="w-4 h-4" aria-hidden="true" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <h3 className="text-sm font-semibold text-rv-text">
+                  {t('settingsPermissionsTitle')}
+                </h3>
+                <p className="text-xs text-rv-muted leading-relaxed mt-0.5">
+                  {t('settingsPermissionsDesc')}
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-xl bg-rv-elevated/80 border border-rv-border p-3 space-y-2 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-rv-muted">{t('settingsStorageStatusLabel')}</span>
+                <span
+                  data-testid="settings-protected-storage-status"
+                  className="font-semibold text-rv-accent"
+                >
+                  {storage.persisted
+                    ? t('settingsStorageProtected')
+                    : t('settingsStorageStandard')}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-rv-border/70">
+                <span className="text-rv-muted">{t('settingsConsentDateLabel')}</span>
+                <span
+                  data-testid="settings-consent-date"
+                  className="font-semibold text-rv-text"
+                >
+                  {consentRecord?.acceptedAt
+                    ? formatConsentDate(consentRecord.acceptedAt, language)
+                    : t('settingsConsentNotRecorded')}
+                </span>
+              </div>
+              <div
+                data-testid="settings-camera-permission-row"
+                className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-rv-border/70"
+              >
+                <span className="text-rv-muted">{t('settingsCameraPermissionLabel')}</span>
+                <span className="font-semibold text-rv-accent">
+                  {t('settingsCameraPermissionValue')}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {!storage.persisted && (
+                <button
+                  type="button"
+                  data-testid="settings-request-protection-btn"
+                  onClick={onRequestPersistence}
+                  className="min-h-[40px] px-3.5 rounded-xl rv-brand-cta text-xs font-semibold cursor-pointer active:scale-95 transition-transform"
+                >
+                  {t('settingsStorageRequestBtn')}
+                </button>
+              )}
+              <button
+                type="button"
+                data-testid="settings-open-terms-btn"
+                onClick={() => setOpenLegalKind('terms')}
+                className="min-h-[40px] px-3.5 rounded-xl border border-rv-border bg-rv-elevated hover:bg-rv-hover text-xs font-semibold text-rv-text inline-flex items-center gap-1.5 cursor-pointer active:scale-95 transition-transform"
+              >
+                <FileText className="w-3.5 h-3.5 text-rv-accent" aria-hidden="true" />
+                <span>{t('settingsReadTermsBtn')}</span>
+              </button>
+              <button
+                type="button"
+                data-testid="settings-open-privacy-btn"
+                onClick={() => setOpenLegalKind('privacy')}
+                className="min-h-[40px] px-3.5 rounded-xl border border-rv-border bg-rv-elevated hover:bg-rv-hover text-xs font-semibold text-rv-text inline-flex items-center gap-1.5 cursor-pointer active:scale-95 transition-transform"
+              >
+                <ShieldCheck className="w-3.5 h-3.5 text-rv-accent" aria-hidden="true" />
+                <span>{t('settingsReadPrivacyBtn')}</span>
+              </button>
+            </div>
+          </section>
+
           {/* Device Storage Estimate */}
           <section className="space-y-3">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2">
                 <HardDrive className="w-4 h-4 text-rv-accent" aria-hidden="true" />
-                <h3 className="text-sm font-semibold text-rv-text">Armazenamento no aparelho</h3>
+                <h3 className="text-sm font-semibold text-rv-text">
+                  {t('settingsDeviceStorageTitle')}
+                </h3>
               </div>
               <button
                 type="button"
                 onClick={onRefreshStorage}
-                aria-label="Atualizar espaço usado"
+                aria-label={t('settingsRefreshBtn')}
                 className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl text-xs font-medium text-rv-muted hover:text-rv-text hover:bg-rv-hover cursor-pointer active:scale-95 transition-transform"
               >
                 <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Atualizar</span>
+                <span>{t('settingsRefreshBtn')}</span>
               </button>
             </div>
 
             <div className="p-4 rounded-2xl bg-rv-surface border border-rv-border space-y-3">
               <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
                 <span className="font-semibold text-rv-text tabular-nums">
-                  {storage.supported ? formatBytesPt(storage.usageBytes) : 'Indisponível'} usados
+                  {storage.supported
+                    ? t('settingsStorageUsedLabel', { used: formatBytesPt(storage.usageBytes) })
+                    : t('settingsStorageUnavailable')}
                 </span>
                 <span className="text-xs text-rv-muted tabular-nums">
-                  {booksCount} {booksCount === 1 ? 'livro' : 'livros'} · {cacheCounts.voicePacks}{' '}
-                  vozes · {cacheCounts.translations} traduções · limite:{' '}
-                  {storage.supported ? formatBytesPt(storage.quotaBytes) : '—'}
+                  {t('settingsStorageSummary', {
+                    books: booksCount,
+                    voices: cacheCounts.voicePacks,
+                    translations: cacheCounts.translations,
+                    quota: storage.supported ? formatBytesPt(storage.quotaBytes) : '—',
+                  })}
                 </span>
               </div>
 
@@ -962,7 +951,7 @@ export function SettingsModal({
                 aria-valuenow={Math.round(storage.percentUsed)}
                 aria-valuemin={0}
                 aria-valuemax={100}
-                aria-label="Espaço ocupado no aparelho"
+                aria-label={t('settingsDeviceStorageTitle')}
               >
                 <div
                   className="h-full rounded-full bg-rv-accent"
@@ -974,11 +963,11 @@ export function SettingsModal({
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                 <p className="text-xs text-rv-muted">
-                  Proteção dos arquivos:{' '}
+                  {t('settingsFileProtectionLabel')}{' '}
                   <strong className="text-rv-text font-medium">
                     {storage.persisted
-                      ? 'Protegido contra limpeza automática'
-                      : 'Padrão do aparelho'}
+                      ? t('settingsFileProtectionPersisted')
+                      : t('settingsFileProtectionDefault')}
                   </strong>
                 </p>
                 {!storage.persisted && (
@@ -987,7 +976,7 @@ export function SettingsModal({
                     onClick={onRequestPersistence}
                     className="min-h-[44px] px-3.5 rounded-xl border border-rv-border bg-rv-elevated text-xs font-medium text-rv-text hover:bg-rv-hover cursor-pointer whitespace-nowrap active:scale-95 transition-transform"
                   >
-                    Proteger biblioteca
+                    {t('settingsProtectLibraryBtn')}
                   </button>
                 )}
               </div>
@@ -998,15 +987,10 @@ export function SettingsModal({
           <section className="space-y-3 pt-4 border-t border-rv-border">
             <div className="flex items-center gap-2">
               <DatabaseBackup className="w-4 h-4 text-rv-accent" aria-hidden="true" />
-              <h3 className="text-sm font-semibold text-rv-text">
-                Cópia de segurança (Progresso, Favoritos e Glossário)
-              </h3>
+              <h3 className="text-sm font-semibold text-rv-text">{t('settingsBackupTitle')}</h3>
             </div>
 
-            <p className="text-xs text-rv-muted leading-relaxed">
-              Salve um arquivo com seu progresso de leitura, favoritos, glossário e preferências para
-              restaurar quando trocar de aparelho. Seus PDFs continuam apenas no dispositivo.
-            </p>
+            <p className="text-xs text-rv-muted leading-relaxed">{t('settingsBackupDesc')}</p>
 
             {backupFeedback && (
               <p
@@ -1029,14 +1013,14 @@ export function SettingsModal({
                 className="min-h-[44px] px-4 rounded-xl bg-rv-accent hover:bg-rv-accent-hover text-rv-accent-contrast text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer active:scale-95 transition-transform"
               >
                 <FileDown className="w-4 h-4" aria-hidden="true" />
-                <span>Salvar cópia de segurança</span>
+                <span>{t('settingsSaveBackupBtn')}</span>
               </button>
 
               <input
                 ref={backupInputRef}
                 type="file"
                 accept=".json,application/json"
-                aria-label="Restaurar cópia de segurança do RobVox"
+                aria-label={t('settingsRestoreBackupBtn')}
                 className="sr-only"
                 onChange={(e) => {
                   const file = e.target.files?.[0];
@@ -1053,7 +1037,7 @@ export function SettingsModal({
                 className="min-h-[44px] px-4 rounded-xl border border-rv-border bg-rv-surface hover:bg-rv-hover text-xs font-semibold text-rv-text inline-flex items-center justify-center gap-2 cursor-pointer active:scale-95 transition-transform"
               >
                 <Upload className="w-4 h-4" aria-hidden="true" />
-                <span>Restaurar cópia</span>
+                <span>{t('settingsRestoreBackupBtn')}</span>
               </button>
             </div>
           </section>
@@ -1062,7 +1046,7 @@ export function SettingsModal({
           <section className="space-y-3 pt-4 border-t border-rv-border">
             <div className="flex items-center gap-2">
               <Eraser className="w-4 h-4 text-rv-accent" aria-hidden="true" />
-              <h3 className="text-sm font-semibold text-rv-text">Liberar espaço</h3>
+              <h3 className="text-sm font-semibold text-rv-text">{t('settingsFreeSpaceTitle')}</h3>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -1070,26 +1054,26 @@ export function SettingsModal({
                 [
                   [
                     'translations',
-                    'Traduções salvas',
-                    `${cacheCounts.translations} frases guardadas`,
+                    t('settingsTabTranslation'),
+                    `${cacheCounts.translations}`,
                     cacheCounts.translations > 0,
                   ],
                   [
                     'translationPacks',
-                    'Pacotes de idiomas offline',
-                    `${cacheCounts.translationPacks} pacote(s)`,
+                    `${t('settingsTabTranslation')} (Offline)`,
+                    `${cacheCounts.translationPacks}`,
                     cacheCounts.translationPacks > 0,
                   ],
                   [
                     'voicePacks',
-                    'Vozes offline baixadas',
-                    `${cacheCounts.voicePacks} voz(es)`,
+                    t('settingsVoicesTitle'),
+                    `${cacheCounts.voicePacks}`,
                     cacheCounts.voicePacks > 0,
                   ],
                   [
                     'glossary',
-                    'Glossário e notas',
-                    `${cacheCounts.glossary} termo(s)`,
+                    t('readerNotes'),
+                    `${cacheCounts.glossary}`,
                     cacheCounts.glossary > 0,
                   ],
                 ] as const
@@ -1109,7 +1093,7 @@ export function SettingsModal({
                     onClick={() => void handleSelectiveClear(key, title)}
                     className="min-h-[38px] px-3 rounded-xl border border-rv-border bg-rv-elevated text-xs font-medium text-rv-danger hover:bg-rv-danger-soft/60 disabled:opacity-40 cursor-pointer shrink-0 active:scale-95 transition-transform"
                   >
-                    Limpar
+                    {t('settingsClearBtn')}
                   </button>
                 </div>
               ))}
@@ -1120,14 +1104,16 @@ export function SettingsModal({
           <section className="space-y-3 pt-4 border-t border-rv-border">
             <div className="flex items-center gap-2">
               <ShieldCheck className="w-4 h-4 text-rv-accent" aria-hidden="true" />
-              <h3 className="text-sm font-semibold text-rv-text">Privacidade e segurança</h3>
+              <h3 className="text-sm font-semibold text-rv-text">
+                {t('settingsPrivacySectionTitle')}
+              </h3>
             </div>
 
             <div className="p-4 rounded-2xl bg-rv-surface border border-rv-border space-y-4">
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-3">
                   <label htmlFor="max-pdf-size-range" className="text-sm font-medium text-rv-text">
-                    Tamanho máximo por PDF importado
+                    {t('settingsMaxPdfSizeLabel')}
                   </label>
                   <span className="text-sm font-semibold text-rv-accent tabular-nums">
                     {preferences.maxPdfSizeMb} MB
@@ -1155,8 +1141,8 @@ export function SettingsModal({
 
               <ul className="text-xs text-rv-muted space-y-1.5 pt-2 border-t border-rv-border">
                 <li>
-                  • Seus PDFs, narrações e traduções offline ficam 100% guardados apenas neste
-                  aparelho.
+                  • Seus PDFs ficam protegidos e guardados de forma privada apenas dentro do
+                  RobVox, sem compartilhamento externo.
                 </li>
                 <li>
                   • Cada arquivo importado é conferido automaticamente para garantir que é um PDF
@@ -1175,41 +1161,52 @@ export function SettingsModal({
       {/* TAB 4: SOBRE O ROBVOX */}
       {activeTab === 'about' && (
         <div className="space-y-5 pt-1" data-testid="settings-about-panel">
-          {/* Official Brand Identity Showcase Card (#0E1117 + #0F766E -> #38BDF8) */}
-          <section className="rounded-3xl rv-brand-surface p-6 text-center flex flex-col items-center gap-4 rv-card-shadow">
+          {/* Official Brand Identity & Authorship Showcase Card (#0E1117 + #0F766E -> #38BDF8) */}
+          <section
+            data-testid="about-authorship-card"
+            className="rounded-3xl rv-brand-surface p-6 flex flex-col items-center gap-4 rv-card-shadow"
+          >
             <RobVoxLogo size={88} className="rounded-[22px] shadow-2xl" />
 
-            <div className="space-y-1.5 max-w-md">
-              <h3 className="text-2xl font-bold tracking-tight rv-brand-text-gradient">RobVox</h3>
+            <div className="space-y-1.5 max-w-md text-center">
+              <h3 className="text-2xl font-bold tracking-tight rv-brand-text-gradient">
+                {t('aboutCardTitle')}
+              </h3>
               <p className="text-sm text-[#D1D5DB] leading-relaxed">
-                Leitura confortável, narração em segundo plano e tradução de PDFs — 100% no seu
-                dispositivo.
+                {t('aboutTagline')}
               </p>
             </div>
 
             <div className="w-full max-w-xs h-1.5 rounded-full rv-brand-progress opacity-90" />
 
-            <p className="text-xs text-[#9CA3AF]">
-              Projetado para celulares, tablets, Chromebooks e computadores com foco total em
-              privacidade.
-            </p>
+            <dl className="w-full max-w-md rounded-2xl bg-black/30 border border-[#38BDF8]/20 p-4 space-y-2.5 text-left text-xs">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0.5 pb-2 border-b border-white/10">
+                <dt className="text-[#9CA3AF] font-medium">{t('aboutFieldApp')}</dt>
+                <dd className="text-white font-semibold">{APP_AUTHORSHIP.appName}</dd>
+              </div>
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0.5 pb-2 border-b border-white/10">
+                <dt className="text-[#9CA3AF] font-medium">{t('aboutFieldOwner')}</dt>
+                <dd className="text-white font-semibold">{APP_AUTHORSHIP.author}</dd>
+              </div>
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0.5 pb-2 border-b border-white/10">
+                <dt className="text-[#9CA3AF] font-medium">{t('aboutFieldProducedIn')}</dt>
+                <dd className="text-white font-semibold">{t('aboutProducedDate')}</dd>
+              </div>
+              <div className="space-y-1 pt-0.5">
+                <dt className="text-[#9CA3AF] font-medium">{t('aboutFieldNote')}</dt>
+                <dd className="text-[#D1D5DB] leading-relaxed">
+                  {t('aboutAuthorshipNote')}
+                </dd>
+              </div>
+            </dl>
           </section>
 
           {/* Core Principles */}
           <section className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             {[
-              [
-                'Privacidade local',
-                'Seus arquivos, progresso e anotações ficam salvos diretamente no seu aparelho.',
-              ],
-              [
-                'Leitura e áudio',
-                'Acompanhe frase por frase com destaque sincronizado e vozes em português.',
-              ],
-              [
-                'Tradução flexível',
-                'Use tradução integrada, pacotes offline baixados uma vez ou tradução rápida.',
-              ],
+              [t('aboutPrinciple1Title'), t('aboutPrinciple1Desc')],
+              [t('aboutPrinciple2Title'), t('aboutPrinciple2Desc')],
+              [t('aboutPrinciple3Title'), t('aboutPrinciple3Desc')],
             ].map(([title, desc]) => (
               <div
                 key={title}
@@ -1224,10 +1221,8 @@ export function SettingsModal({
           {/* Quick Tutorial Reopen inside Sobre tab */}
           <section className="p-4 rounded-2xl bg-rv-surface border border-rv-border flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="space-y-0.5">
-              <p className="text-sm font-semibold text-rv-text">Como usar o RobVox</p>
-              <p className="text-xs text-rv-muted">
-                Veja novamente o guia interativo com os principais recursos do aplicativo.
-              </p>
+              <p className="text-sm font-semibold text-rv-text">{t('navHelp')}</p>
+              <p className="text-xs text-rv-muted">{t('settingsTutorialDesc')}</p>
             </div>
             <button
               type="button"
@@ -1235,7 +1230,7 @@ export function SettingsModal({
               className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-4 rounded-xl border border-rv-border bg-rv-elevated hover:bg-rv-hover text-xs font-semibold text-rv-text active:scale-95 transition-transform cursor-pointer whitespace-nowrap shrink-0"
             >
               <HelpCircle className="w-4 h-4 text-rv-accent" aria-hidden="true" />
-              <span>Ver tutorial de uso</span>
+              <span>{t('settingsTutorialBtn')}</span>
             </button>
           </section>
 
@@ -1243,17 +1238,25 @@ export function SettingsModal({
           {!isInstalled && (
             <section className="p-4 rounded-2xl bg-rv-surface border border-rv-border flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="space-y-0.5">
-                <p className="text-sm font-semibold text-rv-text">Instalar no aparelho</p>
-                <p className="text-xs text-rv-muted">
-                  Adicione o ícone oficial do RobVox à sua tela inicial para abrir em tela cheia,
-                  mesmo sem internet.
-                </p>
+                <p className="text-sm font-semibold text-rv-text">{t('settingsInstallTitle')}</p>
+                <p className="text-xs text-rv-muted">{t('settingsInstallDesc')}</p>
               </div>
               <PWAInstallButton variant="settings" />
             </section>
           )}
         </div>
       )}
+
+      {/* Discreet Authorship Footer at the bottom of Ajustes */}
+      <footer
+        data-testid="settings-authorship-footer"
+        className="mt-6 pt-4 border-t border-rv-border/70 text-center"
+      >
+        <p className="text-[11px] text-rv-muted/85">{t('aboutFooterSignature')}</p>
+      </footer>
     </BottomSheet>
+
+    <LegalDocumentModal kind={openLegalKind} onClose={() => setOpenLegalKind(null)} />
+    </>
   );
 }

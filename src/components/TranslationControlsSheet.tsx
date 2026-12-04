@@ -2,7 +2,6 @@ import {
   Languages,
   Copy,
   Check,
-  Download,
   Loader2,
   X,
   BookMarked,
@@ -44,7 +43,6 @@ interface TranslationControlsSheetProps {
   onTranslateFullDocument: () => void;
   onCancelFullDocument: () => void;
   onCopyTranslatedPage: () => void;
-  onExportTranslated: (format: 'txt' | 'md') => void;
   onOpenGlossary: () => void;
   onOpenTranslationSettings: () => void;
 }
@@ -72,7 +70,6 @@ export function TranslationControlsSheet({
   onTranslateFullDocument,
   onCancelFullDocument,
   onCopyTranslatedPage,
-  onExportTranslated,
   onOpenGlossary,
   onOpenTranslationSettings,
 }: TranslationControlsSheetProps) {
@@ -371,10 +368,10 @@ export function TranslationControlsSheet({
         </p>
       </section>
 
-      {/* Copy & Export */}
+      {/* Copy Translated Page (No external file export) */}
       <section className="space-y-2.5 pt-4 border-t border-rv-border">
         <div className="flex items-center justify-between">
-          <p className="text-xs font-semibold text-rv-muted">Copiar e exportar tradução</p>
+          <p className="text-xs font-semibold text-rv-muted">Tradução desta página</p>
           {translatedPagesCount > 0 && (
             <span className="text-[11px] text-rv-muted tabular-nums">
               {translatedPagesCount}/{totalPages} pág. prontas
@@ -382,41 +379,19 @@ export function TranslationControlsSheet({
           )}
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-          <button
-            type="button"
-            disabled={!hasPageTranslation}
-            onClick={onCopyTranslatedPage}
-            className="min-h-[44px] px-3 rounded-2xl border border-rv-border bg-rv-surface hover:bg-rv-hover text-xs font-semibold text-rv-text inline-flex items-center justify-center gap-1.5 active:scale-95 transition-transform cursor-pointer disabled:opacity-45"
-          >
-            {copiedPage ? (
-              <Check className="w-4 h-4 text-rv-accent" aria-hidden="true" />
-            ) : (
-              <Copy className="w-4 h-4" aria-hidden="true" />
-            )}
-            <span>{copiedPage ? 'Copiado!' : 'Copiar página'}</span>
-          </button>
-
-          <button
-            type="button"
-            disabled={translatedPagesCount === 0}
-            onClick={() => onExportTranslated('txt')}
-            className="min-h-[44px] px-3 rounded-2xl border border-rv-border bg-rv-surface hover:bg-rv-hover text-xs font-semibold text-rv-text inline-flex items-center justify-center gap-1.5 active:scale-95 transition-transform cursor-pointer disabled:opacity-45"
-          >
-            <Download className="w-4 h-4" aria-hidden="true" />
-            <span>Texto (.txt)</span>
-          </button>
-
-          <button
-            type="button"
-            disabled={translatedPagesCount === 0}
-            onClick={() => onExportTranslated('md')}
-            className="min-h-[44px] px-3 rounded-2xl border border-rv-border bg-rv-surface hover:bg-rv-hover text-xs font-semibold text-rv-text inline-flex items-center justify-center gap-1.5 active:scale-95 transition-transform cursor-pointer disabled:opacity-45"
-          >
-            <FileText className="w-4 h-4" aria-hidden="true" />
-            <span>Formatado (.md)</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          disabled={!hasPageTranslation}
+          onClick={onCopyTranslatedPage}
+          className="w-full min-h-[44px] px-4 rounded-2xl border border-rv-border bg-rv-surface hover:bg-rv-hover text-xs font-semibold text-rv-text inline-flex items-center justify-center gap-1.5 active:scale-95 transition-transform cursor-pointer disabled:opacity-45"
+        >
+          {copiedPage ? (
+            <Check className="w-4 h-4 text-rv-accent" aria-hidden="true" />
+          ) : (
+            <Copy className="w-4 h-4" aria-hidden="true" />
+          )}
+          <span>{copiedPage ? 'Trecho copiado!' : 'Copiar tradução da página'}</span>
+        </button>
       </section>
 
       {/* Footer Utilities */}

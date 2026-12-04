@@ -13,6 +13,8 @@ import {
   type UserPreferences,
 } from '../types/robvox';
 import { clampMaxSizeMb, parseTagsInput, sanitizePlainLabel } from './security';
+import { parseSleepTimerMode } from './sleepTimer';
+import type { AppLanguagePreference } from './i18n';
 
 export const BACKUP_SCHEMA_VERSION = 1;
 export const MAX_BACKUP_FILE_BYTES = 5 * 1024 * 1024; // 5 MB safety limit
@@ -56,6 +58,7 @@ const VALID_TRANS_LEVELS = new Set<TranslationLevelPreference>([
   'custom-api',
 ]);
 const VALID_NARRATION_MODES = new Set<NarrationLanguageMode>(['original', 'dubbed-pt-br']);
+const VALID_UI_LANGS = new Set<AppLanguagePreference>(['auto', 'pt', 'en', 'es', 'fr', 'it', 'de']);
 
 /**
  * Serializes RobVox user state (preferences, reading progress, favorites, glossary)
@@ -143,6 +146,9 @@ export function parseAndValidateRobVoxBackup(rawText: string): BackupParseResult
 
   const rawPrefs = isPlainRecord(parsed.preferences) ? parsed.preferences : {};
   const safePrefs: Omit<UserPreferences, 'level3ApiKey'> = {
+    uiLanguage: VALID_UI_LANGS.has(rawPrefs.uiLanguage as AppLanguagePreference)
+      ? (rawPrefs.uiLanguage as AppLanguagePreference)
+      : DEFAULT_PREFERENCES.uiLanguage,
     theme: VALID_THEMES.has(rawPrefs.theme as ThemeProfile)
       ? (rawPrefs.theme as ThemeProfile)
       : DEFAULT_PREFERENCES.theme,
@@ -189,6 +195,7 @@ export function parseAndValidateRobVoxBackup(rawText: string): BackupParseResult
       typeof rawPrefs.ttsNeuralVoiceId === 'string'
         ? sanitizePlainLabel(rawPrefs.ttsNeuralVoiceId, 120)
         : DEFAULT_PREFERENCES.ttsNeuralVoiceId,
+    sleepTimerMode: parseSleepTimerMode(rawPrefs.sleepTimerMode),
     keepScreenAwake:
       typeof rawPrefs.keepScreenAwake === 'boolean'
         ? rawPrefs.keepScreenAwake

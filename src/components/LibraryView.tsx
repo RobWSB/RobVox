@@ -1,19 +1,38 @@
-import { useMemo, useState, type DragEvent } from 'react';
+/**
+ * RobVox — Aplicativo de Leitura e Narração
+ * Autor, Programador e Proprietário: Robert Wagner Santos Barbosa
+ * Produzido em: Dezembro de 2026
+ * Copyright (c) 2026 Robert Wagner Santos Barbosa. Todos os direitos reservados.
+ */
+
 import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
+import { createPortal } from 'react-dom';
+import {
+  Camera,
+  Check,
+  ChevronDown,
+  FileText,
   FileUp,
-  Search,
+  HelpCircle,
   LayoutGrid,
   List,
-  Star,
-  Pencil,
-  Trash2,
-  FolderOpen,
-  FileText,
-  X,
-  Upload,
-  Play,
   Palette,
-  HelpCircle,
+  Pencil,
+  Play,
+  Search,
+  Star,
+  TextCursorInput,
+  Trash2,
+  Upload,
+  X,
 } from 'lucide-react';
 import { RobVoxLogo } from './RobVoxLogo';
 import { ThemeSwitcher } from './ThemeSwitcher';
@@ -21,13 +40,19 @@ import { BottomSheet } from './BottomSheet';
 import { FreePlanUsageCard } from './FreePlanUsageCard';
 import { PWAInstallButton, OfflineIndicator } from './PWAInstallButton';
 import {
-  extractLibraryTaxonomies,
   filterAndSortBooks,
   formatBytesPt,
   formatLastReadPt,
 } from '../utils/libraryFilters';
 import { getLanguageShortLabel } from '../utils/languageDetector';
-import { parseTagsInput, sanitizePlainLabel } from '../utils/security';
+import { sanitizePlainLabel } from '../utils/security';
+import {
+  clampFloatingMenuPosition,
+  hasExceededLongPressMoveTolerance,
+  LONG_PRESS_DURATION_MS,
+  LONG_PRESS_MOVE_TOLERANCE_PX,
+} from '../utils/longPressGuard';
+import { useI18n } from '../contexts/I18nContext';
 import type {
   BookRecord,
   LibraryFilter,
@@ -51,15 +76,15 @@ interface LibraryViewProps {
   onToggleSepia: () => void;
   onChangeViewMode: (mode: LibraryViewMode) => void;
   onOpenTutorial: () => void;
+  onOpenCameraReader: () => void;
 }
 
-const FILTER_TABS: Array<{ id: LibraryFilter; label: string }> = [
-  { id: 'all', label: 'Todos' },
-  { id: 'recent', label: 'Recentes' },
-  { id: 'reading', label: 'Em leitura' },
-  { id: 'completed', label: 'Concluídos' },
-  { id: 'favorites', label: 'Favoritos' },
-];
+type CardMenuState =
+  | { book: BookRecord; mode: 'sheet' }
+  | { book: BookRecord; mode: 'floating'; x: number; y: number };
+
+const FLOATING_MENU_WIDTH = 240;
+const FLOATING_MENU_HEIGHT = 228;
 
 function getBookLanguageBadge(book: BookRecord): string {
   const code = book.languageOverride ?? book.detectedLanguage;
@@ -84,28 +109,67 @@ export function LibraryView({
   onToggleSepia,
   onChangeViewMode,
   onOpenTutorial,
+  onOpenCameraReader,
 }: LibraryViewProps) {
+  const { t } = useI18n();
   const [filter, setFilter] = useState<LibraryFilter>('all');
+
+  const filterTabs: Array<{ id: LibraryFilter; label: string }> = [
+    { id: 'all', label: t('shelfFilterAll') },
+    { id: 'recent', label: t('shelfFilterRecent') },
+    { id: 'reading', label: t('shelfFilterReading') },
+    { id: 'completed', label: t('shelfFilterCompleted') },
+  ];
+
+  const getBookLanguageFullLabel = (book: BookRecord): string => {
+    const code = book.languageOverride ?? book.detectedLanguage;
+    if (!code || code === 'pt-BR') return t('langPt');
+    if (code === 'en') return t('langEn');
+    if (code === 'es') return t('langEs');
+    if (code === 'fr') return t('langFr');
+    if (code === 'de') return t('langDe');
+    if (code === 'it') return t('langIt');
+    return getLanguageShortLabel(code);
+  };
   const [searchQuery, setSearchQuery] = useState('');
-  const [activeFolder, setActiveFolder] = useState<string | null>(null);
-  const [activeTag, setActiveTag] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [mobileThemeSheetOpen, setMobileThemeSheetOpen] = useState(false);
+  const [viewMenuOpen, setViewMenuOpen] = useState(false);
 
+  // Long-press & right-click action menu state
+  const [cardMenu, setCardMenu] = useState<CardMenuState | null>(null);
+  const [pressingBookId, setPressingBookId] = useState<string | null>(null);
+
+  // Quick Rename modal state
+  const [renamingBook, setRenamingBook] = useState<BookRecord | null>(null);
+  const [renameTitle, setRenameTitle] = useState('');
+  const renameInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Lean Edit modal state (no Pasta, no Assuntos)
   const [editingBook, setEditingBook] = useState<BookRecord | null>(null);
   const [editTitle, setEditTitle] = useState('');
-  const [editFolder, setEditFolder] = useState('');
-  const [editTags, setEditTags] = useState('');
+  const [editFavorite, setEditFavorite] = useState(false);
 
+  // Quick Delete confirmation state
   const [pendingDelete, setPendingDelete] = useState<BookRecord | null>(null);
 
-  const dragDepthRef = { current: 0 };
+  const dragDepthRef = useRef(0);
+  const viewMenuContainerRef = useRef<HTMLDivElement | null>(null);
+  const floatingMenuRef = useRef<HTMLDivElement | null>(null);
 
-  const { folders, tags } = useMemo(() => extractLibraryTaxonomies(books), [books]);
+  // Long-press pointer tracking refs
+  const longPressTimerRef = useRef<number | null>(null);
+  const longPressOriginRef = useRef<{
+    bookId: string;
+    x: number;
+    y: number;
+    pointerType: string;
+  } | null>(null);
+  const suppressNextClickRef = useRef<{ bookId: string; at: number } | null>(null);
 
   const visibleBooks = useMemo(
-    () => filterAndSortBooks(books, filter, searchQuery, activeFolder, activeTag),
-    [books, filter, searchQuery, activeFolder, activeTag]
+    () => filterAndSortBooks(books, filter, searchQuery, null, null),
+    [books, filter, searchQuery]
   );
 
   // Pick the most recently read document for "Continuar de onde parou" hero card
@@ -119,6 +183,194 @@ export function LibraryView({
     });
     return sorted[0];
   }, [books]);
+
+  // Close compact Grade/Lista popover on outside click or Escape
+  useEffect(() => {
+    if (!viewMenuOpen) return;
+    const handlePointerDown = (e: PointerEvent) => {
+      if (
+        viewMenuContainerRef.current &&
+        !viewMenuContainerRef.current.contains(e.target as Node)
+      ) {
+        setViewMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setViewMenuOpen(false);
+      }
+    };
+    window.addEventListener('pointerdown', handlePointerDown);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('pointerdown', handlePointerDown);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [viewMenuOpen]);
+
+  // Close desktop floating context menu on outside click, Escape, or scroll/resize
+  useEffect(() => {
+    if (!cardMenu || cardMenu.mode !== 'floating') return;
+    const handlePointerDown = (e: PointerEvent) => {
+      if (floatingMenuRef.current && !floatingMenuRef.current.contains(e.target as Node)) {
+        setCardMenu(null);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setCardMenu(null);
+      }
+    };
+    const handleViewportShift = () => setCardMenu(null);
+
+    window.addEventListener('pointerdown', handlePointerDown);
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('resize', handleViewportShift);
+    window.addEventListener('scroll', handleViewportShift, true);
+    return () => {
+      window.removeEventListener('pointerdown', handlePointerDown);
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('resize', handleViewportShift);
+      window.removeEventListener('scroll', handleViewportShift, true);
+    };
+  }, [cardMenu]);
+
+  // Auto-focus and auto-select text whenever Quick Rename modal opens
+  useEffect(() => {
+    if (!renamingBook) return;
+    const frame = window.requestAnimationFrame(() => {
+      const input = renameInputRef.current;
+      if (input) {
+        input.focus();
+        input.select();
+      }
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [renamingBook]);
+
+  // Clear click suppression whenever the card action menu closes so a quick Cancel -> short tap opens the PDF immediately
+  useEffect(() => {
+    if (cardMenu === null) {
+      suppressNextClickRef.current = null;
+    }
+  }, [cardMenu]);
+
+  // Clean up any pending long-press timer on unmount
+  useEffect(() => {
+    return () => {
+      if (longPressTimerRef.current !== null) {
+        window.clearTimeout(longPressTimerRef.current);
+      }
+    };
+  }, []);
+
+  const cancelLongPress = () => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+    longPressOriginRef.current = null;
+    setPressingBookId(null);
+  };
+
+  const openCardActionMenu = (
+    book: BookRecord,
+    clientX: number,
+    clientY: number,
+    preferSheet: boolean
+  ) => {
+    if (preferSheet || window.innerWidth < 768) {
+      setCardMenu({ book, mode: 'sheet' });
+      return;
+    }
+    const clamped = clampFloatingMenuPosition({
+      clientX,
+      clientY,
+      menuWidth: FLOATING_MENU_WIDTH,
+      menuHeight: FLOATING_MENU_HEIGHT,
+      viewportWidth: window.innerWidth,
+      viewportHeight: window.innerHeight,
+    });
+    setCardMenu({ book, mode: 'floating', x: clamped.left, y: clamped.top });
+  };
+
+  const handleCardPointerDown = (book: BookRecord, e: ReactPointerEvent<HTMLElement>) => {
+    // Only respond to primary touch/mouse button
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+    // Do not start long-press when pressing inline action buttons (e.g. Favoritar)
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('[data-card-inline-action="true"]')) return;
+
+    cancelLongPress();
+
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const pointerType = e.pointerType;
+
+    longPressOriginRef.current = {
+      bookId: book.id,
+      x: startX,
+      y: startY,
+      pointerType,
+    };
+    setPressingBookId(book.id);
+
+    longPressTimerRef.current = window.setTimeout(() => {
+      longPressTimerRef.current = null;
+      longPressOriginRef.current = null;
+      setPressingBookId(null);
+      suppressNextClickRef.current = { bookId: book.id, at: Date.now() };
+
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        try {
+          navigator.vibrate(20);
+        } catch {
+          // Ignore devices/browsers that restrict vibration
+        }
+      }
+
+      openCardActionMenu(book, startX, startY, pointerType === 'touch');
+    }, LONG_PRESS_DURATION_MS);
+  };
+
+  const handleCardPointerMove = (e: ReactPointerEvent<HTMLElement>) => {
+    const origin = longPressOriginRef.current;
+    if (!origin) return;
+    if (
+      hasExceededLongPressMoveTolerance(
+        { x: origin.x, y: origin.y },
+        { x: e.clientX, y: e.clientY },
+        LONG_PRESS_MOVE_TOLERANCE_PX
+      )
+    ) {
+      cancelLongPress();
+    }
+  };
+
+  const handleCardPointerEnd = () => {
+    cancelLongPress();
+  };
+
+  const handleCardContextMenu = (book: BookRecord, e: ReactMouseEvent<HTMLElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    cancelLongPress();
+    suppressNextClickRef.current = { bookId: book.id, at: Date.now() };
+    openCardActionMenu(book, e.clientX, e.clientY, false);
+  };
+
+  const handleCardActivate = (book: BookRecord, e: ReactMouseEvent<HTMLButtonElement>) => {
+    const suppressed = suppressNextClickRef.current;
+    if (suppressed && suppressed.bookId === book.id && Date.now() - suppressed.at < 750) {
+      e.preventDefault();
+      e.stopPropagation();
+      suppressNextClickRef.current = null;
+      return;
+    }
+    suppressNextClickRef.current = null;
+    onOpenBook(book);
+  };
 
   const handleDragEnter = (e: DragEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -147,40 +399,53 @@ export function LibraryView({
     }
   };
 
+  const openQuickRename = (book: BookRecord) => {
+    setCardMenu(null);
+    setRenamingBook(book);
+    setRenameTitle(book.title);
+  };
+
+  const saveQuickRename = () => {
+    if (!renamingBook) return;
+    const cleanedTitle = sanitizePlainLabel(renameTitle, 120) || renamingBook.title;
+    onUpdateBook({
+      ...renamingBook,
+      title: cleanedTitle,
+    });
+    setRenamingBook(null);
+  };
+
   const openEditor = (book: BookRecord) => {
+    setCardMenu(null);
     setEditingBook(book);
     setEditTitle(book.title);
-    setEditFolder(book.folder);
-    setEditTags(book.tags.join(', '));
+    setEditFavorite(book.isFavorite);
   };
 
   const saveEdit = () => {
     if (!editingBook) return;
     const cleanedTitle = sanitizePlainLabel(editTitle, 120) || editingBook.title;
-    const cleanedFolder = sanitizePlainLabel(editFolder, 40);
-    const cleanedTags = parseTagsInput(editTags);
 
+    // Preserve legacy fields (folder, tags) untouched so saved records remain compatible
     onUpdateBook({
       ...editingBook,
       title: cleanedTitle,
-      folder: cleanedFolder,
-      tags: cleanedTags,
+      isFavorite: editFavorite,
     });
     setEditingBook(null);
+  };
+
+  const openDeleteConfirm = (book: BookRecord) => {
+    setCardMenu(null);
+    setPendingDelete(book);
   };
 
   const clearAllFilters = () => {
     setFilter('all');
     setSearchQuery('');
-    setActiveFolder(null);
-    setActiveTag(null);
   };
 
-  const hasActiveFilters =
-    filter !== 'all' ||
-    searchQuery.trim().length > 0 ||
-    activeFolder !== null ||
-    activeTag !== null;
+  const hasActiveFilters = filter !== 'all' || searchQuery.trim().length > 0;
 
   const bottomPaddingClass = hasMiniPlayer
     ? 'pb-48 md:pb-28'
@@ -206,8 +471,8 @@ export function LibraryView({
             <button
               type="button"
               onClick={onOpenTutorial}
-              aria-label="Como usar o RobVox"
-              title="Como usar o RobVox"
+              aria-label={t('navHelp')}
+              title={t('navHelp')}
               data-testid="mobile-help-button"
               className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-2xl text-rv-muted hover:text-rv-text hover:bg-rv-surface active:scale-95 transition-transform cursor-pointer"
             >
@@ -217,7 +482,7 @@ export function LibraryView({
             <button
               type="button"
               onClick={() => setMobileThemeSheetOpen(true)}
-              aria-label="Escolher estilo visual"
+              aria-label={t('navVisualStyle')}
               data-testid="mobile-theme-button"
               className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-2xl text-rv-muted hover:text-rv-text hover:bg-rv-surface active:scale-95 transition-transform cursor-pointer"
             >
@@ -228,66 +493,153 @@ export function LibraryView({
       </header>
 
       {/* Centered Commercial Showcase Content */}
-      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-10 pt-5 md:pt-8 space-y-7">
-        {/* Desktop & Tablet Clean Header Row */}
-        <section className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-10 pt-5 md:pt-8 space-y-6">
+        {/* Top Estante Header: Title + Compact View-Mode Popover | Search Bar + Actions */}
+        <section className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div className="space-y-1">
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-rv-text">
-              Estante
-            </h1>
+            <div className="flex items-center gap-2.5">
+              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-rv-text">
+                {t('shelfTitle')}
+              </h1>
+
+              {books.length > 0 && (
+                <div ref={viewMenuContainerRef} className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setViewMenuOpen((prev) => !prev)}
+                    aria-haspopup="menu"
+                    aria-expanded={viewMenuOpen}
+                    aria-label={t('shelfViewModeAria')}
+                    title={t('shelfViewModeAria')}
+                    data-testid="view-mode-menu-trigger"
+                    className={`inline-flex items-center gap-1 min-h-[36px] px-2.5 rounded-xl border text-xs font-semibold transition-colors active:scale-95 cursor-pointer ${
+                      viewMenuOpen
+                        ? 'bg-rv-elevated border-rv-accent/60 text-rv-accent'
+                        : 'bg-rv-surface/90 border-rv-border text-rv-muted hover:text-rv-text hover:bg-rv-elevated'
+                    }`}
+                  >
+                    {preferences.libraryView === 'grid' ? (
+                      <LayoutGrid className="w-4 h-4" aria-hidden="true" />
+                    ) : (
+                      <List className="w-4 h-4" aria-hidden="true" />
+                    )}
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 transition-transform duration-150 ${
+                        viewMenuOpen ? 'rotate-180' : ''
+                      }`}
+                      aria-hidden="true"
+                    />
+                  </button>
+
+                  {viewMenuOpen && (
+                    <div
+                      role="menu"
+                      aria-label={t('shelfViewModeAria')}
+                      data-testid="view-mode-menu"
+                      className="absolute left-0 top-full mt-2 w-40 p-1.5 rounded-2xl bg-rv-elevated/95 backdrop-blur-xl border border-rv-border rv-float-shadow z-40 space-y-0.5"
+                    >
+                      {(
+                        [
+                          { id: 'grid' as const, label: t('shelfViewGrid'), Icon: LayoutGrid },
+                          { id: 'list' as const, label: t('shelfViewList'), Icon: List },
+                        ]
+                      ).map(({ id, label, Icon }) => {
+                        const active = preferences.libraryView === id;
+                        return (
+                          <button
+                            key={id}
+                            type="button"
+                            role="menuitemradio"
+                            aria-checked={active}
+                            data-testid={`view-mode-option-${id}`}
+                            onClick={() => {
+                              onChangeViewMode(id);
+                              setViewMenuOpen(false);
+                            }}
+                            className={`w-full min-h-[40px] px-3 rounded-xl flex items-center justify-between gap-2 text-xs font-semibold transition-colors cursor-pointer ${
+                              active
+                                ? 'bg-rv-accent-soft text-rv-accent'
+                                : 'text-rv-text hover:bg-rv-surface'
+                            }`}
+                          >
+                            <span className="inline-flex items-center gap-2">
+                              <Icon className="w-4 h-4" aria-hidden="true" />
+                              <span>{label}</span>
+                            </span>
+                            {active && <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
             <p className="text-sm text-rv-muted">
               {books.length === 0
-                ? 'Seus PDFs salvos com privacidade direto no aparelho.'
-                : `${books.length} ${books.length === 1 ? 'livro na sua estante' : 'livros na sua estante'}`}
+                ? t('shelfSubtitleEmpty')
+                : books.length === 1
+                  ? t('shelfBookCountOne')
+                  : t('shelfBookCountMany', { count: books.length })}
             </p>
           </div>
 
-          <div className="flex items-center gap-2.5">
-            <PWAInstallButton variant="header" />
-            <button
-              type="button"
-              onClick={onOpenTutorial}
-              aria-label="Como usar o RobVox"
-              title="Como usar o RobVox"
-              data-testid="shelf-help-button"
-              className="hidden md:inline-flex min-h-[42px] min-w-[42px] items-center justify-center rounded-2xl bg-rv-surface border border-rv-border text-rv-muted hover:text-rv-text hover:bg-rv-hover active:scale-95 transition-transform cursor-pointer shrink-0"
-            >
-              <HelpCircle className="w-5 h-5" aria-hidden="true" />
-            </button>
+          {/* Search bar moved to top header right slot alongside install & help actions */}
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 w-full md:w-auto">
             {books.length > 0 && (
-              <div
-                className="inline-flex items-center p-1 rounded-2xl bg-rv-surface border border-rv-border shrink-0"
-                role="group"
-                aria-label="Modo de exibição da estante"
-              >
-                <button
-                  type="button"
-                  aria-pressed={preferences.libraryView === 'grid'}
-                  onClick={() => onChangeViewMode('grid')}
-                  className={`inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded-xl text-xs font-semibold whitespace-nowrap active:scale-95 transition-transform cursor-pointer ${
-                    preferences.libraryView === 'grid'
-                      ? 'bg-rv-elevated text-rv-text shadow-xs border border-rv-border/80'
-                      : 'text-rv-muted hover:text-rv-text'
-                  }`}
-                >
-                  <LayoutGrid className="w-4 h-4" aria-hidden="true" />
-                  <span>Grade</span>
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={preferences.libraryView === 'list'}
-                  onClick={() => onChangeViewMode('list')}
-                  className={`inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded-xl text-xs font-semibold whitespace-nowrap active:scale-95 transition-transform cursor-pointer ${
-                    preferences.libraryView === 'list'
-                      ? 'bg-rv-elevated text-rv-text shadow-xs border border-rv-border/80'
-                      : 'text-rv-muted hover:text-rv-text'
-                  }`}
-                >
-                  <List className="w-4 h-4" aria-hidden="true" />
-                  <span>Lista</span>
-                </button>
+              <div className="relative flex-1 md:w-72 lg:w-80">
+                <Search
+                  className="w-4 h-4 text-rv-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                  aria-hidden="true"
+                />
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={t('shelfSearchPlaceholder')}
+                  aria-label={t('shelfSearchPlaceholder')}
+                  data-testid="shelf-search-input"
+                  className="w-full min-h-[42px] pl-10 pr-9 rounded-2xl bg-rv-surface/90 border border-rv-border text-sm text-rv-text placeholder:text-rv-muted focus:border-rv-accent/70 focus:outline-none transition-colors"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    aria-label={t('shelfSearchClear')}
+                    data-testid="shelf-search-clear"
+                    className="absolute right-1 top-1/2 -translate-y-1/2 min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl text-rv-muted hover:text-rv-text active:scale-95 transition-transform cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
               </div>
             )}
+
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={onOpenCameraReader}
+                aria-label={t('cameraReadBtn')}
+                title={t('cameraReadBtn')}
+                data-testid="shelf-camera-read-btn"
+                className="inline-flex items-center gap-1.5 min-h-[42px] px-3.5 rounded-2xl bg-rv-surface border border-rv-border text-xs font-semibold text-rv-text hover:border-rv-accent/55 hover:bg-rv-hover active:scale-95 transition-transform cursor-pointer shrink-0"
+              >
+                <Camera className="w-4 h-4 text-rv-accent shrink-0" aria-hidden="true" />
+                <span>{t('cameraReadBtn')}</span>
+              </button>
+              <PWAInstallButton variant="header" />
+              <button
+                type="button"
+                onClick={onOpenTutorial}
+                aria-label={t('navHelp')}
+                title={t('navHelp')}
+                data-testid="shelf-help-button"
+                className="hidden md:inline-flex min-h-[42px] min-w-[42px] items-center justify-center rounded-2xl bg-rv-surface border border-rv-border text-rv-muted hover:text-rv-text hover:bg-rv-hover active:scale-95 transition-transform cursor-pointer shrink-0"
+              >
+                <HelpCircle className="w-5 h-5" aria-hidden="true" />
+              </button>
+            </div>
           </div>
         </section>
 
@@ -296,13 +648,13 @@ export function LibraryView({
 
         {/* Loading State: Branded RobVox Header + Smooth Shimmer Skeletons */}
         {loading ? (
-          <div className="space-y-7" aria-label="Carregando sua estante">
+          <div className="space-y-7" aria-label={t('shelfLoading')}>
             <div className="rounded-3xl rv-brand-surface p-5 sm:p-6 flex items-center gap-4 sm:gap-5 rv-card-shadow">
               <RobVoxLogo size={56} className="shrink-0 animate-pulse" />
               <div className="min-w-0 space-y-1">
                 <p className="text-base font-bold tracking-tight rv-brand-text-gradient">RobVox</p>
                 <p className="text-xs sm:text-sm text-[#A7B1C4]">
-                  Preparando sua biblioteca local no aparelho...
+                  {t('shelfLoading')}
                 </p>
               </div>
             </div>
@@ -330,11 +682,10 @@ export function LibraryView({
 
             <div className="space-y-2 max-w-md">
               <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-rv-text text-balance">
-                Sua biblioteca pessoal começa aqui
+                {t('shelfEmptyTitle')}
               </h2>
               <p className="text-sm text-rv-muted leading-relaxed">
-                Leia, ouça em segundo plano ou traduza seus PDFs diretamente no seu aparelho, com
-                total privacidade.
+                {t('shelfEmptyDesc')}
               </p>
             </div>
 
@@ -346,21 +697,22 @@ export function LibraryView({
               className="inline-flex items-center justify-center gap-2.5 min-h-[52px] px-7 rounded-2xl rv-brand-cta text-sm font-semibold active:scale-95 transition-transform cursor-pointer disabled:opacity-60"
             >
               <FileUp className="w-5 h-5" aria-hidden="true" />
-              <span>{importing ? 'Adicionando PDF...' : 'Importar primeiro PDF'}</span>
+              <span>{importing ? t('shelfImporting') : t('shelfEmptyCta')}</span>
             </button>
 
             <p className="text-xs text-rv-muted pt-1">
-              Você também pode arrastar e soltar PDFs em qualquer lugar desta tela.
+              {t('shelfEmptyDragHint')}
             </p>
           </section>
         ) : (
           <>
             {/* HERO SHOWCASE CARD: "Continuar de onde parou" */}
             {continueReadingBook && !hasActiveFilters && (
-              <section aria-label="Continuar de onde parou">
+              <section aria-label={t('shelfContinueLabel')}>
                 <div
                   data-testid="continue-reading-card"
-                  className="rounded-3xl bg-rv-elevated border border-rv-border rv-card-shadow p-4 sm:p-6 flex items-center gap-4 sm:gap-6 transition-colors hover:border-rv-accent/45"
+                  onContextMenu={(e) => e.preventDefault()}
+                  className="rv-protected-card rounded-3xl bg-rv-elevated border border-rv-border rv-card-shadow p-4 sm:p-6 flex items-center gap-4 sm:gap-6 transition-colors hover:border-rv-accent/45"
                 >
                   {/* Clickable cover + book info opens Reader directly */}
                   <button
@@ -372,7 +724,9 @@ export function LibraryView({
                       {continueReadingBook.coverDataUrl ? (
                         <img
                           src={continueReadingBook.coverDataUrl}
-                          alt={`Capa de ${continueReadingBook.title}`}
+                          alt={continueReadingBook.title}
+                          draggable={false}
+                          onContextMenu={(e) => e.preventDefault()}
                           referrerPolicy="no-referrer"
                           className="w-full h-full object-cover object-top"
                         />
@@ -388,7 +742,7 @@ export function LibraryView({
 
                     <div className="flex-1 min-w-0 space-y-2.5">
                       <p className="text-xs font-semibold text-rv-accent">
-                        Continuar de onde parou
+                        {t('shelfContinueLabel')}
                       </p>
 
                       <div className="space-y-1">
@@ -396,10 +750,12 @@ export function LibraryView({
                           {continueReadingBook.title}
                         </h2>
                         <p className="text-xs sm:text-sm text-rv-muted tabular-nums truncate">
-                          Página {continueReadingBook.currentPage} de{' '}
-                          {continueReadingBook.totalPages}
+                          {t('shelfPageOf', {
+                            page: continueReadingBook.currentPage,
+                            total: continueReadingBook.totalPages,
+                          })}
                           <span aria-hidden="true"> · </span>
-                          {continueReadingBook.progressPercent}% concluído
+                          {t('shelfCompletedPct', { pct: continueReadingBook.progressPercent })}
                           <span aria-hidden="true"> · </span>
                           {formatLastReadPt(continueReadingBook.lastReadAt)}
                         </p>
@@ -413,7 +769,9 @@ export function LibraryView({
                           aria-valuenow={continueReadingBook.progressPercent}
                           aria-valuemin={0}
                           aria-valuemax={100}
-                          aria-label={`Progresso de leitura: ${continueReadingBook.progressPercent}%`}
+                          aria-label={t('shelfCompletedPct', {
+                            pct: continueReadingBook.progressPercent,
+                          })}
                         >
                           <div
                             className="h-full rounded-full rv-brand-progress transition-[width] duration-300"
@@ -430,246 +788,297 @@ export function LibraryView({
                   <button
                     type="button"
                     onClick={() => onOpenBook(continueReadingBook, { autoPlay: true })}
-                    aria-label={`Ouvir "${continueReadingBook.title}" agora`}
-                    title="Ouvir agora"
+                    aria-label={`${t('shelfListenNow')}: ${continueReadingBook.title}`}
+                    title={t('shelfListenNow')}
                     data-testid="continue-reading-play-btn"
                     className="w-13 h-13 sm:w-14 sm:h-14 rounded-full rv-brand-cta flex items-center justify-center shrink-0 active:scale-95 transition-transform cursor-pointer"
                   >
-                    <Play className="w-5 h-5 sm:w-6 sm:h-6 fill-current translate-x-[1px]" aria-hidden="true" />
+                    <Play
+                      className="w-5 h-5 sm:w-6 sm:h-6 fill-current translate-x-[1px]"
+                      aria-hidden="true"
+                    />
                   </button>
                 </div>
               </section>
             )}
 
-            {/* Search & Clean Filter Bar */}
-            <section className="space-y-3.5" aria-label="Busca e filtros da estante">
-              <div className="flex flex-col md:flex-row md:items-center gap-3">
-                <div className="relative flex-1">
-                  <Search
-                    className="w-4 h-4 text-rv-muted absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
-                    aria-hidden="true"
-                  />
-                  <input
-                    type="search"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Buscar livro, pasta ou assunto..."
-                    aria-label="Buscar documentos na estante"
-                    className="w-full min-h-[46px] pl-11 pr-10 rounded-2xl bg-rv-surface/90 border border-rv-border text-sm text-rv-text placeholder:text-rv-muted"
-                  />
-                  {searchQuery && (
+            {/* Clean Main Filter Row Only */}
+            <section
+              className="flex flex-wrap items-center justify-between gap-3"
+              aria-label={t('shelfTitle')}
+            >
+              <div
+                className="flex items-center gap-1 p-1 rounded-2xl bg-rv-surface border border-rv-border overflow-x-auto rv-no-scrollbar"
+                role="tablist"
+                aria-label={t('shelfTitle')}
+                data-testid="shelf-filter-tabs"
+              >
+                {filterTabs.map((tab) => {
+                  const active = filter === tab.id;
+                  return (
                     <button
+                      key={tab.id}
                       type="button"
-                      onClick={() => setSearchQuery('')}
-                      aria-label="Limpar busca"
-                      className="absolute right-1 top-1/2 -translate-y-1/2 min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-rv-muted hover:text-rv-text active:scale-95 transition-transform cursor-pointer"
+                      role="tab"
+                      aria-selected={active}
+                      data-testid={`shelf-filter-${tab.id}`}
+                      onClick={() => setFilter(tab.id)}
+                      className={`min-h-[38px] px-3.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 active:scale-95 transition-transform cursor-pointer ${
+                        active
+                          ? 'bg-rv-accent text-rv-accent-contrast shadow-xs'
+                          : 'text-rv-muted hover:text-rv-text hover:bg-rv-hover/60'
+                      }`}
                     >
-                      <X className="w-4 h-4" />
+                      {tab.label}
                     </button>
-                  )}
-                </div>
-
-                {/* Filter Segmented Rail */}
-                <div
-                  className="flex items-center gap-1 p-1 rounded-2xl bg-rv-surface border border-rv-border overflow-x-auto rv-no-scrollbar shrink-0"
-                  role="tablist"
-                  aria-label="Filtrar estante"
-                >
-                  {FILTER_TABS.map((tab) => {
-                    const active = filter === tab.id;
-                    return (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        role="tab"
-                        aria-selected={active}
-                        onClick={() => setFilter(tab.id)}
-                        className={`min-h-[38px] px-3.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 active:scale-95 transition-transform cursor-pointer ${
-                          active
-                            ? 'bg-rv-accent text-rv-accent-contrast shadow-xs'
-                            : 'text-rv-muted hover:text-rv-text hover:bg-rv-hover/60'
-                        }`}
-                      >
-                        {tab.label}
-                      </button>
-                    );
-                  })}
-                </div>
+                  );
+                })}
               </div>
 
-              {/* Clean Folder & Tag Text Filters */}
-              {(folders.length > 0 || tags.length > 0 || hasActiveFilters) && (
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
-                    {folders.length > 0 && (
-                      <div className="flex flex-wrap items-center gap-1">
-                        <span className="text-rv-muted font-medium inline-flex items-center gap-1 mr-0.5">
-                          <FolderOpen className="w-3.5 h-3.5" aria-hidden="true" />
-                          Pastas:
-                        </span>
-                        {folders.map((folder) => {
-                          const selected = activeFolder === folder;
-                          return (
-                            <button
-                              key={folder}
-                              type="button"
-                              aria-pressed={selected}
-                              onClick={() => setActiveFolder(selected ? null : folder)}
-                              className={`min-h-[34px] px-2.5 rounded-xl whitespace-nowrap active:scale-95 transition-transform cursor-pointer ${
-                                selected
-                                  ? 'bg-rv-accent-soft text-rv-accent font-semibold'
-                                  : 'text-rv-text hover:bg-rv-surface'
-                              }`}
-                            >
-                              {folder}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-
-                    {tags.length > 0 && (
-                      <div className="flex flex-wrap items-center gap-1">
-                        <span className="text-rv-muted font-medium mr-0.5">Assuntos:</span>
-                        {tags.map((tag) => {
-                          const selected = activeTag === tag;
-                          return (
-                            <button
-                              key={tag}
-                              type="button"
-                              aria-pressed={selected}
-                              onClick={() => setActiveTag(selected ? null : tag)}
-                              className={`min-h-[34px] px-2.5 rounded-xl whitespace-nowrap active:scale-95 transition-transform cursor-pointer ${
-                                selected
-                                  ? 'bg-rv-accent-soft text-rv-accent font-semibold'
-                                  : 'text-rv-muted hover:text-rv-text hover:bg-rv-surface'
-                              }`}
-                            >
-                              #{tag}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-
-                  {hasActiveFilters && (
-                    <button
-                      type="button"
-                      onClick={clearAllFilters}
-                      className="min-h-[36px] px-2.5 text-xs font-semibold text-rv-accent hover:underline whitespace-nowrap cursor-pointer"
-                    >
-                      Limpar filtros
-                    </button>
-                  )}
-                </div>
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={clearAllFilters}
+                  className="min-h-[36px] px-2.5 text-xs font-semibold text-rv-accent hover:underline whitespace-nowrap cursor-pointer"
+                >
+                  {t('shelfClearFilters')}
+                </button>
               )}
             </section>
 
-            {/* Book Collection Showcase */}
-            <section aria-label="Documentos salvos">
+            {/* Book Collection Showcase (directly below main filters) */}
+            <section aria-label={t('shelfTitle')}>
               {visibleBooks.length === 0 ? (
                 <div className="rounded-3xl border border-dashed border-rv-border bg-rv-surface/50 px-6 py-12 text-center space-y-3">
                   <p className="text-base font-semibold text-rv-text">
-                    Nenhum livro encontrado com os filtros atuais
+                    {t('shelfNoMatchTitle')}
                   </p>
                   <p className="text-sm text-rv-muted">
-                    Tente buscar por outro termo ou limpe os filtros selecionados.
+                    {t('shelfNoMatchDesc')}
                   </p>
                   <button
                     type="button"
                     onClick={clearAllFilters}
                     className="min-h-[44px] px-5 rounded-2xl border border-rv-border bg-rv-elevated text-sm font-semibold text-rv-text hover:bg-rv-hover active:scale-95 transition-transform cursor-pointer"
                   >
-                    Limpar filtros
+                    {t('shelfClearFilters')}
                   </button>
                 </div>
               ) : preferences.libraryView === 'grid' ? (
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
-                  {visibleBooks.map((book) => (
-                    <article
-                      key={book.id}
-                      data-testid="book-card"
-                      className="group flex flex-col rounded-2xl bg-rv-elevated border border-rv-border/80 rv-card-shadow overflow-hidden hover:border-rv-accent/55 transition-colors"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => onOpenBook(book)}
-                        className="text-left flex-1 flex flex-col cursor-pointer focus-visible:outline-offset-[-2px]"
+                  {visibleBooks.map((book) => {
+                    const isPressing = pressingBookId === book.id;
+                    return (
+                      <article
+                        key={book.id}
+                        data-testid="book-card"
+                        data-book-id={book.id}
+                        onPointerDown={(e) => handleCardPointerDown(book, e)}
+                        onPointerMove={handleCardPointerMove}
+                        onPointerUp={handleCardPointerEnd}
+                        onPointerCancel={handleCardPointerEnd}
+                        onPointerLeave={handleCardPointerEnd}
+                        onContextMenu={(e) => handleCardContextMenu(book, e)}
+                        className={`rv-protected-card group flex flex-col rounded-2xl bg-rv-elevated border border-rv-border/80 rv-card-shadow overflow-hidden hover:border-rv-accent/55 transition-[transform,border-color] duration-150 ${
+                          isPressing ? 'scale-[0.97] border-rv-accent/70' : ''
+                        }`}
                       >
-                        {/* 3:4 Book Cover */}
-                        <div className="relative w-full aspect-[3/4] bg-rv-surface overflow-hidden">
-                          {book.coverDataUrl ? (
-                            <img
-                              src={book.coverDataUrl}
-                              alt={`Capa de ${book.title}`}
-                              referrerPolicy="no-referrer"
-                              className="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.02]"
-                            />
-                          ) : (
-                            <div className="w-full h-full flex flex-col items-center justify-center p-5 text-center gap-3 bg-rv-surface">
-                              <FileText className="w-9 h-9 text-rv-accent" aria-hidden="true" />
-                              <span className="text-xs font-medium text-rv-muted line-clamp-3">
-                                {book.title}
-                              </span>
+                        <button
+                          type="button"
+                          onClick={(e) => handleCardActivate(book, e)}
+                          className="text-left flex-1 flex flex-col cursor-pointer focus-visible:outline-offset-[-2px]"
+                        >
+                          {/* 3:4 Book Cover */}
+                          <div className="relative w-full aspect-[3/4] bg-rv-surface overflow-hidden">
+                            {book.coverDataUrl ? (
+                              <img
+                                src={book.coverDataUrl}
+                                alt={`Capa de ${book.title}`}
+                                draggable={false}
+                                onContextMenu={(e) => e.preventDefault()}
+                                referrerPolicy="no-referrer"
+                                className="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.02]"
+                              />
+                            ) : (
+                              <div className="w-full h-full flex flex-col items-center justify-center p-5 text-center gap-3 bg-rv-surface">
+                                <FileText className="w-9 h-9 text-rv-accent" aria-hidden="true" />
+                                <span className="text-xs font-medium text-rv-muted line-clamp-3">
+                                  {book.title}
+                                </span>
+                              </div>
+                            )}
+
+                            {/* Discreet Language Tag */}
+                            <span
+                              data-testid="book-lang-tag"
+                              className="absolute top-2.5 right-2.5 px-1.5 py-0.5 rounded-md bg-black/62 backdrop-blur-xs text-[10px] font-semibold text-white tracking-wide"
+                            >
+                              {getBookLanguageBadge(book)}
+                            </span>
+
+                            {/* Minimalist Progress Line */}
+                            <div className="absolute bottom-0 inset-x-0 h-1 bg-black/15">
+                              <div
+                                className="h-full rv-brand-progress transition-[width] duration-300"
+                                style={{ width: `${book.progressPercent}%` }}
+                              />
                             </div>
-                          )}
+                          </div>
 
-                          {/* Discreet Language Tag */}
-                          <span
-                            data-testid="book-lang-tag"
-                            className="absolute top-2.5 right-2.5 px-1.5 py-0.5 rounded-md bg-black/62 backdrop-blur-xs text-[10px] font-semibold text-white tracking-wide"
-                          >
-                            {getBookLanguageBadge(book)}
+                          <div className="p-3.5 sm:p-4 flex-1 flex flex-col justify-between gap-2">
+                            <div className="space-y-1">
+                              <h3 className="text-sm sm:text-[15px] font-semibold text-rv-text leading-snug line-clamp-2 group-hover:text-rv-accent transition-colors">
+                                {book.title}
+                              </h3>
+                              <p className="text-xs text-rv-muted tabular-nums truncate">
+                                {book.totalPages}{' '}
+                                {book.totalPages === 1
+                                  ? t('shelfPageShortOne')
+                                  : t('shelfPageShortMany')}
+                                <span aria-hidden="true"> · </span>
+                                {book.progressPercent}%
+                              </p>
+                            </div>
+
+                            {!book.hasTextLayer && (
+                              <p className="text-[11px] text-rv-muted/90 truncate">
+                                {t('shelfImagePdfBadge')}
+                              </p>
+                            )}
+                          </div>
+                        </button>
+
+                        {/* Clean Card Footer (size + favorite, edit, delete — zero share buttons) */}
+                        <div className="px-2 py-1 border-t border-rv-border/70 flex items-center justify-between gap-1">
+                          <span className="text-[11px] text-rv-muted pl-2 tabular-nums">
+                            {formatBytesPt(book.fileSizeBytes)}
                           </span>
-
-                          {/* Minimalist Progress Line */}
-                          <div className="absolute bottom-0 inset-x-0 h-1 bg-black/15">
-                            <div
-                              className="h-full rv-brand-progress transition-[width] duration-300"
-                              style={{ width: `${book.progressPercent}%` }}
-                            />
+                          <div className="flex items-center">
+                            <button
+                              type="button"
+                              data-card-inline-action="true"
+                              aria-label={
+                                book.isFavorite
+                                  ? `Remover "${book.title}" dos favoritos`
+                                  : `Favoritar "${book.title}"`
+                              }
+                              aria-pressed={book.isFavorite}
+                              onClick={() =>
+                                onUpdateBook({ ...book, isFavorite: !book.isFavorite })
+                              }
+                              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-rv-muted hover:text-rv-accent hover:bg-rv-surface active:scale-95 transition-transform cursor-pointer"
+                            >
+                              <Star
+                                className={`w-4 h-4 ${
+                                  book.isFavorite ? 'fill-current text-rv-accent' : ''
+                                }`}
+                              />
+                            </button>
+                            <button
+                              type="button"
+                              data-card-inline-action="true"
+                              aria-label={`Editar informações de "${book.title}"`}
+                              onClick={() => openEditor(book)}
+                              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-rv-muted hover:text-rv-text hover:bg-rv-surface active:scale-95 transition-transform cursor-pointer"
+                            >
+                              <Pencil className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              data-card-inline-action="true"
+                              aria-label={`Excluir "${book.title}"`}
+                              onClick={() => openDeleteConfirm(book)}
+                              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-rv-muted hover:text-rv-danger hover:bg-rv-danger-soft/70 active:scale-95 transition-transform cursor-pointer"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
                           </div>
                         </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              ) : (
+                /* Clean List View */
+                <div className="rounded-3xl border border-rv-border bg-rv-elevated rv-card-shadow divide-y divide-rv-border/80 overflow-hidden">
+                  {visibleBooks.map((book) => {
+                    const isPressing = pressingBookId === book.id;
+                    return (
+                      <article
+                        key={book.id}
+                        data-testid="book-row"
+                        data-book-id={book.id}
+                        onPointerDown={(e) => handleCardPointerDown(book, e)}
+                        onPointerMove={handleCardPointerMove}
+                        onPointerUp={handleCardPointerEnd}
+                        onPointerCancel={handleCardPointerEnd}
+                        onPointerLeave={handleCardPointerEnd}
+                        onContextMenu={(e) => handleCardContextMenu(book, e)}
+                        className={`rv-protected-card flex items-center justify-between gap-3 p-3.5 sm:px-5 sm:py-4 hover:bg-rv-surface/50 transition-[transform,background-color] duration-150 ${
+                          isPressing ? 'scale-[0.985] bg-rv-surface/80' : ''
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={(e) => handleCardActivate(book, e)}
+                          className="flex items-center gap-4 text-left flex-1 min-w-0 cursor-pointer"
+                        >
+                          <div className="relative w-12 h-16 rounded-xl overflow-hidden border border-rv-border/70 bg-rv-surface shrink-0">
+                            {book.coverDataUrl ? (
+                              <img
+                                src={book.coverDataUrl}
+                                alt={`Capa de ${book.title}`}
+                                draggable={false}
+                                onContextMenu={(e) => e.preventDefault()}
+                                referrerPolicy="no-referrer"
+                                className="w-full h-full object-cover object-top"
+                              />
+                            ) : (
+                              <div className="w-full h-full flex items-center justify-center">
+                                <FileText className="w-5 h-5 text-rv-accent" aria-hidden="true" />
+                              </div>
+                            )}
+                          </div>
 
-                        <div className="p-3.5 sm:p-4 flex-1 flex flex-col justify-between gap-2">
-                          <div className="space-y-1">
-                            <h3 className="text-sm sm:text-[15px] font-semibold text-rv-text leading-snug line-clamp-2 group-hover:text-rv-accent transition-colors">
+                          <div className="min-w-0 flex-1 space-y-1.5">
+                            <h3 className="text-sm sm:text-base font-semibold text-rv-text truncate">
                               {book.title}
                             </h3>
                             <p className="text-xs text-rv-muted tabular-nums truncate">
-                              {book.totalPages} {book.totalPages === 1 ? 'pág.' : 'págs.'}
+                              {getBookLanguageBadge(book)}
                               <span aria-hidden="true"> · </span>
-                              {book.progressPercent}%
+                              {book.totalPages}{' '}
+                              {book.totalPages === 1
+                                ? t('shelfPageShortOne')
+                                : t('shelfPageShortMany')}
+                              <span aria-hidden="true"> · </span>
+                              {t('shelfCompletedPct', { pct: book.progressPercent })}
+                              <span aria-hidden="true"> · </span>
+                              {formatLastReadPt(book.lastReadAt)}
                             </p>
+                            <div className="w-full max-w-xs h-1.5 rounded-full bg-rv-surface overflow-hidden">
+                              <div
+                                className="h-full rounded-full rv-brand-progress"
+                                style={{ width: `${book.progressPercent}%` }}
+                              />
+                            </div>
                           </div>
+                        </button>
 
-                          {(book.folder || !book.hasTextLayer) && (
-                            <p className="text-[11px] text-rv-muted/90 truncate">
-                              {[book.folder || null, !book.hasTextLayer ? 'PDF em imagem' : null]
-                                .filter(Boolean)
-                                .join(' · ')}
-                            </p>
-                          )}
-                        </div>
-                      </button>
-
-                      {/* Clean Action Row */}
-                      <div className="px-2 py-1 border-t border-rv-border/70 flex items-center justify-between gap-1">
-                        <span className="text-[11px] text-rv-muted pl-2 tabular-nums">
-                          {formatBytesPt(book.fileSizeBytes)}
-                        </span>
-                        <div className="flex items-center">
+                        <div className="flex items-center gap-0.5 shrink-0">
                           <button
                             type="button"
+                            data-card-inline-action="true"
                             aria-label={
                               book.isFavorite
                                 ? `Remover "${book.title}" dos favoritos`
                                 : `Favoritar "${book.title}"`
                             }
                             aria-pressed={book.isFavorite}
-                            onClick={() => onUpdateBook({ ...book, isFavorite: !book.isFavorite })}
-                            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-rv-muted hover:text-rv-accent hover:bg-rv-surface active:scale-95 transition-transform cursor-pointer"
+                            onClick={() =>
+                              onUpdateBook({ ...book, isFavorite: !book.isFavorite })
+                            }
+                            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-rv-muted hover:text-rv-accent hover:bg-rv-surface active:scale-95 transition-transform cursor-pointer"
                           >
                             <Star
                               className={`w-4 h-4 ${
@@ -679,113 +1088,26 @@ export function LibraryView({
                           </button>
                           <button
                             type="button"
+                            data-card-inline-action="true"
                             aria-label={`Editar informações de "${book.title}"`}
                             onClick={() => openEditor(book)}
-                            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-rv-muted hover:text-rv-text hover:bg-rv-surface active:scale-95 transition-transform cursor-pointer"
+                            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-rv-muted hover:text-rv-text hover:bg-rv-surface active:scale-95 transition-transform cursor-pointer"
                           >
                             <Pencil className="w-4 h-4" />
                           </button>
                           <button
                             type="button"
+                            data-card-inline-action="true"
                             aria-label={`Excluir "${book.title}"`}
-                            onClick={() => setPendingDelete(book)}
-                            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-rv-muted hover:text-rv-danger hover:bg-rv-danger-soft/70 active:scale-95 transition-transform cursor-pointer"
+                            onClick={() => openDeleteConfirm(book)}
+                            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-rv-muted hover:text-rv-danger hover:bg-rv-danger-soft/70 active:scale-95 transition-transform cursor-pointer"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
                         </div>
-                      </div>
-                    </article>
-                  ))}
-                </div>
-              ) : (
-                /* Clean List View */
-                <div className="rounded-3xl border border-rv-border bg-rv-elevated rv-card-shadow divide-y divide-rv-border/80 overflow-hidden">
-                  {visibleBooks.map((book) => (
-                    <article
-                      key={book.id}
-                      data-testid="book-row"
-                      className="flex items-center justify-between gap-3 p-3.5 sm:px-5 sm:py-4 hover:bg-rv-surface/50 transition-colors"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => onOpenBook(book)}
-                        className="flex items-center gap-4 text-left flex-1 min-w-0 cursor-pointer"
-                      >
-                        <div className="relative w-12 h-16 rounded-xl overflow-hidden border border-rv-border/70 bg-rv-surface shrink-0">
-                          {book.coverDataUrl ? (
-                            <img
-                              src={book.coverDataUrl}
-                              alt={`Capa de ${book.title}`}
-                              referrerPolicy="no-referrer"
-                              className="w-full h-full object-cover object-top"
-                            />
-                          ) : (
-                            <div className="w-full h-full flex items-center justify-center">
-                              <FileText className="w-5 h-5 text-rv-accent" aria-hidden="true" />
-                            </div>
-                          )}
-                        </div>
-
-                        <div className="min-w-0 flex-1 space-y-1.5">
-                          <h3 className="text-sm sm:text-base font-semibold text-rv-text truncate">
-                            {book.title}
-                          </h3>
-                          <p className="text-xs text-rv-muted tabular-nums truncate">
-                            {getBookLanguageBadge(book)}
-                            <span aria-hidden="true"> · </span>
-                            {book.totalPages} págs
-                            <span aria-hidden="true"> · </span>
-                            {book.progressPercent}% concluído
-                            <span aria-hidden="true"> · </span>
-                            {formatLastReadPt(book.lastReadAt)}
-                          </p>
-                          <div className="w-full max-w-xs h-1.5 rounded-full bg-rv-surface overflow-hidden">
-                            <div
-                              className="h-full rounded-full rv-brand-progress"
-                              style={{ width: `${book.progressPercent}%` }}
-                            />
-                          </div>
-                        </div>
-                      </button>
-
-                      <div className="flex items-center gap-0.5 shrink-0">
-                        <button
-                          type="button"
-                          aria-label={
-                            book.isFavorite
-                              ? `Remover "${book.title}" dos favoritos`
-                              : `Favoritar "${book.title}"`
-                          }
-                          aria-pressed={book.isFavorite}
-                          onClick={() => onUpdateBook({ ...book, isFavorite: !book.isFavorite })}
-                          className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-rv-muted hover:text-rv-accent hover:bg-rv-surface active:scale-95 transition-transform cursor-pointer"
-                        >
-                          <Star
-                            className={`w-4 h-4 ${
-                              book.isFavorite ? 'fill-current text-rv-accent' : ''
-                            }`}
-                          />
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={`Editar informações de "${book.title}"`}
-                          onClick={() => openEditor(book)}
-                          className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-rv-muted hover:text-rv-text hover:bg-rv-surface active:scale-95 transition-transform cursor-pointer"
-                        >
-                          <Pencil className="w-4 h-4" />
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={`Excluir "${book.title}"`}
-                          onClick={() => setPendingDelete(book)}
-                          className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-rv-muted hover:text-rv-danger hover:bg-rv-danger-soft/70 active:scale-95 transition-transform cursor-pointer"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </article>
-                  ))}
+                      </article>
+                    );
+                  })}
                 </div>
               )}
             </section>
@@ -803,20 +1125,130 @@ export function LibraryView({
             <div className="w-14 h-14 rounded-2xl bg-rv-accent-soft text-rv-accent mx-auto flex items-center justify-center">
               <Upload className="w-7 h-7" aria-hidden="true" />
             </div>
-            <h2 className="text-xl font-bold text-rv-text">Solte seus PDFs aqui</h2>
-            <p className="text-sm text-rv-muted">
-              Seus documentos serão adicionados diretamente à estante do seu aparelho.
-            </p>
+            <h2 className="text-xl font-bold text-rv-text">{t('shelfDropTitle')}</h2>
+            <p className="text-sm text-rv-muted">{t('shelfDropDesc')}</p>
           </div>
         </div>
       )}
+
+      {/* Mobile / Touch Card Action BottomSheet (Long-press menu: exactly 3 actions + Cancel) */}
+      <BottomSheet
+        open={cardMenu !== null && cardMenu.mode === 'sheet'}
+        onClose={() => setCardMenu(null)}
+        title={cardMenu?.book.title ?? ''}
+        subtitle={t('cardMenuSubtitle')}
+        maxWidthClass="md:max-w-md"
+      >
+        {cardMenu && cardMenu.mode === 'sheet' && (
+          <div data-testid="card-action-sheet" className="space-y-2">
+            <button
+              type="button"
+              data-testid="card-action-rename"
+              onClick={() => openQuickRename(cardMenu.book)}
+              className="w-full min-h-[50px] px-4 rounded-2xl bg-rv-surface border border-rv-border hover:bg-rv-hover flex items-center gap-3 text-sm font-semibold text-rv-text active:scale-[0.99] transition-transform cursor-pointer"
+            >
+              <TextCursorInput className="w-4 h-4 text-rv-accent shrink-0" aria-hidden="true" />
+              <span>{t('cardActionRename')}</span>
+            </button>
+
+            <button
+              type="button"
+              data-testid="card-action-edit"
+              onClick={() => openEditor(cardMenu.book)}
+              className="w-full min-h-[50px] px-4 rounded-2xl bg-rv-surface border border-rv-border hover:bg-rv-hover flex items-center gap-3 text-sm font-semibold text-rv-text active:scale-[0.99] transition-transform cursor-pointer"
+            >
+              <Pencil className="w-4 h-4 text-rv-accent shrink-0" aria-hidden="true" />
+              <span>{t('cardActionEdit')}</span>
+            </button>
+
+            <button
+              type="button"
+              data-testid="card-action-delete"
+              onClick={() => openDeleteConfirm(cardMenu.book)}
+              className="w-full min-h-[50px] px-4 rounded-2xl bg-rv-danger-soft/45 border border-rv-danger/25 hover:bg-rv-danger-soft/75 flex items-center gap-3 text-sm font-semibold text-rv-danger active:scale-[0.99] transition-transform cursor-pointer"
+            >
+              <Trash2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{t('cardActionDelete')}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setCardMenu(null)}
+              className="w-full min-h-[46px] mt-1 px-4 rounded-2xl border border-rv-border bg-rv-elevated text-sm font-semibold text-rv-muted hover:text-rv-text hover:bg-rv-surface active:scale-[0.99] transition-transform cursor-pointer"
+            >
+              {t('commonCancel')}
+            </button>
+          </div>
+        )}
+      </BottomSheet>
+
+      {/* Desktop Compact Floating Context Menu (clamped inside viewport, exactly 3 actions) */}
+      {cardMenu &&
+        cardMenu.mode === 'floating' &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            ref={floatingMenuRef}
+            role="menu"
+            aria-label={cardMenu.book.title}
+            data-testid="card-floating-menu"
+            style={{
+              left: `${cardMenu.x}px`,
+              top: `${cardMenu.y}px`,
+              width: `${FLOATING_MENU_WIDTH}px`,
+            }}
+            className="fixed z-50 rounded-2xl bg-rv-elevated/95 backdrop-blur-xl border border-rv-border rv-float-shadow overflow-hidden p-1.5 space-y-0.5 select-none"
+          >
+            <div className="px-3 py-2 border-b border-rv-border/80 mb-1">
+              <p className="text-xs font-bold text-rv-text truncate" title={cardMenu.book.title}>
+                {cardMenu.book.title}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              role="menuitem"
+              data-testid="card-action-rename"
+              onClick={() => openQuickRename(cardMenu.book)}
+              className="w-full min-h-[40px] px-3 rounded-xl flex items-center gap-2.5 text-xs font-semibold text-rv-text hover:bg-rv-surface cursor-pointer transition-colors"
+            >
+              <TextCursorInput className="w-4 h-4 text-rv-accent shrink-0" aria-hidden="true" />
+              <span>{t('cardActionRename')}</span>
+            </button>
+
+            <button
+              type="button"
+              role="menuitem"
+              data-testid="card-action-edit"
+              onClick={() => openEditor(cardMenu.book)}
+              className="w-full min-h-[40px] px-3 rounded-xl flex items-center gap-2.5 text-xs font-semibold text-rv-text hover:bg-rv-surface cursor-pointer transition-colors"
+            >
+              <Pencil className="w-4 h-4 text-rv-accent shrink-0" aria-hidden="true" />
+              <span>{t('cardActionEdit')}</span>
+            </button>
+
+            <div className="my-1 border-t border-rv-border/70" />
+
+            <button
+              type="button"
+              role="menuitem"
+              data-testid="card-action-delete"
+              onClick={() => openDeleteConfirm(cardMenu.book)}
+              className="w-full min-h-[40px] px-3 rounded-xl flex items-center gap-2.5 text-xs font-semibold text-rv-danger hover:bg-rv-danger-soft/70 cursor-pointer transition-colors"
+            >
+              <Trash2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{t('cardActionDelete')}</span>
+            </button>
+          </div>,
+          document.body
+        )}
 
       {/* Mobile Quick Theme Bottom Sheet */}
       <BottomSheet
         open={mobileThemeSheetOpen}
         onClose={() => setMobileThemeSheetOpen(false)}
-        title="Estilo visual"
-        subtitle="Escolha o visual mais confortável para ler ou ouvir"
+        title={t('themeSheetTitle')}
+        subtitle={t('themeSheetSubtitle')}
         maxWidthClass="md:max-w-lg"
       >
         <ThemeSwitcher
@@ -830,15 +1262,71 @@ export function LibraryView({
         />
       </BottomSheet>
 
-      {/* Edit Metadata Sheet */}
+      {/* Quick Rename Sheet (auto-focused & auto-selected input) */}
+      <BottomSheet
+        open={renamingBook !== null}
+        onClose={() => setRenamingBook(null)}
+        title={t('renameModalTitle')}
+        subtitle={t('renameModalSubtitle')}
+        maxWidthClass="md:max-w-md"
+      >
+        {renamingBook && (
+          <form
+            data-testid="quick-rename-modal"
+            onSubmit={(e) => {
+              e.preventDefault();
+              saveQuickRename();
+            }}
+            className="space-y-4"
+          >
+            <div className="space-y-1.5">
+              <label htmlFor="quick-rename-input" className="text-xs font-semibold text-rv-muted">
+                {t('renameInputLabel')}
+              </label>
+              <input
+                ref={renameInputRef}
+                id="quick-rename-input"
+                data-testid="quick-rename-input"
+                type="text"
+                value={renameTitle}
+                onChange={(e) => setRenameTitle(e.target.value)}
+                required
+                maxLength={120}
+                className="w-full min-h-[46px] px-3.5 rounded-2xl bg-rv-surface border border-rv-border text-sm text-rv-text"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-1">
+              <button
+                type="button"
+                onClick={() => setRenamingBook(null)}
+                className="min-h-[44px] px-4 rounded-2xl border border-rv-border bg-rv-surface text-sm font-semibold text-rv-text hover:bg-rv-hover active:scale-95 transition-transform cursor-pointer"
+              >
+                {t('commonCancel')}
+              </button>
+              <button
+                type="submit"
+                data-testid="quick-rename-save"
+                className="min-h-[44px] px-5 rounded-2xl rv-brand-cta text-sm font-semibold active:scale-95 transition-transform cursor-pointer"
+              >
+                {t('renameSaveBtn')}
+              </button>
+            </div>
+          </form>
+        )}
+      </BottomSheet>
+
+      {/* Lean Edit Modal (Title + Favorite + progress — zero Pasta/Assuntos) */}
       <BottomSheet
         open={editingBook !== null}
         onClose={() => setEditingBook(null)}
-        title="Editar livro"
-        subtitle="Organize título, pasta e assuntos na sua estante"
+        title={t('editModalTitle')}
+        subtitle={t('editModalSubtitle')}
+        maxWidthClass="md:max-w-md"
       >
         {editingBook && (
           <form
+            data-testid="edit-book-modal"
             onSubmit={(e) => {
               e.preventDefault();
               saveEdit();
@@ -847,10 +1335,11 @@ export function LibraryView({
           >
             <div className="space-y-1.5">
               <label htmlFor="edit-book-title" className="text-xs font-semibold text-rv-muted">
-                Título
+                {t('editNameLabel')}
               </label>
               <input
                 id="edit-book-title"
+                data-testid="edit-book-title-input"
                 type="text"
                 value={editTitle}
                 onChange={(e) => setEditTitle(e.target.value)}
@@ -860,33 +1349,46 @@ export function LibraryView({
               />
             </div>
 
-            <div className="space-y-1.5">
-              <label htmlFor="edit-book-folder" className="text-xs font-semibold text-rv-muted">
-                Pasta (opcional)
-              </label>
-              <input
-                id="edit-book-folder"
-                type="text"
-                value={editFolder}
-                onChange={(e) => setEditFolder(e.target.value)}
-                placeholder="Ex.: Estudos, Livros, Artigos"
-                maxLength={40}
-                className="w-full min-h-[46px] px-3.5 rounded-2xl bg-rv-surface border border-rv-border text-sm text-rv-text"
-              />
+            <div className="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-rv-surface border border-rv-border">
+              <div className="space-y-0.5">
+                <p className="text-sm font-medium text-rv-text">{t('editFavoriteTitle')}</p>
+                <p className="text-xs text-rv-muted">{t('editFavoriteDesc')}</p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={editFavorite}
+                aria-label={t('editFavoriteTitle')}
+                onClick={() => setEditFavorite((prev) => !prev)}
+                className={`min-h-[40px] px-3.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer active:scale-95 transition-transform ${
+                  editFavorite
+                    ? 'bg-rv-accent text-rv-accent-contrast border-rv-accent'
+                    : 'bg-rv-elevated text-rv-text border-rv-border hover:bg-rv-hover'
+                }`}
+              >
+                <Star className={`w-3.5 h-3.5 ${editFavorite ? 'fill-current' : ''}`} />
+                <span>{editFavorite ? t('editFavoriteActive') : t('editFavoriteMark')}</span>
+              </button>
             </div>
 
-            <div className="space-y-1.5">
-              <label htmlFor="edit-book-tags" className="text-xs font-semibold text-rv-muted">
-                Assuntos (separados por vírgula)
-              </label>
-              <input
-                id="edit-book-tags"
-                type="text"
-                value={editTags}
-                onChange={(e) => setEditTags(e.target.value)}
-                placeholder="Ex.: Leitura, Idiomas, Revisão"
-                className="w-full min-h-[46px] px-3.5 rounded-2xl bg-rv-surface border border-rv-border text-sm text-rv-text"
-              />
+            <div className="p-3.5 rounded-2xl bg-rv-surface/70 border border-rv-border/80 grid grid-cols-2 gap-3 text-xs">
+              <div>
+                <p className="text-rv-muted">{t('editProgressLabel')}</p>
+                <p className="font-semibold text-rv-text tabular-nums mt-0.5">
+                  {t('shelfPageOf', {
+                    page: editingBook.currentPage,
+                    total: editingBook.totalPages,
+                  })}{' '}
+                  ({editingBook.progressPercent}%)
+                </p>
+              </div>
+              <div>
+                <p className="text-rv-muted">{t('editLangSizeLabel')}</p>
+                <p className="font-semibold text-rv-text tabular-nums mt-0.5">
+                  {getBookLanguageFullLabel(editingBook)} ·{' '}
+                  {formatBytesPt(editingBook.fileSizeBytes)}
+                </p>
+              </div>
             </div>
 
             <div className="flex items-center justify-end gap-3 pt-2">
@@ -895,51 +1397,58 @@ export function LibraryView({
                 onClick={() => setEditingBook(null)}
                 className="min-h-[44px] px-4 rounded-2xl border border-rv-border bg-rv-surface text-sm font-semibold text-rv-text hover:bg-rv-hover active:scale-95 transition-transform cursor-pointer"
               >
-                Cancelar
+                {t('commonCancel')}
               </button>
               <button
                 type="submit"
-                className="min-h-[44px] px-5 rounded-2xl bg-rv-accent hover:bg-rv-accent-hover text-rv-accent-contrast text-sm font-semibold active:scale-95 transition-transform cursor-pointer"
+                data-testid="edit-book-save"
+                className="min-h-[44px] px-5 rounded-2xl rv-brand-cta text-sm font-semibold active:scale-95 transition-transform cursor-pointer"
               >
-                Salvar
+                {t('commonSave')}
               </button>
             </div>
           </form>
         )}
       </BottomSheet>
 
-      {/* Delete Confirmation Sheet */}
+      {/* Quick Delete Confirmation Sheet */}
       <BottomSheet
         open={pendingDelete !== null}
         onClose={() => setPendingDelete(null)}
-        title="Remover da estante?"
+        title={t('deleteModalTitle')}
         maxWidthClass="md:max-w-md"
       >
         {pendingDelete && (
-          <div className="space-y-5">
-            <p className="text-sm text-rv-muted leading-relaxed">
-              O documento{' '}
-              <strong className="text-rv-text font-semibold">{pendingDelete.title}</strong> (
-              {formatBytesPt(pendingDelete.fileSizeBytes)}) e seu progresso serão removidos deste
-              aparelho.
-            </p>
+          <div data-testid="delete-confirm-modal" className="space-y-5">
+            <div className="space-y-2">
+              <p className="text-sm font-medium text-rv-text leading-relaxed">
+                {t('deleteConfirmQuestion')}
+              </p>
+              <p className="text-xs text-rv-muted leading-relaxed">
+                {t('deleteConfirmSubtext', {
+                  title: pendingDelete.title,
+                  size: formatBytesPt(pendingDelete.fileSizeBytes),
+                })}
+              </p>
+            </div>
             <div className="flex items-center justify-end gap-3">
               <button
                 type="button"
                 onClick={() => setPendingDelete(null)}
                 className="min-h-[44px] px-4 rounded-2xl border border-rv-border bg-rv-surface text-sm font-semibold text-rv-text hover:bg-rv-hover active:scale-95 transition-transform cursor-pointer"
               >
-                Cancelar
+                {t('commonCancel')}
               </button>
               <button
                 type="button"
+                data-testid="delete-confirm-submit"
                 onClick={() => {
                   onDeleteBook(pendingDelete.id);
                   setPendingDelete(null);
                 }}
                 className="min-h-[44px] px-5 rounded-2xl bg-rv-danger text-white text-sm font-semibold hover:opacity-90 active:scale-95 transition-transform cursor-pointer"
               >
-                Remover PDF
+                {t('deleteConfirmSubmit')}
               </button>
             </div>
           </div>

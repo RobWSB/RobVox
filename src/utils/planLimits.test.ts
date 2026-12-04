@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   PLAN_LIMITS_CONFIG,
   evaluateImportAccess,
+  evaluatePlusVoiceAccess,
   getInstalledFreeUsage,
   parseImportCounter,
   parsePlanStatus,
@@ -188,3 +189,32 @@ test('getInstalledFreeUsage displays indicator only when installed on free plan'
   assert.equal(fullUsage.isLimitReached, true);
   assert.equal(fullUsage.label, 'Plano Gratuito • 5 de 5 arquivos usados');
 });
+
+test('evaluatePlusVoiceAccess supports free preview flag and single-line future Pro lock', () => {
+  assert.equal(PLAN_LIMITS_CONFIG.allowPlusVoicePreview, true);
+
+  const previewFree = evaluatePlusVoiceAccess({
+    planStatus: 'free',
+    allowPlusVoicePreview: true,
+  });
+  assert.equal(previewFree.allowed, true);
+  assert.equal(previewFree.isPreview, true);
+  assert.equal(previewFree.badgeLabel, 'RobVox Plus • Prévia liberada');
+
+  const lockedFree = evaluatePlusVoiceAccess({
+    planStatus: 'free',
+    allowPlusVoicePreview: false,
+  });
+  assert.equal(lockedFree.allowed, false);
+  assert.equal(lockedFree.isPreview, false);
+  assert.ok(lockedFree.lockedReason);
+
+  const proActive = evaluatePlusVoiceAccess({
+    planStatus: 'pro',
+    allowPlusVoicePreview: false,
+  });
+  assert.equal(proActive.allowed, true);
+  assert.equal(proActive.isPreview, false);
+  assert.equal(proActive.badgeLabel, 'RobVox Plus • Incluso');
+});
+
