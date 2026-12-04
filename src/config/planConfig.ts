@@ -5,30 +5,143 @@
  * Copyright (c) 2026 Robert Wagner Santos Barbosa. Todos os direitos reservados.
  */
 
-export type PlanStatus = 'free' | 'pro';
+export type CommercialPlanId = 'free' | 'basic' | 'plus';
 
 /**
- * Central subscription & edition feature flags for RobVox.
+ * Legacy-compatible plan alias (`pro` normalizes to `plus`).
+ */
+export type PlanStatus = CommercialPlanId | 'pro';
+
+export interface PlanCapabilities {
+  id: CommercialPlanId;
+  /** Max user PDFs in browser before prompting installation (null = unlimited) */
+  browserImportLimit: number | null;
+  /** Max user PDFs in installed app (Free: 5 cumulative, Basic: 10 simultaneous slots, Plus: unlimited) */
+  installedImportLimit: number | null;
+  /** Basic plan monthly replacements allowed per slot (null = not applicable / unlimited) */
+  monthlySwapsPerSlot: number | null;
+  /** Free plan tasting sample: max narrated pages per PDF (null = unlimited) */
+  maxNarratedPagesPerBook: number | null;
+  /** Monthly offline narrated pages quota (null = unlimited, 0 = locked) */
+  monthlyOfflinePagesLimit: number | null;
+  /** Monthly instant camera reading captures (null = unlimited, 0 = locked) */
+  monthlyCameraCapturesLimit: number | null;
+  /** Monthly translated pages quota (null = unlimited, 0 = locked) */
+  monthlyTranslatedPagesLimit: number | null;
+  allowThemeCustomization: boolean;
+  allowHighlightsAndNotes: boolean;
+  allowContinuousNarration: boolean;
+  allowPiperVoice: boolean;
+  allowKokoroVoice: boolean;
+  allowCameraReading: boolean;
+  allowTranslation: boolean;
+  allowOfflineNarration: boolean;
+}
+
+/**
+ * Central commercial 3-plan & release configuration for RobVox.
  *
- * RobVox Plus is officially LOCKED until the commercial subscription system
- * is integrated (`userPlan: 'free'`, `plusSubscriptionEnabled: false`,
- * `allowPlusVoicePreview: false`).
+ * Subscriptions remain officially LOCKED (`defaultUserPlan: 'free'`,
+ * `subscriptionsEnabled: false`) until commercial billing is connected.
+ * `allowLocalOwnerSetup: true` enables the hidden Owner Mode for internal testing.
  */
 export const PLAN_CONFIG = {
-  /** Active user plan — remains 'free' until subscription verification is enabled */
-  userPlan: 'free' as PlanStatus,
-  /** Official toggle for RobVox Plus checkout/subscription system (locked until launch) */
+  /** Real end-user default plan until subscription checkout is integrated */
+  defaultUserPlan: 'free' as CommercialPlanId,
+  /** Backward-compatible alias for `defaultUserPlan` */
+  userPlan: 'free' as CommercialPlanId,
+  /** Master lock for paid checkout / subscription activation */
+  subscriptionsEnabled: false,
+  /** Legacy alias kept in sync with `subscriptionsEnabled` */
   plusSubscriptionEnabled: false,
-  /** Official lock on RobVox Plus neural voices (Dora & Alex) — strictly disabled on free plan */
+  /** Allows local Owner password setup inside hidden About shortcut */
+  allowLocalOwnerSetup: true,
+  /** Strict lock on Plus voices (Kokoro Dora & Alex) on non-Plus plans */
   allowPlusVoicePreview: false,
-  /** Maximum PDFs in web browser before prompting installation */
+  /** Free plan browser import limit before prompting installation */
   browserImportLimit: 1,
-  /** Maximum PDFs in installed app on the free plan before showing RobVox Plus */
+  /** Free plan installed app import limit */
   installedImportLimit: 5,
+  /** Free plan narration tasting limit per PDF */
+  freeNarrationPagesPerBook: 2,
+  /** Basic plan simultaneous Shelf slots */
+  basicSimultaneousSlots: 10,
+  /** Basic plan monthly replacements per slot */
+  basicMonthlySwapsPerSlot: 2,
+  /** Basic plan monthly offline narrated pages */
+  basicMonthlyOfflinePages: 20,
+  /** Basic plan monthly Camera Reading captures */
+  basicMonthlyCameraCaptures: 10,
+  /** Basic plan monthly translated pages */
+  basicMonthlyTranslatedPages: 20,
   /** Current commercial app release version */
-  appVersion: '1.2.0',
+  appVersion: '1.3.0',
 } as const;
 
-export function isPlusActive(planStatus: PlanStatus = PLAN_CONFIG.userPlan): boolean {
-  return planStatus === 'pro' && PLAN_CONFIG.plusSubscriptionEnabled;
+export const COMMERCIAL_PLAN_MATRIX: Record<CommercialPlanId, PlanCapabilities> = {
+  free: {
+    id: 'free',
+    browserImportLimit: PLAN_CONFIG.browserImportLimit,
+    installedImportLimit: PLAN_CONFIG.installedImportLimit,
+    monthlySwapsPerSlot: 0,
+    maxNarratedPagesPerBook: PLAN_CONFIG.freeNarrationPagesPerBook,
+    monthlyOfflinePagesLimit: 0,
+    monthlyCameraCapturesLimit: 0,
+    monthlyTranslatedPagesLimit: 0,
+    allowThemeCustomization: false,
+    allowHighlightsAndNotes: false,
+    allowContinuousNarration: false,
+    allowPiperVoice: false,
+    allowKokoroVoice: false,
+    allowCameraReading: false,
+    allowTranslation: false,
+    allowOfflineNarration: false,
+  },
+  basic: {
+    id: 'basic',
+    browserImportLimit: null,
+    installedImportLimit: PLAN_CONFIG.basicSimultaneousSlots,
+    monthlySwapsPerSlot: PLAN_CONFIG.basicMonthlySwapsPerSlot,
+    maxNarratedPagesPerBook: null,
+    monthlyOfflinePagesLimit: PLAN_CONFIG.basicMonthlyOfflinePages,
+    monthlyCameraCapturesLimit: PLAN_CONFIG.basicMonthlyCameraCaptures,
+    monthlyTranslatedPagesLimit: PLAN_CONFIG.basicMonthlyTranslatedPages,
+    allowThemeCustomization: true,
+    allowHighlightsAndNotes: true,
+    allowContinuousNarration: true,
+    allowPiperVoice: true,
+    allowKokoroVoice: false,
+    allowCameraReading: true,
+    allowTranslation: true,
+    allowOfflineNarration: true,
+  },
+  plus: {
+    id: 'plus',
+    browserImportLimit: null,
+    installedImportLimit: null,
+    monthlySwapsPerSlot: null,
+    maxNarratedPagesPerBook: null,
+    monthlyOfflinePagesLimit: null,
+    monthlyCameraCapturesLimit: null,
+    monthlyTranslatedPagesLimit: null,
+    allowThemeCustomization: true,
+    allowHighlightsAndNotes: true,
+    allowContinuousNarration: true,
+    allowPiperVoice: true,
+    allowKokoroVoice: true,
+    allowCameraReading: true,
+    allowTranslation: true,
+    allowOfflineNarration: true,
+  },
+};
+
+export function normalizePlanId(raw: unknown): CommercialPlanId {
+  if (raw === 'plus' || raw === 'pro') return 'plus';
+  if (raw === 'basic') return 'basic';
+  return 'free';
+}
+
+export function isPlusActive(planStatus: PlanStatus = PLAN_CONFIG.defaultUserPlan): boolean {
+  const normalized = normalizePlanId(planStatus);
+  return normalized === 'plus' && PLAN_CONFIG.subscriptionsEnabled;
 }

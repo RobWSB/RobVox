@@ -3,13 +3,14 @@ import assert from 'node:assert/strict';
 import {
   PLAN_LIMITS_CONFIG,
   evaluateImportAccess,
+  evaluatePiperVoiceAccess,
   evaluatePlusVoiceAccess,
   getInstalledFreeUsage,
   parseImportCounter,
   parsePlanStatus,
 } from './planLimits';
 
-test('parseImportCounter and parsePlanStatus handle invalid and valid inputs safely', () => {
+test('parseImportCounter and parsePlanStatus handle invalid and valid 3-plan inputs safely', () => {
   assert.equal(parseImportCounter(null), 0);
   assert.equal(parseImportCounter('-2'), 0);
   assert.equal(parseImportCounter('nan'), 0);
@@ -17,7 +18,9 @@ test('parseImportCounter and parsePlanStatus handle invalid and valid inputs saf
 
   assert.equal(parsePlanStatus(null), 'free');
   assert.equal(parsePlanStatus('enterprise'), 'free');
-  assert.equal(parsePlanStatus('pro'), 'pro');
+  assert.equal(parsePlanStatus('basic'), 'basic');
+  assert.equal(parsePlanStatus('plus'), 'plus');
+  assert.equal(parsePlanStatus('pro'), 'plus');
 });
 
 test('Stage 1 (Browser, Free): allows 1st file, caps multi-drop, and requires install on 2nd attempt', () => {
@@ -78,7 +81,6 @@ test('Stage 1 (Browser, Free): allows 1st file, caps multi-drop, and requires in
 test('Stage 2 & 3 (Installed, Free): grants 5 independent new files regardless of browser count, then blocks 6th+', () => {
   assert.equal(PLAN_LIMITS_CONFIG.installedImportLimit, 5);
 
-  // Even after using 1 file in browser, installed app starts with 5 fresh slots
   assert.deepEqual(
     evaluateImportAccess({
       planStatus: 'free',
@@ -96,7 +98,6 @@ test('Stage 2 & 3 (Installed, Free): grants 5 independent new files regardless o
     }
   );
 
-  // At 4 of 5 used, dropping 3 files processes only 1 and triggers plus limit after
   assert.deepEqual(
     evaluateImportAccess({
       planStatus: 'free',
@@ -114,7 +115,6 @@ test('Stage 2 & 3 (Installed, Free): grants 5 independent new files regardless o
     }
   );
 
-  // At 5 of 5 used, 6th file is blocked with plus-limit-reached
   assert.deepEqual(
     evaluateImportAccess({
       planStatus: 'free',
@@ -133,10 +133,50 @@ test('Stage 2 & 3 (Installed, Free): grants 5 independent new files regardless o
   );
 });
 
-test('Pro plan unlocks unlimited imports in both browser and installed mode', () => {
+test('Basic plan allows up to 10 simultaneous shelf slots and blocks 11th without deleting existing books', () => {
+  assert.equal(PLAN_LIMITS_CONFIG.basicSimultaneousSlots, 10);
+
   assert.deepEqual(
     evaluateImportAccess({
-      planStatus: 'pro',
+      planStatus: 'basic',
+      isInstalled: true,
+      browserImportsCount: 1,
+      installedImportsCount: 5,
+      currentShelfBookCount: 8,
+      incomingFileCount: 4,
+    }),
+    {
+      allowed: true,
+      maxFilesToProcess: 2,
+      gateReason: 'none',
+      gateAfterBatch: 'basic-slots-limit-reached',
+      remainingSlots: 2,
+    }
+  );
+
+  assert.deepEqual(
+    evaluateImportAccess({
+      planStatus: 'basic',
+      isInstalled: true,
+      browserImportsCount: 1,
+      installedImportsCount: 5,
+      currentShelfBookCount: 10,
+      incomingFileCount: 1,
+    }),
+    {
+      allowed: false,
+      maxFilesToProcess: 0,
+      gateReason: 'basic-slots-limit-reached',
+      gateAfterBatch: 'basic-slots-limit-reached',
+      remainingSlots: 0,
+    }
+  );
+});
+
+test('Plus plan (and legacy pro alias) unlocks unlimited imports in both browser and installed mode', () => {
+  assert.deepEqual(
+    evaluateImportAccess({
+      planStatus: 'plus',
       isInstalled: true,
       browserImportsCount: 1,
       installedImportsCount: 10,
@@ -145,6 +185,23 @@ test('Pro plan unlocks unlimited imports in both browser and installed mode', ()
     {
       allowed: true,
       maxFilesToProcess: 8,
+      gateReason: 'none',
+      gateAfterBatch: 'none',
+      remainingSlots: null,
+    }
+  );
+
+  assert.deepEqual(
+    evaluateImportAccess({
+      planStatus: 'pro',
+      isInstalled: false,
+      browserImportsCount: 1,
+      installedImportsCount: 0,
+      incomingFileCount: 4,
+    }),
+    {
+      allowed: true,
+      maxFilesToProcess: 4,
       gateReason: 'none',
       gateAfterBatch: 'none',
       remainingSlots: null,
@@ -160,12 +217,19 @@ test('getInstalledFreeUsage displays indicator only when installed on free plan'
   });
   assert.equal(browserUsage.visible, false);
 
-  const proUsage = getInstalledFreeUsage({
-    planStatus: 'pro',
+  const basicUsage = getInstalledFreeUsage({
+    planStatus: 'basic',
     isInstalled: true,
     installedImportsCount: 5,
   });
-  assert.equal(proUsage.visible, false);
+  assert.equal(basicUsage.visible, false);
+
+  const plusUsage = getInstalledFreeUsage({
+    planStatus: 'plus',
+    isInstalled: true,
+    installedImportsCount: 5,
+  });
+  assert.equal(plusUsage.visible, false);
 
   const installedFreeUsage = getInstalledFreeUsage({
     planStatus: 'free',
@@ -177,7 +241,7 @@ test('getInstalledFreeUsage displays indicator only when installed on free plan'
   assert.equal(installedFreeUsage.limit, 5);
   assert.equal(installedFreeUsage.percent, 40);
   assert.equal(installedFreeUsage.isLimitReached, false);
-  assert.equal(installedFreeUsage.label, 'Plano Gratuito • 2 de 5 arquivos usados');
+  assert.equal(installedFreeUsage.label, 'Plano Free • 2 de 5 arquivos usados');
 
   const fullUsage = getInstalledFreeUsage({
     planStatus: 'free',
@@ -187,19 +251,28 @@ test('getInstalledFreeUsage displays indicator only when installed on free plan'
   assert.equal(fullUsage.used, 5);
   assert.equal(fullUsage.percent, 100);
   assert.equal(fullUsage.isLimitReached, true);
-  assert.equal(fullUsage.label, 'Plano Gratuito • 5 de 5 arquivos usados');
+  assert.equal(fullUsage.label, 'Plano Free • 5 de 5 arquivos usados');
 });
 
-test('evaluatePlusVoiceAccess enforces official RobVox Plus lock by default and supports future Pro unlock', () => {
+test('evaluatePiperVoiceAccess unlocks on Basic and Plus, locks on Free', () => {
+  assert.equal(evaluatePiperVoiceAccess({ planStatus: 'free' }).allowed, false);
+  assert.equal(evaluatePiperVoiceAccess({ planStatus: 'free' }).requiredPlan, 'basic');
+  assert.equal(evaluatePiperVoiceAccess({ planStatus: 'basic' }).allowed, true);
+  assert.equal(evaluatePiperVoiceAccess({ planStatus: 'plus' }).allowed, true);
+});
+
+test('evaluatePlusVoiceAccess enforces official RobVox Plus lock on Free & Basic and unlocks on Plus', () => {
   assert.equal(PLAN_LIMITS_CONFIG.allowPlusVoicePreview, false);
   assert.equal(PLAN_LIMITS_CONFIG.plusSubscriptionEnabled, false);
 
-  const defaultFree = evaluatePlusVoiceAccess({
-    planStatus: 'free',
-  });
+  const defaultFree = evaluatePlusVoiceAccess({ planStatus: 'free' });
   assert.equal(defaultFree.allowed, false);
   assert.equal(defaultFree.isPreview, false);
   assert.ok(defaultFree.lockedReason);
+
+  const defaultBasic = evaluatePlusVoiceAccess({ planStatus: 'basic' });
+  assert.equal(defaultBasic.allowed, false);
+  assert.equal(defaultBasic.isPreview, false);
 
   const previewFree = evaluatePlusVoiceAccess({
     planStatus: 'free',
@@ -209,12 +282,12 @@ test('evaluatePlusVoiceAccess enforces official RobVox Plus lock by default and 
   assert.equal(previewFree.isPreview, true);
   assert.equal(previewFree.badgeLabel, 'RobVox Plus • Prévia liberada');
 
-  const proActive = evaluatePlusVoiceAccess({
-    planStatus: 'pro',
+  const plusActive = evaluatePlusVoiceAccess({
+    planStatus: 'plus',
     allowPlusVoicePreview: false,
   });
-  assert.equal(proActive.allowed, true);
-  assert.equal(proActive.isPreview, false);
-  assert.equal(proActive.badgeLabel, 'RobVox Plus • Incluso');
+  assert.equal(plusActive.allowed, true);
+  assert.equal(plusActive.isPreview, false);
+  assert.equal(plusActive.badgeLabel, 'RobVox Plus • Incluso');
 });
 

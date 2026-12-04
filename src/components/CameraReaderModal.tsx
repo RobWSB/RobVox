@@ -22,9 +22,11 @@ import {
   Timer,
   X,
 } from 'lucide-react';
+import { useAppInstall } from '../contexts/AppInstallContext';
 import { useI18n } from '../contexts/I18nContext';
 import { useTTS, type ActiveNarrationSession } from '../contexts/TTSContext';
 import { useTranslation } from '../contexts/TranslationContext';
+import { COMMERCIAL_PLAN_MATRIX } from '../config/planConfig';
 import {
   buildVolatileCameraSentences,
   CAMERA_VOLATILE_POLICY,
@@ -89,6 +91,7 @@ export function CameraReaderModal({
   const { language, t } = useI18n();
   const tts = useTTS();
   const translation = useTranslation();
+  const { activePlan, monthlyUsage, consumeCameraCapture, openPlusLimitModal } = useAppInstall();
 
   const [stage, setStage] = useState<CameraStage>('consent');
   const [cameraError, setCameraError] = useState<string | null>(null);
@@ -404,6 +407,14 @@ export function CameraReaderModal({
         return;
       }
 
+      const quotaCheck = consumeCameraCapture();
+      if (!quotaCheck.allowed) {
+        wipeVolatileMemory();
+        onClose();
+        openPlusLimitModal('camera-reading');
+        return;
+      }
+
       const detected = detectLanguageOfflineTrigrams(cleaned).language;
       setDetectedLang(detected);
       setSentences(parsedSentences);
@@ -598,12 +609,22 @@ export function CameraReaderModal({
     >
       {/* Top Bar: Persistent Volatile Badge + Close / New Photo (ZERO Save/Download/Share buttons) */}
       <header className="shrink-0 z-20 flex items-center justify-between gap-2 px-4 py-3 pt-safe bg-[#0E1117]/90 backdrop-blur-xl border-b border-white/10">
-        <div
-          data-testid="camera-volatile-badge"
-          className="inline-flex items-center gap-2 min-w-0 px-3 py-1.5 rounded-xl bg-[#0F766E]/25 border border-[#38BDF8]/30 text-xs font-semibold text-[#38BDF8]"
-        >
-          <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-          <span className="truncate">{t('cameraVolatileBadge')}</span>
+        <div className="flex items-center gap-2 min-w-0">
+          <div
+            data-testid="camera-volatile-badge"
+            className="inline-flex items-center gap-2 min-w-0 px-3 py-1.5 rounded-xl bg-[#0F766E]/25 border border-[#38BDF8]/30 text-xs font-semibold text-[#38BDF8]"
+          >
+            <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span className="truncate">{t('cameraVolatileBadge')}</span>
+          </div>
+          {activePlan === 'basic' && (
+            <span
+              data-testid="camera-basic-quota-badge"
+              className="hidden sm:inline-flex items-center px-2.5 py-1 rounded-xl bg-white/8 border border-white/15 text-[11px] font-semibold text-white/90 tabular-nums shrink-0"
+            >
+              {monthlyUsage.cameraUsesThisMonth}/{COMMERCIAL_PLAN_MATRIX.basic.monthlyCameraCapturesLimit ?? 10}
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">

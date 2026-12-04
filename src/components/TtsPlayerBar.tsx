@@ -12,7 +12,10 @@ import {
   Loader2,
   X,
   Languages,
+  WifiOff,
+  Lock,
 } from 'lucide-react';
+import { useAppInstall } from '../contexts/AppInstallContext';
 import { useI18n } from '../contexts/I18nContext';
 import { useTTS } from '../contexts/TTSContext';
 import { useTranslation } from '../contexts/TranslationContext';
@@ -54,6 +57,8 @@ export function TtsPlayerBar({
   const { t } = useI18n();
   const tts = useTTS();
   const translation = useTranslation();
+  const { canAccessFeature, openPlusLimitModal } = useAppInstall();
+  const translationAllowed = canAccessFeature('translation').allowed;
   const [audioSheetOpen, setAudioSheetOpen] = useState(false);
 
   const sleepOptions: Array<{ id: SleepTimerMode; label: string }> = [
@@ -110,6 +115,18 @@ export function TtsPlayerBar({
               : 'bg-rv-bg/94 backdrop-blur-xl px-2.5 sm:px-4 py-2'
         }`}
       >
+        {/* Discreet Offline Continuity Tag ("Sem internet • Narrando normalmente") */}
+        {tts.offlineContinuityTag && (
+          <div
+            role="status"
+            data-testid="tts-offline-continuity-tag"
+            className="max-w-5xl mx-auto mb-2 px-3 py-1 rounded-xl bg-rv-elevated/90 border border-rv-border text-[11px] font-medium text-rv-muted inline-flex items-center gap-1.5"
+          >
+            <WifiOff className="w-3.5 h-3.5 text-rv-accent shrink-0" aria-hidden="true" />
+            <span>{tts.offlineContinuityTag}</span>
+          </div>
+        )}
+
         {/* Discreet Translating indicator while preparing dubbed sentence */}
         {tts.isTranslatingCurrent && (
           <div
@@ -440,20 +457,31 @@ export function TtsPlayerBar({
               ] as Array<[NarrationLanguageMode, string, string]>
             ).map(([modeId, title, desc]) => {
               const selected = tts.narrationLanguageMode === modeId;
+              const lockedDubbed = modeId === 'dubbed-pt-br' && !translationAllowed;
               return (
                 <button
                   key={modeId}
                   type="button"
                   aria-pressed={selected}
                   data-testid={`narration-mode-${modeId}`}
-                  onClick={() => tts.setNarrationLanguageMode(modeId)}
+                  onClick={() => {
+                    if (lockedDubbed) {
+                      setAudioSheetOpen(false);
+                      openPlusLimitModal('translation');
+                      return;
+                    }
+                    tts.setNarrationLanguageMode(modeId);
+                  }}
                   className={`text-left p-3.5 rounded-2xl border min-h-[44px] active:scale-[0.99] transition-transform cursor-pointer ${
                     selected
                       ? 'border-rv-accent bg-rv-accent-soft/70'
                       : 'border-rv-border bg-rv-surface hover:bg-rv-hover'
                   }`}
                 >
-                  <p className="text-xs font-semibold text-rv-text">{title}</p>
+                  <p className="text-xs font-semibold text-rv-text inline-flex items-center gap-1.5">
+                    <span>{title}</span>
+                    {lockedDubbed && <Lock className="w-3 h-3 text-rv-accent shrink-0" aria-hidden="true" />}
+                  </p>
                   <p className="text-[11px] text-rv-muted mt-0.5 leading-snug">{desc}</p>
                 </button>
               );

@@ -214,6 +214,10 @@ export function parseAndValidateRobVoxBackup(rawText: string): BackupParseResult
     )
       ? (rawPrefs.narrationLanguageMode as NarrationLanguageMode)
       : DEFAULT_PREFERENCES.narrationLanguageMode,
+    autoTranslateWhenOnline:
+      typeof rawPrefs.autoTranslateWhenOnline === 'boolean'
+        ? rawPrefs.autoTranslateWhenOnline
+        : DEFAULT_PREFERENCES.autoTranslateWhenOnline,
     quickOnlineTranslationEnabled: false,
     quickOnlinePrivacyAccepted: false,
     level3Enabled: false,

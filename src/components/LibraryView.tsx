@@ -33,6 +33,9 @@ import {
   Trash2,
   Upload,
   X,
+  Lock,
+  AlertTriangle,
+  LifeBuoy,
 } from 'lucide-react';
 import { RobVoxLogo } from './RobVoxLogo';
 import { ThemeSwitcher } from './ThemeSwitcher';
@@ -53,7 +56,9 @@ import {
   LONG_PRESS_DURATION_MS,
   LONG_PRESS_MOVE_TOLERANCE_PX,
 } from '../utils/longPressGuard';
+import { useAppInstall } from '../contexts/AppInstallContext';
 import { useI18n } from '../contexts/I18nContext';
+import { COMMERCIAL_PLAN_MATRIX } from '../config/planConfig';
 import type {
   BookRecord,
   LibraryFilter,
@@ -80,6 +85,7 @@ interface LibraryViewProps {
   onOpenCameraReader: () => void;
   onUpgradeToFullEdition: () => void;
   onDismissFullEditionInvite: () => void;
+  onOpenSupport?: () => void;
 }
 
 type CardMenuState =
@@ -115,8 +121,16 @@ export function LibraryView({
   onOpenCameraReader,
   onUpgradeToFullEdition,
   onDismissFullEditionInvite,
+  onOpenSupport,
 }: LibraryViewProps) {
   const { t } = useI18n();
+  const {
+    activePlan,
+    monthlyUsage,
+    canAccessFeature,
+    checkDeleteSlotSwapWarning,
+  } = useAppInstall();
+  const cameraAllowed = canAccessFeature('camera-reading').allowed;
   const [filter, setFilter] = useState<LibraryFilter>('all');
 
   const filterTabs: Array<{ id: LibraryFilter; label: string }> = [
@@ -473,6 +487,18 @@ export function LibraryView({
           </div>
 
           <div className="flex items-center gap-0.5 -mr-1.5">
+            {onOpenSupport && (
+              <button
+                type="button"
+                onClick={onOpenSupport}
+                aria-label={t('settingsSupportReportBtn')}
+                title={t('settingsSupportReportBtn')}
+                data-testid="mobile-support-button"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-2xl text-rv-muted hover:text-rv-text hover:bg-rv-surface active:scale-95 transition-transform cursor-pointer"
+              >
+                <LifeBuoy className="w-5 h-5" aria-hidden="true" />
+              </button>
+            )}
             <button
               type="button"
               onClick={onOpenTutorial}
@@ -632,6 +658,14 @@ export function LibraryView({
               >
                 <Camera className="w-4 h-4 text-rv-accent shrink-0" aria-hidden="true" />
                 <span>{t('cameraReadBtn')}</span>
+                {!cameraAllowed && (
+                  <Lock className="w-3 h-3 text-rv-accent shrink-0" aria-hidden="true" />
+                )}
+                {activePlan === 'basic' && (
+                  <span className="text-[10px] font-semibold text-rv-muted tabular-nums">
+                    {monthlyUsage.cameraUsesThisMonth}/{COMMERCIAL_PLAN_MATRIX.basic.monthlyCameraCapturesLimit ?? 10}
+                  </span>
+                )}
               </button>
               <PWAInstallButton variant="header" />
               <button
@@ -1435,7 +1469,7 @@ export function LibraryView({
       >
         {pendingDelete && (
           <div data-testid="delete-confirm-modal" className="space-y-5">
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               <p className="text-sm font-medium text-rv-text leading-relaxed">
                 {t('deleteConfirmQuestion')}
               </p>
@@ -1445,6 +1479,18 @@ export function LibraryView({
                   size: formatBytesPt(pendingDelete.fileSizeBytes),
                 })}
               </p>
+              {checkDeleteSlotSwapWarning(pendingDelete.id) && (
+                <div
+                  role="alert"
+                  data-testid="basic-slot-swap-warning"
+                  className="p-3.5 rounded-2xl bg-rv-warning-soft border border-rv-warning/35 flex items-start gap-2.5 text-xs text-rv-warning"
+                >
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                  <p className="leading-relaxed">
+                    {t('basicDeleteSlotSwapWarning')}
+                  </p>
+                </div>
+              )}
             </div>
             <div className="flex items-center justify-end gap-3">
               <button

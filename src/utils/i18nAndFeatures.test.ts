@@ -108,6 +108,7 @@ describe('Multilingual detection & time-of-day greeting', () => {
       assert.ok(dict.updateKeepCurrentBtn.trim().length > 0);
       assert.ok(dict.editionSectionTitle.trim().length > 0);
       assert.ok(dict.editionBasicLabel.trim().length > 0);
+      assert.equal(dict.editionBasicLabel.includes('Versão Básica'), false);
       assert.ok(dict.editionFullLabel.trim().length > 0);
       assert.ok(dict.editionInviteTitle.trim().length > 0);
       assert.ok(dict.editionUpgradeBtn.trim().length > 0);
@@ -117,6 +118,18 @@ describe('Multilingual detection & time-of-day greeting', () => {
       assert.ok(dict.plusBackBtn.trim().length > 0);
       assert.ok(dict.plusBenefit2Title.includes('Dora'));
       assert.ok(dict.plusBenefit2Title.includes('Alex'));
+      assert.ok(dict.plansModalTitle.trim().length > 0);
+      assert.ok(dict.planBasicName.trim().length > 0);
+      assert.ok(dict.planPlusName.trim().length > 0);
+      assert.ok(dict.basicDeleteSlotSwapWarning.trim().length > 0);
+      assert.ok(dict.supportModalTitle.trim().length > 0);
+      assert.ok(dict.supportChannelPreparing.trim().length > 0);
+      assert.ok(dict.supportPrivacyNotice.trim().length > 0);
+      assert.ok(dict.batteryTipTitle.trim().length > 0);
+      assert.ok(dict.batteryTipDesc.trim().length > 0);
+      assert.ok(dict.autoTranslateOnlineTitle.trim().length > 0);
+      assert.ok(dict.autoTranslateOnlineDesc.trim().length > 0);
+      assert.ok(dict.settingsSupportReportBtn.trim().length > 0);
 
       const terms = getLegalDocumentContent(lang.code, 'terms');
       const privacy = getLegalDocumentContent(lang.code, 'privacy');

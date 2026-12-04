@@ -91,9 +91,10 @@ const LEGAL_BY_LANG: Record<
           ],
         },
         {
-          heading: '4. Direitos do Titular e Controle Total',
+          heading: '4. Direitos do Titular, Relatos de Suporte e Controle Total',
           paragraphs: [
             'Em alinhamento com a Lei Geral de Proteção de Dados (LGPD), você mantém controle total sobre seus dados locais, podendo consultar suas permissões, limpar caches ou remover documentos e notas a qualquer momento dentro de Ajustes.',
+            'Caso você utilize voluntariamente a opção "Relatar problema" em Suporte, apenas diagnósticos técnicos resumidos (versão, idioma, status de rede e motor de voz) e, se autorizado por você, uma captura temporária de tela são preparados — nunca seus PDFs, textos, notas ou senhas.',
           ],
         },
       ],
@@ -164,9 +165,10 @@ const LEGAL_BY_LANG: Record<
           ],
         },
         {
-          heading: '4. Your Control',
+          heading: '4. Your Control & Optional Support Reports',
           paragraphs: [
             'You retain full control over your local data and may review permissions, clear caches, or delete files and notes anytime in Settings.',
+            'If you voluntarily use "Report an Issue", only non-sensitive technical diagnostics (app version, language, connectivity, and voice engine) and an optional temporary screenshot are prepared — never your PDFs, document text, notes, or passwords.',
           ],
         },
       ],
@@ -221,9 +223,10 @@ const LEGAL_BY_LANG: Record<
           ],
         },
         {
-          heading: '3. Idioma y Funciones Opcionales',
+          heading: '3. Idioma, Funciones Opcionales y Reportes de Soporte',
           paragraphs: [
             'El idioma del dispositivo se detecta únicamente de forma local. Las funciones opcionales con conexión solo operan cuando tú las activas.',
+            'Si usas voluntariamente "Informar un problema", solo se preparan diagnósticos técnicos sin datos personales y una captura temporal opcional, nunca tus PDFs, textos, notas ni contraseñas.',
           ],
         },
       ],
@@ -270,9 +273,10 @@ const LEGAL_BY_LANG: Record<
           ],
         },
         {
-          heading: '2. Aucun accès aux dossiers personnels',
+          heading: '2. Aucun accès aux dossiers personnels et support optionnel',
           paragraphs: [
             'RobVox ne lit que les fichiers PDF sélectionnés manuellement par vos soins. La suppression d’un livre efface définitivement ses notes associées.',
+            'En cas de signalement volontaire d’un problème, seuls des diagnostics techniques anonymes et une capture temporaire optionnelle sont préparés — jamais vos PDF, notes ou mots de passe.',
           ],
         },
       ],
@@ -319,9 +323,10 @@ const LEGAL_BY_LANG: Record<
           ],
         },
         {
-          heading: '2. Selezione Manuale dei File',
+          heading: '2. Selezione Manuale dei File e Segnalazioni Opzionali',
           paragraphs: [
             'RobVox non accede mai alle cartelle personali e legge solo i file PDF scelti manualmente dall’utente.',
+            'Se scegli di inviare una segnalazione di supporto, vengono preparati solo dati diagnostici tecnici essenziali e uno screenshot temporaneo opzionale — mai i tuoi PDF, note o password.',
           ],
         },
       ],
@@ -368,9 +373,10 @@ const LEGAL_BY_LANG: Record<
           ],
         },
         {
-          heading: '2. Kein Zugriff auf persönliche Ordner',
+          heading: '2. Kein Zugriff auf persönliche Ordner & Optionaler Support',
           paragraphs: [
             'RobVox liest ausschließlich PDF-Dateien, die du manuell auswählst. Beim Löschen eines Buches werden auch zugehörige Markierungen und Notizen dauerhaft entfernt.',
+            'Bei freiwilligen Problemberichten werden ausschließlich technische Diagnosedaten und ein optionaler temporärer Screenshot vorbereitet — niemals deine PDFs, Texte, Notizen oder Passwörter.',
           ],
         },
       ],

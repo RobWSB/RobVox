@@ -62,6 +62,7 @@ export interface UserPreferences {
   keepScreenAwake: boolean;
   sleepTimerMode: SleepTimerMode;
   // Etapa 3: Translation & Multi-language Narration preferences
+  autoTranslateWhenOnline: boolean;
   translationTargetLang: LanguageCode;
   translationLevelPreference: TranslationLevelPreference;
   narrationLanguageMode: NarrationLanguageMode;
@@ -77,7 +78,7 @@ export interface UserPreferences {
 export const DEFAULT_PREFERENCES: UserPreferences = {
   uiLanguage: 'auto',
   translationTargetManuallySet: false,
-  appEdition: 'basic',
+  appEdition: 'light',
   fullEditionInviteDismissed: false,
   theme: 'audio-dark',
   editorialSepia: false,
@@ -95,6 +96,7 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   ttsNeuralVoiceId: 'piper-pt_BR-faber-medium',
   keepScreenAwake: true,
   sleepTimerMode: 'off',
+  autoTranslateWhenOnline: true,
   translationTargetLang: 'pt-BR',
   translationLevelPreference: 'auto',
   narrationLanguageMode: 'original',

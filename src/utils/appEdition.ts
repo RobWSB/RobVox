@@ -5,7 +5,15 @@
  * Copyright (c) 2026 Robert Wagner Santos Barbosa. Todos os direitos reservados.
  */
 
-export type AppEdition = 'basic' | 'full';
+/**
+ * Bundle edition strictly separated from commercial subscription plans (`Free`, `Básico`, `Plus`):
+ * - `'light'`: Instalação Leve (fast install, heavy optional modules on demand)
+ * - `'full'`: Instalação Completa (all optional modules authorized on demand)
+ */
+export type AppBundleEdition = 'light' | 'full';
+
+/** Legacy type alias kept for backward compatibility across callers */
+export type AppEdition = AppBundleEdition;
 
 export type FullEditionModuleId =
   | 'camera'
@@ -20,31 +28,34 @@ export type AppUpdateCheckStatus =
   | 'up-to-date'
   | 'unavailable';
 
-export function parseAppEdition(raw: unknown): AppEdition {
-  return raw === 'full' ? 'full' : 'basic';
+/**
+ * Safely parses `appBundleEdition` (transparently migrating legacy `'basic'` -> `'light'`).
+ */
+export function parseAppEdition(raw: unknown): AppBundleEdition {
+  return raw === 'full' ? 'full' : 'light';
 }
 
 export interface FullEditionInviteCheckInput {
   isInstalled: boolean;
-  appEdition: AppEdition;
+  appEdition: AppBundleEdition;
   inviteDismissed: boolean;
 }
 
 /**
- * Shows the discreet "Versão Completa disponível" card on the Shelf
- * only when the app is installed, still on Basic Edition, and the user
- * has not chosen "Continuar na versão básica".
+ * Shows the discreet "Instalação Completa disponível" card on the Shelf
+ * only when the app is installed, still on Light Installation, and the user
+ * has not chosen "Continuar na instalação leve".
  */
 export function shouldShowFullEditionInvite(input: FullEditionInviteCheckInput): boolean {
-  return input.isInstalled && input.appEdition === 'basic' && !input.inviteDismissed;
+  return input.isInstalled && input.appEdition === 'light' && !input.inviteDismissed;
 }
 
 /**
  * Determines whether tapping a heavier on-demand module requires asking
- * the user's explicit authorization to activate/download it when on Basic Edition.
+ * the user's explicit authorization to activate/download it when on Light Installation.
  */
 export function requiresBasicEditionModuleAuthorization(
-  appEdition: AppEdition,
+  appEdition: AppBundleEdition,
   moduleId: FullEditionModuleId
 ): boolean {
   if (appEdition === 'full') return false;

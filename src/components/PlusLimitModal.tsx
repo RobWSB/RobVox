@@ -1,114 +1,235 @@
-import { Clock, Headphones, Library, Lock, Sparkles } from 'lucide-react';
+/**
+ * RobVox — Aplicativo de Leitura e Narração
+ * Autor, Programador e Proprietário: Robert Wagner Santos Barbosa
+ * Produzido em: Dezembro de 2026
+ * Copyright (c) 2026 Robert Wagner Santos Barbosa. Todos os direitos reservados.
+ */
+
+import { Check, Crown, Lock, Sparkles, Star } from 'lucide-react';
 import { BottomSheet } from './BottomSheet';
 import { RobVoxLogo } from './RobVoxLogo';
 import { useI18n } from '../contexts/I18nContext';
+import { getRequiredPlanForFeature, type CommercialFeatureId } from '../services/planManager';
+import type { CommercialPlanId } from '../config/planConfig';
+import type { TranslationDictionary } from '../utils/i18n';
 
 interface PlusLimitModalProps {
   open: boolean;
   onClose: () => void;
+  activePlan?: CommercialPlanId;
+  highlightedFeature?: CommercialFeatureId | null;
 }
 
-/**
- * Official commercial RobVox Plus modal shown when a free-plan user
- * accesses a locked Plus feature (6th+ PDF in installed app, Dora & Alex
- * expressive offline voices, or tapping the RobVox Plus card in Settings).
- *
- * Subscription checkout is officially locked until launch — displays clear
- * benefits, a clean non-interactive coming-soon notice, and a Back button.
- */
-export function PlusLimitModal({ open, onClose }: PlusLimitModalProps) {
-  const { t } = useI18n();
+const FEATURE_REASON_KEY: Record<CommercialFeatureId, keyof TranslationDictionary> = {
+  'pdf-import': 'planBasicFeat1',
+  'theme-customization': 'planBasicFeat2',
+  'highlights-notes': 'planBasicFeat2',
+  'narration-continuous': 'planBasicFeat3',
+  'piper-voice': 'voicePiperTitle',
+  'kokoro-voice': 'plusBenefit2Title',
+  'camera-reading': 'cameraReadBtn',
+  translation: 'planPlusFeat3',
+  'offline-narration': 'planBasicFeat4',
+};
 
-  const upcomingBenefits = [
-    {
-      Icon: Library,
-      title: t('plusBenefit1Title'),
-      desc: t('plusBenefit1Desc'),
-    },
-    {
-      Icon: Headphones,
-      title: t('plusBenefit2Title'),
-      desc: t('plusBenefit2Desc'),
-    },
-    {
-      Icon: Sparkles,
-      title: t('plusBenefit3Title'),
-      desc: t('plusBenefit3Desc'),
-    },
-  ];
+export function PlusLimitModal({
+  open,
+  onClose,
+  activePlan = 'free',
+  highlightedFeature = null,
+}: PlusLimitModalProps) {
+  const { t } = useI18n();
+  const recommendedPlan = highlightedFeature
+    ? getRequiredPlanForFeature(highlightedFeature)
+    : 'plus';
+  const featureBanner = highlightedFeature ? t(FEATURE_REASON_KEY[highlightedFeature]) : null;
 
   return (
     <BottomSheet
       open={open}
       onClose={onClose}
-      title="RobVox Plus"
-      maxWidthClass="md:max-w-md"
+      title={t('plansModalTitle')}
+      subtitle={t('plansModalSubtitle')}
+      maxWidthClass="md:max-w-3xl"
       zIndexClass="z-[70]"
     >
-      <div className="space-y-3 sm:space-y-4 select-none" data-testid="plus-limit-modal">
-        {/* Official Dark Brand Showcase Hero (#0E1117 + #0F766E -> #38BDF8) */}
-        <div className="rounded-3xl rv-brand-surface px-4 py-4 sm:p-5 text-center flex flex-col items-center gap-2.5 sm:gap-3.5">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-[#38BDF8]/12 border border-[#38BDF8]/30 text-[#38BDF8] text-[11px] font-semibold tracking-wide">
-            <Lock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            <span>{t('plusBadgeSoon')}</span>
-          </div>
-
-          <RobVoxLogo size={52} className="rounded-2xl shadow-xl sm:w-16 sm:h-16" />
-
-          <div className="space-y-1 sm:space-y-1.5">
-            <h3 className="text-[15px] sm:text-lg font-bold tracking-tight text-white leading-snug">
-              {t('plusLimitHeadline')}
-            </h3>
-            <p className="text-xs sm:text-[13px] text-[#D1D5DB] leading-relaxed">
-              {t('plusLimitBody')}
-            </p>
-          </div>
-
+      <div className="space-y-4" data-testid="plus-limit-modal">
+        {/* Branded Hero Header */}
+        <div className="relative overflow-hidden rounded-2xl bg-[#0E1117] border border-white/10 p-4 flex items-center gap-3.5">
           <div
-            className="hidden sm:block w-28 h-1 rounded-full rv-brand-progress opacity-90"
+            className="pointer-events-none absolute -top-12 -right-10 w-44 h-44 rounded-full opacity-25 blur-2xl"
+            style={{
+              background: 'radial-gradient(circle, #38BDF8 0%, #0F766E 65%, transparent 100%)',
+            }}
             aria-hidden="true"
           />
+          <RobVoxLogo size={46} className="shrink-0 rounded-xl shadow-md" />
+          <div className="min-w-0 relative">
+            <h4 className="text-sm font-bold text-white leading-snug">
+              {t('plansHeroHeading')}
+            </h4>
+            <p className="text-xs text-[#94A3B8] mt-0.5 leading-relaxed">
+              {featureBanner ?? t('plansHeroSubheading')}
+            </p>
+          </div>
         </div>
 
-        {/* 3 Official RobVox Plus Benefits */}
-        <ul className="space-y-2" aria-label="RobVox Plus">
-          {upcomingBenefits.map(({ Icon, title, desc }) => (
-            <li
-              key={title}
-              className="flex items-start gap-3 p-3 rounded-2xl bg-rv-surface border border-rv-border"
-            >
-              <span className="w-8 h-8 rounded-xl bg-rv-accent-soft text-rv-accent flex items-center justify-center shrink-0 mt-0.5">
-                <Icon className="w-4 h-4" aria-hidden="true" />
-              </span>
-              <div className="min-w-0">
-                <p className="text-xs sm:text-[13px] font-semibold text-rv-text leading-snug">
-                  {title}
-                </p>
-                <p className="text-[11px] text-rv-muted leading-snug sm:leading-relaxed mt-0.5">
-                  {desc}
-                </p>
-              </div>
-            </li>
-          ))}
-        </ul>
-
-        {/* Disabled Coming-Soon Status + Primary Back Button */}
-        <div className="space-y-2 pt-1">
+        {/* 3-Plan Comparison Grid */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+          {/* 1. Plano Free */}
           <div
-            data-testid="plus-coming-soon-notice"
-            className="w-full min-h-[44px] px-4 rounded-2xl border border-rv-accent/30 bg-rv-accent-soft/50 text-rv-accent text-xs font-semibold flex items-center justify-center gap-2 text-center"
+            className={`rounded-2xl p-4 border flex flex-col justify-between gap-3 ${
+              activePlan === 'free'
+                ? 'bg-rv-surface border-[#38BDF8]/50'
+                : 'bg-rv-surface/70 border-rv-border'
+            }`}
+            data-testid="plan-card-free"
           >
-            <Clock className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>{t('plusSubscriptionPreparing')}</span>
+            <div className="space-y-2.5">
+              <div className="flex items-start justify-between gap-2">
+                <span className="text-sm font-bold text-rv-text leading-snug">{t('planFreeName')}</span>
+                {activePlan === 'free' && (
+                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-rv-accent-soft text-rv-accent whitespace-nowrap shrink-0">
+                    {t('planCurrentBadge')}
+                  </span>
+                )}
+              </div>
+              <p className="text-[11px] text-rv-muted leading-snug">{t('planFreeTagline')}</p>
+              <ul className="space-y-1.5 text-[11px] text-rv-text pt-1">
+                <li className="flex items-start gap-2">
+                  <Check className="w-3.5 h-3.5 text-rv-muted shrink-0 mt-0.5" />
+                  <span>{t('planFreeFeat1')}</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Check className="w-3.5 h-3.5 text-rv-muted shrink-0 mt-0.5" />
+                  <span>{t('planFreeFeat2')}</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Check className="w-3.5 h-3.5 text-rv-muted shrink-0 mt-0.5" />
+                  <span>{t('planFreeFeat3')}</span>
+                </li>
+              </ul>
+            </div>
+          </div>
+
+          {/* 2. Plano Básico Mensal */}
+          <div
+            className={`rounded-2xl p-4 border flex flex-col justify-between gap-3 ${
+              recommendedPlan === 'basic'
+                ? 'bg-[#0F766E]/15 border-[#38BDF8] shadow-[0_0_24px_rgba(56,189,248,0.12)]'
+                : activePlan === 'basic'
+                  ? 'bg-rv-surface border-[#0F766E]'
+                  : 'bg-rv-surface border-rv-border'
+            }`}
+            data-testid="plan-card-basic"
+          >
+            <div className="space-y-2.5">
+              <div className="flex items-start justify-between gap-2">
+                <span className="text-sm font-bold text-rv-text flex items-center gap-1.5 leading-snug">
+                  <Star className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
+                  <span>{t('planBasicName')}</span>
+                </span>
+                {activePlan === 'basic' ? (
+                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-[#0F766E]/25 text-[#38BDF8] whitespace-nowrap shrink-0">
+                    {t('planCurrentBadge')}
+                  </span>
+                ) : recommendedPlan === 'basic' ? (
+                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-[#38BDF8]/20 text-[#38BDF8] whitespace-nowrap shrink-0">
+                    {t('planUnlocksHere')}
+                  </span>
+                ) : null}
+              </div>
+              <p className="text-[11px] text-rv-muted leading-snug">{t('planBasicTagline')}</p>
+              <ul className="space-y-1.5 text-[11px] text-rv-text pt-1">
+                <li className="flex items-start gap-2">
+                  <Check className="w-3.5 h-3.5 text-[#38BDF8] shrink-0 mt-0.5" />
+                  <span>{t('planBasicFeat1')}</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Check className="w-3.5 h-3.5 text-[#38BDF8] shrink-0 mt-0.5" />
+                  <span>{t('planBasicFeat2')}</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Check className="w-3.5 h-3.5 text-[#38BDF8] shrink-0 mt-0.5" />
+                  <span>{t('planBasicFeat3')}</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Check className="w-3.5 h-3.5 text-[#38BDF8] shrink-0 mt-0.5" />
+                  <span>{t('planBasicFeat4')}</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Check className="w-3.5 h-3.5 text-[#38BDF8] shrink-0 mt-0.5" />
+                  <span>{t('planBasicFeat5')}</span>
+                </li>
+              </ul>
+            </div>
+          </div>
+
+          {/* 3. Plano Plus Mensal */}
+          <div
+            className={`rounded-2xl p-4 border flex flex-col justify-between gap-3 ${
+              recommendedPlan === 'plus'
+                ? 'bg-gradient-to-b from-[#0F766E]/25 to-[#0E1117] border-[#38BDF8] shadow-[0_0_28px_rgba(56,189,248,0.18)]'
+                : 'bg-[#0E1117] border-[#0F766E]/60'
+            }`}
+            data-testid="plan-card-plus"
+          >
+            <div className="space-y-2.5">
+              <div className="flex items-start justify-between gap-2">
+                <span className="text-sm font-bold text-white flex items-center gap-1.5 leading-snug">
+                  <Crown className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
+                  <span>{t('planPlusName')}</span>
+                </span>
+                {activePlan === 'plus' ? (
+                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-[#38BDF8]/20 text-[#38BDF8] whitespace-nowrap shrink-0">
+                    {t('planCurrentBadge')}
+                  </span>
+                ) : (
+                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-gradient-to-r from-[#0F766E] to-[#38BDF8] text-white whitespace-nowrap shrink-0">
+                    {t('planCompleteBadge')}
+                  </span>
+                )}
+              </div>
+              <p className="text-[11px] text-[#94A3B8] leading-snug">{t('planPlusTagline')}</p>
+              <ul className="space-y-1.5 text-[11px] text-[#E2E8F0] pt-1">
+                <li className="flex items-start gap-2">
+                  <Sparkles className="w-3.5 h-3.5 text-[#38BDF8] shrink-0 mt-0.5" />
+                  <span>{t('planPlusFeat1')}</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Sparkles className="w-3.5 h-3.5 text-[#38BDF8] shrink-0 mt-0.5" />
+                  <span>{t('planPlusFeat2')}</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Sparkles className="w-3.5 h-3.5 text-[#38BDF8] shrink-0 mt-0.5" />
+                  <span>{t('planPlusFeat3')}</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Sparkles className="w-3.5 h-3.5 text-[#38BDF8] shrink-0 mt-0.5" />
+                  <span>{t('planPlusFeat4')}</span>
+                </li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        {/* Coming-soon subscription footer & Back CTA */}
+        <div className="pt-1 space-y-2.5">
+          <div
+            className="w-full min-h-[48px] px-4 rounded-2xl bg-gradient-to-r from-[#0F766E]/80 to-[#38BDF8]/80 text-white text-sm font-semibold flex items-center justify-center gap-2 opacity-90 select-none"
+            data-testid="plans-coming-soon-cta"
+          >
+            <Lock className="w-4 h-4 shrink-0" />
+            {t('plansComingSoonCta')}
           </div>
 
           <button
             type="button"
             onClick={onClose}
-            data-testid="plus-limit-continue"
-            className="w-full min-h-[46px] sm:min-h-[48px] px-5 rounded-2xl border border-rv-border bg-rv-surface hover:bg-rv-hover text-rv-text text-sm font-semibold active:scale-[0.98] transition-transform cursor-pointer"
+            data-testid="plus-limit-close-btn"
+            className="w-full min-h-[44px] rounded-2xl bg-rv-surface border border-rv-border text-sm font-semibold text-rv-text hover:bg-rv-bg active:scale-[0.98] transition-all cursor-pointer"
           >
-            {t('plusBackBtn')}
+            {t('commonBack')}
           </button>
         </div>
       </div>

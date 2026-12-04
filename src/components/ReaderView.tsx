@@ -59,9 +59,11 @@ import {
   readSeenFlag,
   writeSeenFlag,
 } from '../utils/onboardingState';
+import { useAppInstall } from '../contexts/AppInstallContext';
 import { useI18n } from '../contexts/I18nContext';
 import { useTTS } from '../contexts/TTSContext';
 import { useTranslation } from '../contexts/TranslationContext';
+import { buildSegmentId } from '../services/textSegmenter';
 import { extractAllPagesRawLines, loadPdfDocument } from '../services/pdfEngine';
 import {
   deleteAnnotation,
@@ -145,6 +147,7 @@ export function ReaderView({
   const { t } = useI18n();
   const tts = useTTS();
   const translation = useTranslation();
+  const { canAccessFeature, openPlusLimitModal } = useAppInstall();
   const autoStartedRef = useRef(false);
 
   const [pdfDoc, setPdfDoc] = useState<PDFDocumentProxy | null>(null);
@@ -765,6 +768,10 @@ export function ReaderView({
         tts.togglePlayPause();
       } else if (e.key === 't' || e.key === 'T') {
         e.preventDefault();
+        if (!canAccessFeature('translation').allowed) {
+          openPlusLimitModal('translation');
+          return;
+        }
         setTranslationSheetOpen(true);
       } else if (e.key === '+' || e.key === '=') {
         e.preventDefault();
@@ -851,6 +858,10 @@ export function ReaderView({
       rects: PdfHighlightRect[];
       openNoteImmediately: boolean;
     }) => {
+      if (!canAccessFeature('highlights-notes').allowed) {
+        openPlusLimitModal('highlights-notes');
+        return;
+      }
       const now = Date.now();
       const record: PdfAnnotationRecord = {
         id:
@@ -931,13 +942,20 @@ export function ReaderView({
 
   const handleTranslateCurrentPage = useCallback(async () => {
     if (sentences.length === 0 || effectiveSourceLang === targetLang) return;
+    if (!canAccessFeature('translation').allowed) {
+      openPlusLimitModal('translation');
+      return;
+    }
     setIsTranslatingPage(true);
     try {
       const batch = await translation.translateBatch(
         pdfHash,
         sentences.map((s) => ({ index: s.sentenceIndexInPage, text: s.text })),
         effectiveSourceLang,
-        targetLang
+        targetLang,
+        undefined,
+        undefined,
+        currentPage
       );
 
       if (batch.status === 'needs-engine') {
@@ -1493,7 +1511,13 @@ export function ReaderView({
               <button
                 type="button"
                 data-testid="reader-notes-btn"
-                onClick={() => setNotesPanelOpen(true)}
+                onClick={() => {
+                  if (!canAccessFeature('highlights-notes').allowed) {
+                    openPlusLimitModal('highlights-notes');
+                    return;
+                  }
+                  setNotesPanelOpen(true);
+                }}
                 aria-label={t('readerNotes')}
                 title={t('readerNotes')}
                 className={`relative inline-flex items-center justify-center gap-1.5 min-h-[40px] min-w-[40px] sm:min-h-[42px] px-2.5 sm:px-3 rounded-2xl border text-xs font-semibold whitespace-nowrap active:scale-95 transition-transform cursor-pointer ${
@@ -1518,7 +1542,13 @@ export function ReaderView({
             <button
               type="button"
               data-testid="reader-translate-btn"
-              onClick={() => setTranslationSheetOpen(true)}
+              onClick={() => {
+                if (!canAccessFeature('translation').allowed) {
+                  openPlusLimitModal('translation');
+                  return;
+                }
+                setTranslationSheetOpen(true);
+              }}
               aria-label={t('readerTranslate')}
               title={`${t('readerTranslate')} (T)`}
               className={`inline-flex items-center justify-center gap-1.5 min-h-[40px] min-w-[40px] sm:min-h-[42px] px-2.5 sm:px-3.5 rounded-2xl border text-xs font-semibold whitespace-nowrap active:scale-95 transition-transform cursor-pointer ${
@@ -1878,10 +1908,16 @@ export function ReaderView({
                           {pageBlocks.map((block) => {
                             const renderSentences = () =>
                               block.sentences.map((sentence, sIdx) => {
+                                const deterministicSegId = buildSegmentId(
+                                  pageNum,
+                                  sentence.sentenceIndexInPage
+                                );
                                 const isActive =
                                   !isOverlaySnapshot &&
-                                  sentence.sentenceIndexInPage === tts.currentSentenceIndex &&
-                                  (tts.isPlaying || tts.currentSentenceIndex > 0);
+                                  (tts.activeSegmentId
+                                    ? tts.activeSegmentId === deterministicSegId
+                                    : sentence.sentenceIndexInPage === tts.currentSentenceIndex &&
+                                      (tts.isPlaying || tts.currentSentenceIndex > 0));
                                 const translated = pageMap[sentence.sentenceIndexInPage];
 
                                 if (translationViewMode === 'bilingual' && translated) {

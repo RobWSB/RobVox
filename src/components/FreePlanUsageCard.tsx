@@ -1,4 +1,5 @@
-import { Sparkles } from 'lucide-react';
+import { Crown, Sparkles } from 'lucide-react';
+import { COMMERCIAL_PLAN_MATRIX } from '../config/planConfig';
 import { useAppInstall } from '../contexts/AppInstallContext';
 import { useI18n } from '../contexts/I18nContext';
 
@@ -7,15 +8,141 @@ interface FreePlanUsageCardProps {
 }
 
 /**
- * Discreet free-plan usage indicator visible ONLY when RobVox is running installed
- * on the free plan. Displays used count out of 5 with a subtle brand progress bar.
+ * Discreet plan usage & monthly quota summary card across Free, Básico Mensal, and Plus Mensal.
  */
 export function FreePlanUsageCard({ variant = 'shelf' }: FreePlanUsageCardProps) {
-  const { freeUsage, openPlusLimitModal } = useAppInstall();
+  const {
+    activePlan,
+    freeUsage,
+    basicSlotInfo,
+    monthlyUsage,
+    openPlusLimitModal,
+  } = useAppInstall();
   const { t } = useI18n();
 
+  // Plus plan: show a clean, ultra-discreet badge only in Settings (zero clutter on Shelf)
+  if (activePlan === 'plus') {
+    if (variant !== 'settings') return null;
+    return (
+      <div
+        data-testid="plus-plan-active-card"
+        className="rounded-2xl border border-[#38BDF8]/35 rv-brand-surface px-4 py-3 flex items-center justify-between gap-3 select-none"
+      >
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="w-8 h-8 rounded-xl bg-[#38BDF8]/15 border border-[#38BDF8]/30 text-[#38BDF8] flex items-center justify-center shrink-0">
+            <Crown className="w-4 h-4" aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-xs font-bold text-white truncate">{t('planPlusName')}</p>
+            <p className="text-[11px] text-[#A7B1C4] truncate">{t('planPlusActiveSummary')}</p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => openPlusLimitModal()}
+          className="text-[11px] font-semibold text-[#38BDF8] hover:underline shrink-0 cursor-pointer"
+        >
+          {t('planCompareShortBtn')}
+        </button>
+      </div>
+    );
+  }
+
+  // Básico Mensal: show 10 simultaneous shelf slots + monthly quotas (Offline 20p, Camera 10, Translation 20p)
+  if (activePlan === 'basic') {
+    const basicSpec = COMMERCIAL_PLAN_MATRIX.basic;
+    const slotsUsed = basicSlotInfo.occupiedSlots;
+    const slotsTotal = basicSlotInfo.totalSlots;
+    const slotPct = Math.min(100, Math.round((slotsUsed / Math.max(1, slotsTotal)) * 100));
+
+    return (
+      <div
+        data-testid={`basic-plan-usage-${variant}`}
+        className={
+          variant === 'shelf'
+            ? 'rounded-2xl border border-rv-border/80 bg-rv-elevated/90 px-4 py-3 rv-card-shadow space-y-2.5 select-none'
+            : 'rounded-2xl border border-rv-border bg-rv-surface px-4 py-3.5 space-y-2.5 select-none'
+        }
+      >
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-bold text-rv-accent">{t('planBasicName')}</span>
+            <span className="text-xs text-rv-text font-semibold tabular-nums">
+              · {t('basicSlotsCount', { used: slotsUsed, total: slotsTotal })}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => openPlusLimitModal()}
+            className="inline-flex items-center gap-1 text-[11px] font-semibold text-rv-accent hover:underline cursor-pointer"
+          >
+            <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>{t('planCompareShortBtn')}</span>
+          </button>
+        </div>
+
+        <div
+          className="w-full h-1.5 rounded-full bg-rv-surface overflow-hidden border border-rv-border/40"
+          role="progressbar"
+          aria-label={t('basicSlotsCount', { used: slotsUsed, total: slotsTotal })}
+          aria-valuemin={0}
+          aria-valuemax={slotsTotal}
+          aria-valuenow={slotsUsed}
+        >
+          <div
+            className="h-full rounded-full rv-brand-progress transition-[width] duration-300"
+            style={{ width: `${slotPct}%` }}
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-rv-muted tabular-nums">
+          <span data-testid="basic-quota-offline">
+            {t('basicQuotaOffline', {
+              used: monthlyUsage.offlineNarratedPageKeysThisMonth.length,
+              limit: basicSpec.monthlyOfflinePagesLimit ?? 20,
+            })}
+          </span>
+          <span aria-hidden="true">·</span>
+          <span data-testid="basic-quota-camera">
+            {t('basicQuotaCamera', {
+              used: monthlyUsage.cameraUsesThisMonth,
+              limit: basicSpec.monthlyCameraCapturesLimit ?? 10,
+            })}
+          </span>
+          <span aria-hidden="true">·</span>
+          <span data-testid="basic-quota-translation">
+            {t('basicQuotaTranslation', {
+              used: monthlyUsage.translatedPageKeysThisMonth.length,
+              limit: basicSpec.monthlyTranslatedPagesLimit ?? 20,
+            })}
+          </span>
+        </div>
+      </div>
+    );
+  }
+
+  // Free Plan (installed shows X/5 usage; browser shows compact plan pill only in settings)
   if (!freeUsage.visible) {
-    return null;
+    if (variant !== 'settings') return null;
+    return (
+      <div
+        data-testid="free-plan-usage-settings"
+        className="rounded-2xl border border-rv-border bg-rv-surface px-4 py-3 flex items-center justify-between gap-2 select-none"
+      >
+        <div className="min-w-0">
+          <p className="text-xs font-semibold text-rv-text">{t('planFreeName')}</p>
+          <p className="text-[11px] text-rv-muted truncate">{t('planFreeTagline')}</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => openPlusLimitModal()}
+          className="inline-flex items-center gap-1 text-[11px] font-semibold text-rv-accent hover:underline shrink-0 cursor-pointer"
+        >
+          <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+          <span>{t('planCompareShortBtn')}</span>
+        </button>
+      </div>
+    );
   }
 
   const usageLabel = t('usageFilesCount', {
@@ -38,11 +165,11 @@ export function FreePlanUsageCard({ variant = 'shelf' }: FreePlanUsageCardProps)
         {freeUsage.isLimitReached ? (
           <button
             type="button"
-            onClick={openPlusLimitModal}
+            onClick={() => openPlusLimitModal()}
             className="inline-flex items-center gap-1 text-[11px] font-semibold text-rv-accent hover:underline cursor-pointer"
           >
             <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            <span>{t('plusBadgeSoon')}</span>
+            <span>{t('planCompareShortBtn')}</span>
           </button>
         ) : (
           <span className="text-[11px] text-rv-muted tabular-nums">

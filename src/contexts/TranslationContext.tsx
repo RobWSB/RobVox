@@ -30,6 +30,7 @@ import {
 } from '../utils/offlineTranslator';
 import { chunkLongSentence } from '../utils/sentenceSplitter';
 import { validateTranslationEndpointUrl } from '../utils/security';
+import { useAppInstall } from './AppInstallContext';
 import type {
   ActiveTranslationLevel,
   LanguageCode,
@@ -71,6 +72,7 @@ interface ChromeTranslatorStatic {
 
 export interface TranslateSentenceRequest {
   pdfHash: string;
+  pageNumber?: number;
   text: string;
   sourceLang: LanguageCode;
   targetLang: LanguageCode;
@@ -78,7 +80,7 @@ export interface TranslateSentenceRequest {
   noPersist?: boolean;
 }
 
-export type TranslationStatus = 'ok' | 'needs-engine' | 'error';
+export type TranslationStatus = 'ok' | 'needs-engine' | 'error' | 'offline' | 'quota-reached' | 'plan-locked';
 
 export interface TranslateSentenceResult {
   translatedText: string;
@@ -118,6 +120,8 @@ interface TranslationContextValue {
   level3Ready: boolean;
 
   // Engine readiness & stats
+  isOnline: boolean;
+  autoTranslateWhenOnline: boolean;
   activeLevel: ActiveTranslationLevel;
   levelPreference: TranslationLevelPreference;
   isPairReadyForTranslation: (sourceLang: LanguageCode, targetLang: LanguageCode) => boolean;
@@ -140,7 +144,8 @@ interface TranslationContextValue {
       status?: TranslationStatus,
       errorReason?: string
     ) => void,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    pageNumber?: number
   ) => Promise<{ translations: Record<number, string>; status: TranslationStatus; errorReason?: string }>;
 }
 
@@ -187,6 +192,7 @@ export function TranslationProvider({
   onStorageChanged,
   children,
 }: TranslationProviderProps) {
+  const { activePlan, isOnline, consumeTranslatedPage } = useAppInstall();
   const workerRef = useRef<Worker | null>(null);
   const pendingWorkerRef = useRef<
     Map<
@@ -217,7 +223,11 @@ export function TranslationProvider({
     [installedPacks]
   );
 
-  const quickOnlineEnabled = Boolean(preferences.quickOnlineTranslationEnabled);
+  const autoTranslateWhenOnline = preferences.autoTranslateWhenOnline !== false;
+  // Paid plans (Basic / Plus) can translate automatically when online if `autoTranslateWhenOnline` is enabled
+  const quickOnlineEnabled =
+    Boolean(preferences.quickOnlineTranslationEnabled) ||
+    (autoTranslateWhenOnline && activePlan !== 'free');
   const quickOnlineEnabledRef = useRef<boolean>(quickOnlineEnabled);
   useEffect(() => {
     quickOnlineEnabledRef.current = quickOnlineEnabled;
@@ -540,18 +550,20 @@ export function TranslationProvider({
     [ensureOfflineWorker]
   );
 
-  // Priority 3a: Opt-in Quick Online Translation (OFF by default — zero network calls when disabled)
+  // Priority 3a: Automatic / Opt-in Online Translation with strict 4s timeout (never stalls narration)
   const translateWithQuickOnline = useCallback(
     async (text: string, sourceLang: LanguageCode, targetLang: LanguageCode): Promise<string> => {
       if (!quickOnlineEnabledRef.current) {
-        throw new Error('Tradução online rápida está desativada.');
+        throw new Error('Tradução online está desativada.');
+      }
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        throw new Error('Sem conexão com a internet no momento.');
       }
 
       const src = toQuickOnlineLangCode(sourceLang);
       const tgt = targetLang === 'pt-BR' ? 'pt-BR' : toQuickOnlineLangCode(targetLang);
       const myMemoryPair = `${src}|${tgt}`;
 
-      // Chunk sentences longer than 440 characters to stay safely within query limits
       const chunks = text.length > 440 ? chunkLongSentence(text, 420) : [text];
       const translatedChunks: string[] = [];
 
@@ -559,15 +571,16 @@ export function TranslationProvider({
         const mmUrl =
           `https://api.mymemory.translated.net/get?q=${encodeURIComponent(chunk)}` +
           `&langpair=${encodeURIComponent(myMemoryPair)}`;
-        const res = await fetchWithTimeout(mmUrl, { method: 'GET' }, 10000);
+        // Strict 4s timeout so narration never stalls on slow or unstable networks
+        const res = await fetchWithTimeout(mmUrl, { method: 'GET' }, 4000);
         if (!res.ok) {
-          throw new Error('O serviço de tradução online está temporariamente indisponível.');
+          throw new Error('Serviço de tradução temporariamente indisponível.');
         }
         const payload: unknown = await res.json();
         const parsed = parseMyMemoryPayload(payload);
         if (!parsed) {
           throw new Error(
-            'Limite temporário da tradução online atingido. Baixe um pacote offline nos Ajustes para traduzir sem limites.'
+            'Limite temporário da tradução online atingido. Continuando leitura normalmente.'
           );
         }
         translatedChunks.push(parsed);
@@ -576,7 +589,7 @@ export function TranslationProvider({
       const combined = translatedChunks.join(' ').trim();
       if (combined) return combined;
 
-      throw new Error('Não foi possível conectar ao serviço de tradução online. Verifique sua internet.');
+      throw new Error('Não foi possível conectar ao serviço de tradução online.');
     },
     []
   );
@@ -684,7 +697,7 @@ export function TranslationProvider({
     [checkNativeAvailability]
   );
 
-  // Core sentence translation with REAL engines only (never fakes or caches untranslated text)
+  // Core sentence translation integrated with 3-Plan quotas, vault cache & offline continuity
   const translateSentence = useCallback(
     async (req: TranslateSentenceRequest): Promise<TranslateSentenceResult> => {
       const cleanSource = req.text.trim();
@@ -697,6 +710,17 @@ export function TranslationProvider({
         };
       }
 
+      // 1. Commercial 3-plan gate: Free plan locks translation
+      if (activePlan === 'free') {
+        return {
+          translatedText: cleanSource,
+          engine: activeLevel,
+          fromCache: false,
+          status: 'plan-locked',
+          errorReason: 'Tradução disponível nos planos RobVox Básico e Plus.',
+        };
+      }
+
       const cacheKey = buildTranslationCacheKey(
         req.pdfHash || 'ad-hoc',
         req.sourceLang,
@@ -704,6 +728,7 @@ export function TranslationProvider({
         cleanSource
       );
 
+      // 2. Always check local vault cache first (instant offline continuity & never double-charges Basic quota!)
       if (!req.bypassCache && !req.noPersist) {
         const memHit = memoryCacheRef.current.get(cacheKey);
         if (memHit && memHit.status === 'ok') {
@@ -727,14 +752,30 @@ export function TranslationProvider({
         }
       }
 
-      // Build ordered list of REAL engines eligible according to user preference & consent
+      // 3. Basic plan monthly page quota (20 distinct translated pages/month; cached page never charged twice)
+      if (activePlan === 'basic' && !req.noPersist) {
+        const pageQuotaKey = `${req.pdfHash || 'doc'}:p${req.pageNumber ?? 1}:${req.targetLang}`;
+        const quota = consumeTranslatedPage(pageQuotaKey);
+        if (!quota.allowed) {
+          return {
+            translatedText: cleanSource,
+            engine: activeLevel,
+            fromCache: false,
+            status: 'quota-reached',
+            errorReason:
+              'Você atingiu as 20 páginas traduzidas deste mês no plano Básico. Continuando no idioma original (ou libere tradução ilimitada no RobVox Plus).',
+          };
+        }
+      }
+
+      // Build ordered list of REAL engines eligible according to user preference & online status
       const pref = preferences.translationLevelPreference;
       const offlineReady = hasOfflinePackForPair(req.sourceLang, req.targetLang);
-      const quickOnlineNow = quickOnlineEnabledRef.current;
+      const quickOnlineNow = quickOnlineEnabledRef.current && isOnline;
       const enginesToTry: ActiveTranslationLevel[] = [];
 
       if (pref === 'custom-api') {
-        if (level3Ready) enginesToTry.push('custom-api');
+        if (level3Ready && isOnline) enginesToTry.push('custom-api');
       } else if (pref === 'quick-online') {
         if (quickOnlineNow) enginesToTry.push('quick-online');
       } else if (pref === 'native') {
@@ -742,33 +783,37 @@ export function TranslationProvider({
       } else if (pref === 'offline-worker') {
         if (offlineReady) enginesToTry.push('offline-worker');
       } else {
-        // Automatic cascade:
-        // 1) Native browser translator (if supported)
         if (nativeApiSupported && nativeAvailability === 'available') {
           enginesToTry.push('native');
         }
-        // 2) Real downloaded offline OPUS-MT pack
         if (offlineReady) {
           enginesToTry.push('offline-worker');
         }
-        // 3) Opt-in Quick Online Translation (if enabled by user)
         if (quickOnlineNow) {
           enginesToTry.push('quick-online');
         }
-        // 4) Opt-in Custom API key (if configured)
-        if (level3Ready) {
+        if (level3Ready && isOnline) {
           enginesToTry.push('custom-api');
         }
       }
 
       if (enginesToTry.length === 0) {
+        if (!isOnline) {
+          return {
+            translatedText: cleanSource,
+            engine: activeLevel,
+            fromCache: false,
+            status: 'offline',
+            errorReason: 'Sem internet • Narrando normalmente no idioma original.',
+          };
+        }
         return {
           translatedText: cleanSource,
           engine: activeLevel,
           fromCache: false,
           status: 'needs-engine',
           errorReason:
-            'Baixe o pacote offline de idiomas ou ative a Tradução online rápida para traduzir este documento.',
+            'Ative a Tradução automática quando conectado nos Ajustes para traduzir este documento.',
         };
       }
 
@@ -845,7 +890,10 @@ export function TranslationProvider({
     },
     [
       activeLevel,
+      activePlan,
+      consumeTranslatedPage,
       hasOfflinePackForPair,
+      isOnline,
       level3Ready,
       nativeApiSupported,
       nativeAvailability,
@@ -872,7 +920,8 @@ export function TranslationProvider({
         status?: TranslationStatus,
         errorReason?: string
       ) => void,
-      signal?: AbortSignal
+      signal?: AbortSignal,
+      pageNumber?: number
     ): Promise<{
       translations: Record<number, string>;
       status: TranslationStatus;
@@ -888,6 +937,7 @@ export function TranslationProvider({
         const item = items[i];
         const res = await translateSentence({
           pdfHash,
+          pageNumber,
           text: item.text,
           sourceLang,
           targetLang,
@@ -995,6 +1045,8 @@ export function TranslationProvider({
       quickOnlineEnabled,
       setQuickOnlineEnabled,
       level3Ready,
+      isOnline,
+      autoTranslateWhenOnline,
       activeLevel,
       levelPreference: preferences.translationLevelPreference,
       isPairReadyForTranslation,
@@ -1006,6 +1058,7 @@ export function TranslationProvider({
     }),
     [
       activeLevel,
+      autoTranslateWhenOnline,
       cacheCount,
       checkNativeAvailability,
       clearCache,
@@ -1013,6 +1066,7 @@ export function TranslationProvider({
       installOfflinePack,
       installedPacks,
       installingPackId,
+      isOnline,
       isPairReadyForTranslation,
       level3Ready,
       nativeApiSupported,

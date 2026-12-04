@@ -1,18 +1,36 @@
-import { PLAN_CONFIG, type PlanStatus } from '../config/planConfig';
+/**
+ * RobVox — Aplicativo de Leitura e Narração
+ * Autor, Programador e Proprietário: Robert Wagner Santos Barbosa
+ * Produzido em: Dezembro de 2026
+ * Copyright (c) 2026 Robert Wagner Santos Barbosa. Todos os direitos reservados.
+ */
 
-export type { PlanStatus };
+import {
+  PLAN_CONFIG,
+  normalizePlanId,
+  type CommercialPlanId,
+  type PlanStatus,
+} from '../config/planConfig';
+import {
+  evaluateBasicSlotAvailability,
+  type MonthlyPlanUsageState,
+} from '../services/planManager';
 
-export type ImportGateReason = 'none' | 'install-required' | 'plus-limit-reached';
+export type { CommercialPlanId, PlanStatus };
+
+export type ImportGateReason =
+  | 'none'
+  | 'install-required'
+  | 'plus-limit-reached'
+  | 'basic-slots-limit-reached';
 
 export const PLAN_LIMITS_CONFIG = {
   browserImportLimit: PLAN_CONFIG.browserImportLimit,
   installedImportLimit: PLAN_CONFIG.installedImportLimit,
-  /**
-   * Trava oficial do modo RobVox Plus:
-   * Controlada em `src/config/planConfig.ts` (`allowPlusVoicePreview: false`).
-   */
+  basicSimultaneousSlots: PLAN_CONFIG.basicSimultaneousSlots,
+  basicMonthlySwapsPerSlot: PLAN_CONFIG.basicMonthlySwapsPerSlot,
   allowPlusVoicePreview: PLAN_CONFIG.allowPlusVoicePreview,
-  plusSubscriptionEnabled: PLAN_CONFIG.plusSubscriptionEnabled,
+  plusSubscriptionEnabled: PLAN_CONFIG.subscriptionsEnabled,
 } as const;
 
 export interface PlusVoiceAccessEvaluation {
@@ -23,17 +41,17 @@ export interface PlusVoiceAccessEvaluation {
 }
 
 /**
- * Evaluates access to the Plus expressive offline voice pack (Kokoro).
- * Connected directly to `planStatus` and `allowPlusVoicePreview` so future
- * subscription gating requires changing only a single line.
+ * Evaluates access to the Plus expressive offline voice pack (Kokoro — Dora & Alex).
+ * Strictly requires RobVox Plus (or Owner simulating Plus).
  */
 export function evaluatePlusVoiceAccess(params: {
   planStatus: PlanStatus;
   allowPlusVoicePreview?: boolean;
 }): PlusVoiceAccessEvaluation {
+  const normalized = normalizePlanId(params.planStatus);
   const previewEnabled = params.allowPlusVoicePreview ?? PLAN_LIMITS_CONFIG.allowPlusVoicePreview;
 
-  if (params.planStatus === 'pro') {
+  if (normalized === 'plus') {
     return {
       allowed: true,
       isPreview: false,
@@ -54,8 +72,26 @@ export function evaluatePlusVoiceAccess(params: {
   return {
     allowed: false,
     isPreview: false,
-    badgeLabel: 'RobVox Plus',
-    lockedReason: 'Disponível para assinantes do RobVox Plus.',
+    badgeLabel: 'Exclusivo RobVox Plus',
+    lockedReason: 'As vozes expressivas Dora e Alex são exclusivas do plano RobVox Plus.',
+  };
+}
+
+/**
+ * Evaluates access to the lightweight offline voice pack (Piper — Faber).
+ * Unlocked on Básico and Plus; locked on Free.
+ */
+export function evaluatePiperVoiceAccess(params: {
+  planStatus: PlanStatus;
+}): { allowed: boolean; requiredPlan: 'basic' | null; lockedReason: string | null } {
+  const normalized = normalizePlanId(params.planStatus);
+  if (normalized === 'basic' || normalized === 'plus') {
+    return { allowed: true, requiredPlan: null, lockedReason: null };
+  }
+  return {
+    allowed: false,
+    requiredPlan: 'basic',
+    lockedReason: 'Disponível nos planos RobVox Básico e Plus.',
   };
 }
 
@@ -63,10 +99,6 @@ export const BROWSER_IMPORTS_STORAGE_KEY = 'robvox_browser_user_imports_count';
 export const INSTALLED_IMPORTS_STORAGE_KEY = 'robvox_installed_user_imports_count';
 export const PLAN_STATUS_STORAGE_KEY = 'robvox_plan_status';
 
-/**
- * Safely parses a persisted user import counter.
- * Demo/sample books preloaded on first run are never recorded in these counters.
- */
 export function parseImportCounter(rawValue: string | null | undefined): number {
   if (!rawValue) return 0;
   const parsed = Number.parseInt(rawValue, 10);
@@ -74,12 +106,8 @@ export function parseImportCounter(rawValue: string | null | undefined): number 
   return parsed;
 }
 
-/**
- * Safely resolves the active subscription tier.
- * Defaults to 'free' until connected to a real subscription backend.
- */
-export function parsePlanStatus(rawValue: string | null | undefined): PlanStatus {
-  return rawValue === 'pro' ? 'pro' : 'free';
+export function parsePlanStatus(rawValue: string | null | undefined): CommercialPlanId {
+  return normalizePlanId(rawValue);
 }
 
 export interface ImportAccessEvaluation {
@@ -91,11 +119,11 @@ export interface ImportAccessEvaluation {
 }
 
 /**
- * Centralized 3-stage import limit evaluator:
- * - Pro plan: unlimited imports in both browser and installed app.
- * - Stage 1 (Browser, Free): up to 1 user-imported PDF; 2nd+ triggers install modal.
- * - Stage 2 (Installed, Free): up to 5 new user-imported PDFs tracked independently.
- * - Stage 3 (Installed, Free, >= 5): blocks further imports and opens RobVox Plus modal.
+ * Centralized 3-plan import limit evaluator:
+ * - Plus (or legacy 'pro'): unlimited imports in both browser and installed app.
+ * - Basic: 10 simultaneous Shelf slots with up to 2 monthly swaps per slot (never deletes existing books on downgrade).
+ * - Free (Browser): up to 1 user-imported PDF; 2nd+ triggers install modal.
+ * - Free (Installed): up to 5 user-imported PDFs; 6th+ triggers commercial Plans modal.
  */
 export function evaluateImportAccess(params: {
   planStatus: PlanStatus;
@@ -103,10 +131,13 @@ export function evaluateImportAccess(params: {
   browserImportsCount: number;
   installedImportsCount: number;
   incomingFileCount?: number;
+  monthlyUsage?: MonthlyPlanUsageState | null;
+  currentShelfBookCount?: number;
 }): ImportAccessEvaluation {
   const incoming = Math.max(1, Math.floor(params.incomingFileCount ?? 1));
+  const normalized = normalizePlanId(params.planStatus);
 
-  if (params.planStatus === 'pro') {
+  if (normalized === 'plus') {
     return {
       allowed: true,
       maxFilesToProcess: incoming,
@@ -116,6 +147,52 @@ export function evaluateImportAccess(params: {
     };
   }
 
+  if (normalized === 'basic') {
+    if (params.monthlyUsage) {
+      const slotInfo = evaluateBasicSlotAvailability(
+        params.monthlyUsage,
+        params.currentShelfBookCount
+      );
+      if (slotInfo.availableSlotsToImport <= 0) {
+        return {
+          allowed: false,
+          maxFilesToProcess: 0,
+          gateReason: 'basic-slots-limit-reached',
+          gateAfterBatch: 'basic-slots-limit-reached',
+          remainingSlots: 0,
+        };
+      }
+      return {
+        allowed: true,
+        maxFilesToProcess: Math.min(slotInfo.availableSlotsToImport, incoming),
+        gateReason: 'none',
+        gateAfterBatch:
+          incoming > slotInfo.availableSlotsToImport ? 'basic-slots-limit-reached' : 'none',
+        remainingSlots: slotInfo.availableSlotsToImport,
+      };
+    }
+
+    const usedBasic = Math.max(0, params.currentShelfBookCount ?? 0);
+    const remainingBasic = Math.max(0, PLAN_LIMITS_CONFIG.basicSimultaneousSlots - usedBasic);
+    if (remainingBasic <= 0) {
+      return {
+        allowed: false,
+        maxFilesToProcess: 0,
+        gateReason: 'basic-slots-limit-reached',
+        gateAfterBatch: 'basic-slots-limit-reached',
+        remainingSlots: 0,
+      };
+    }
+    return {
+      allowed: true,
+      maxFilesToProcess: Math.min(remainingBasic, incoming),
+      gateReason: 'none',
+      gateAfterBatch: incoming > remainingBasic ? 'basic-slots-limit-reached' : 'none',
+      remainingSlots: remainingBasic,
+    };
+  }
+
+  // Free plan
   if (!params.isInstalled) {
     const used = Math.max(0, params.browserImportsCount);
     const remaining = Math.max(0, PLAN_LIMITS_CONFIG.browserImportLimit - used);
@@ -139,7 +216,7 @@ export function evaluateImportAccess(params: {
     };
   }
 
-  // Installed app on free tier: independent 5-file allowance
+  // Installed app on Free plan: independent 5-file allowance
   const usedInstalled = Math.max(0, params.installedImportsCount);
   const remainingInstalled = Math.max(0, PLAN_LIMITS_CONFIG.installedImportLimit - usedInstalled);
 
@@ -171,19 +248,16 @@ export interface InstalledFreeUsageInfo {
   label: string;
 }
 
-/**
- * Computes the discreet free-plan usage indicator shown only when running
- * the installed app on the free plan.
- */
 export function getInstalledFreeUsage(params: {
   planStatus: PlanStatus;
   isInstalled: boolean;
   installedImportsCount: number;
 }): InstalledFreeUsageInfo {
+  const normalized = normalizePlanId(params.planStatus);
   const limit = PLAN_LIMITS_CONFIG.installedImportLimit;
   const used = Math.min(limit, Math.max(0, Math.floor(params.installedImportsCount)));
   const percent = Math.min(100, Math.round((used / limit) * 100));
-  const visible = params.isInstalled && params.planStatus === 'free';
+  const visible = params.isInstalled && normalized === 'free';
 
   return {
     visible,
@@ -191,6 +265,6 @@ export function getInstalledFreeUsage(params: {
     limit,
     percent,
     isLimitReached: used >= limit,
-    label: `Plano Gratuito • ${used} de ${limit} arquivos usados`,
+    label: `Plano Free • ${used} de ${limit} arquivos usados`,
   };
 }

@@ -9,30 +9,35 @@ import {
   shouldShowFullEditionInvite,
 } from './appEdition';
 
-test('PLAN_CONFIG enforces official RobVox Plus lock defaults', () => {
+test('PLAN_CONFIG enforces official 3-plan commercial lock defaults', () => {
   assert.equal(PLAN_CONFIG.userPlan, 'free');
+  assert.equal(PLAN_CONFIG.subscriptionsEnabled, false);
   assert.equal(PLAN_CONFIG.plusSubscriptionEnabled, false);
   assert.equal(PLAN_CONFIG.allowPlusVoicePreview, false);
   assert.equal(PLAN_CONFIG.browserImportLimit, 1);
   assert.equal(PLAN_CONFIG.installedImportLimit, 5);
-  assert.equal(typeof PLAN_CONFIG.appVersion, 'string');
-  assert.ok(PLAN_CONFIG.appVersion.length >= 3);
+  assert.equal(PLAN_CONFIG.basicSimultaneousSlots, 10);
+  assert.equal(PLAN_CONFIG.basicMonthlySwapsPerSlot, 2);
+  assert.equal(PLAN_CONFIG.appVersion, '1.3.0');
   assert.equal(isPlusActive('free'), false);
+  assert.equal(isPlusActive('basic'), false);
+  assert.equal(isPlusActive('plus'), false);
   assert.equal(isPlusActive('pro'), false);
 });
 
-test('parseAppEdition safely defaults unknown values to basic', () => {
-  assert.equal(parseAppEdition('basic'), 'basic');
+test('parseAppEdition safely maps light/full and transparently migrates legacy basic to light', () => {
+  assert.equal(parseAppEdition('light'), 'light');
+  assert.equal(parseAppEdition('basic'), 'light');
   assert.equal(parseAppEdition('full'), 'full');
-  assert.equal(parseAppEdition(undefined), 'basic');
-  assert.equal(parseAppEdition('enterprise'), 'basic');
+  assert.equal(parseAppEdition(undefined), 'light');
+  assert.equal(parseAppEdition('enterprise'), 'light');
 });
 
-test('shouldShowFullEditionInvite appears only when installed on basic edition and not dismissed', () => {
+test('shouldShowFullEditionInvite appears only when installed on light edition and not dismissed', () => {
   assert.equal(
     shouldShowFullEditionInvite({
       isInstalled: false,
-      appEdition: 'basic',
+      appEdition: 'light',
       inviteDismissed: false,
     }),
     false
@@ -41,7 +46,7 @@ test('shouldShowFullEditionInvite appears only when installed on basic edition a
   assert.equal(
     shouldShowFullEditionInvite({
       isInstalled: true,
-      appEdition: 'basic',
+      appEdition: 'light',
       inviteDismissed: false,
     }),
     true
@@ -50,7 +55,7 @@ test('shouldShowFullEditionInvite appears only when installed on basic edition a
   assert.equal(
     shouldShowFullEditionInvite({
       isInstalled: true,
-      appEdition: 'basic',
+      appEdition: 'light',
       inviteDismissed: true,
     }),
     false
@@ -66,10 +71,10 @@ test('shouldShowFullEditionInvite appears only when installed on basic edition a
   );
 });
 
-test('requiresBasicEditionModuleAuthorization gates heavy modules in basic edition only', () => {
-  assert.equal(requiresBasicEditionModuleAuthorization('basic', 'camera'), true);
-  assert.equal(requiresBasicEditionModuleAuthorization('basic', 'piper-voice'), true);
-  assert.equal(requiresBasicEditionModuleAuthorization('basic', 'offline-translation'), true);
+test('requiresBasicEditionModuleAuthorization gates heavy modules in light edition only', () => {
+  assert.equal(requiresBasicEditionModuleAuthorization('light', 'camera'), true);
+  assert.equal(requiresBasicEditionModuleAuthorization('light', 'piper-voice'), true);
+  assert.equal(requiresBasicEditionModuleAuthorization('light', 'offline-translation'), true);
   assert.equal(requiresBasicEditionModuleAuthorization('full', 'camera'), false);
   assert.equal(requiresBasicEditionModuleAuthorization('full', 'piper-voice'), false);
   assert.equal(requiresBasicEditionModuleAuthorization('full', 'offline-translation'), false);

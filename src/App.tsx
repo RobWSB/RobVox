@@ -121,7 +121,7 @@ interface RobVoxShellProps {
   cacheCounts: SelectiveCacheCounts;
   onDismissToast: () => void;
   onShowToast: (type: ToastMessage['type'], message: string) => void;
-  onImportFiles: (files: FileList | File[]) => Promise<number>;
+  onImportFiles: (files: FileList | File[]) => Promise<string[]>;
   onOpenBook: (book: BookRecord, options?: { autoPlay?: boolean }) => Promise<void>;
   onCloseReader: () => void;
   onUpdateBook: (book: BookRecord) => Promise<void>;
@@ -203,11 +203,31 @@ function RobVoxShell({
     [preferences.appEdition]
   );
 
+  // Keep Basic 10-slot shelf tracker aligned with books stored in the vault
+  useEffect(() => {
+    if (!loadingLibrary) {
+      appInstall.syncShelfBooksToSlots(books.map((b) => b.id));
+    }
+  }, [books, loadingLibrary, appInstall.syncShelfBooksToSlots]);
+
   const handleRequestOpenCamera = useCallback(() => {
+    const camAccess = appInstall.canAccessFeature('camera-reading');
+    if (!camAccess.allowed) {
+      appInstall.openPlusLimitModal('camera-reading');
+      return;
+    }
     handleAuthorizeBasicModule('camera', () => {
       setCameraReaderOpen(true);
     });
-  }, [handleAuthorizeBasicModule]);
+  }, [appInstall, handleAuthorizeBasicModule]);
+
+  const handleOpenSupportFromShelf = useCallback(() => {
+    void appInstall.openSupportModal({
+      currentScreen: activeReader ? 'reader' : settingsOpen ? 'settings' : 'shelf',
+      activeVoiceEngine: tts.activeVoiceLabel,
+      appBundleEdition: preferences.appEdition,
+    });
+  }, [activeReader, appInstall, preferences.appEdition, settingsOpen, tts.activeVoiceLabel]);
 
   const handleRequestFullEditionUpgrade = useCallback(() => {
     setPendingModuleGate({ moduleId: 'full-bundle' });
@@ -250,20 +270,22 @@ function RobVoxShell({
     !appInstall.plusLimitOpen &&
     appInstall.shouldShowBanner;
 
-  const openGateForReason = (reason: 'none' | 'install-required' | 'plus-limit-reached') => {
+  const openGateForReason = (
+    reason: 'none' | 'install-required' | 'plus-limit-reached' | 'basic-slots-limit-reached'
+  ) => {
     if (reason === 'install-required') {
       appInstall.openInstallGate();
-    } else if (reason === 'plus-limit-reached') {
-      appInstall.openPlusLimitModal();
+    } else if (reason === 'plus-limit-reached' || reason === 'basic-slots-limit-reached') {
+      appInstall.openPlusLimitModal('pdf-import');
     }
   };
 
-  const currentAccess = appInstall.checkImportAccess(1);
+  const currentAccess = appInstall.checkImportAccess(1, books.length);
   const allowMultiPicker =
     currentAccess.remainingSlots === null || currentAccess.remainingSlots > 1;
 
   const handleGuardedTriggerImport = () => {
-    const access = appInstall.checkImportAccess(1);
+    const access = appInstall.checkImportAccess(1, books.length);
     if (!access.allowed) {
       openGateForReason(access.gateReason);
       return;
@@ -275,16 +297,17 @@ function RobVoxShell({
     const files = Array.from(fileList);
     if (files.length === 0) return;
 
-    const access = appInstall.checkImportAccess(files.length);
+    const access = appInstall.checkImportAccess(files.length, books.length);
     if (!access.allowed) {
       openGateForReason(access.gateReason);
       return;
     }
 
     const allowedFiles = files.slice(0, access.maxFilesToProcess);
-    const importedCount = await onImportFiles(allowedFiles);
+    const importedIds = await onImportFiles(allowedFiles);
+    const importedCount = importedIds.length;
     if (importedCount > 0) {
-      appInstall.recordSuccessfulImport(importedCount);
+      appInstall.recordSuccessfulImport(importedCount, importedIds);
     }
     if (access.gateAfterBatch !== 'none' && importedCount > 0) {
       openGateForReason(access.gateAfterBatch);
@@ -329,6 +352,7 @@ function RobVoxShell({
     if (tts.sessionBook?.id === bookId) {
       tts.clearSession();
     }
+    appInstall.recordDeletedBook(bookId);
     await onDeleteBook(bookId);
     onShowToast('info', 'PDF removido da estante.');
   };
@@ -389,6 +413,7 @@ function RobVoxShell({
             onOpenCameraReader={handleRequestOpenCamera}
             onUpgradeToFullEdition={handleRequestFullEditionUpgrade}
             onDismissFullEditionInvite={handleDismissFullEditionInvite}
+            onOpenSupport={handleOpenSupportFromShelf}
           />
 
           {/* Spotify-style Floating Mini-Player when returning to Shelf with active/paused audio */}
@@ -420,6 +445,7 @@ function RobVoxShell({
             onToggleSepia={() =>
               onUpdatePreferences({ editorialSepia: !preferences.editorialSepia })
             }
+            onOpenSupport={handleOpenSupportFromShelf}
           />
         </>
       )}
@@ -680,13 +706,13 @@ export default function App() {
   }, []);
 
   const handleImportFiles = useCallback(
-    async (fileList: FileList | File[]): Promise<number> => {
+    async (fileList: FileList | File[]): Promise<string[]> => {
       const files = Array.from(fileList);
-      if (files.length === 0) return 0;
+      if (files.length === 0) return [];
 
       setImporting(true);
 
-      let importedCount = 0;
+      const importedIds: string[] = [];
       const rejectionReasons: string[] = [];
 
       for (const file of files) {
@@ -737,7 +763,7 @@ export default function App() {
 
           await saveBookWithBlob(record, blob);
           setBooks((prev) => [record, ...prev]);
-          importedCount += 1;
+          importedIds.push(record.id);
         } catch {
           rejectionReasons.push(
             `${safeName}: não foi possível abrir este arquivo (pode estar danificado ou protegido por senha).`
@@ -748,6 +774,7 @@ export default function App() {
       await refreshStorage();
       setImporting(false);
 
+      const importedCount = importedIds.length;
       if (rejectionReasons.length > 0 && importedCount === 0) {
         showToast('error', rejectionReasons[0]);
       } else if (rejectionReasons.length > 0 && importedCount > 0) {
@@ -763,7 +790,7 @@ export default function App() {
             : `${importedCount} PDFs salvos na estante.`
         );
       }
-      return importedCount;
+      return importedIds;
     },
     [preferences.maxPdfSizeMb, refreshStorage, showToast]
   );

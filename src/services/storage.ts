@@ -17,8 +17,11 @@ import {
   type VoicePackRecord,
 } from '../types/robvox';
 import { buildOpaqueVaultBlobKey } from '../utils/mediaAccessPolicy';
+import { parseAppEdition } from '../utils/appEdition';
 import type { AppConsentRecord } from '../utils/consentPolicy';
 import type { PdfAnnotationRecord } from '../utils/pdfHighlights';
+import type { OwnerAuthRecord } from './ownerAuth';
+import type { MonthlyPlanUsageState } from './planManager';
 import {
   deleteSealedBlobFromOpfs,
   isEncryptedVaultEnvelope,
@@ -108,6 +111,8 @@ const DB_NAME = 'robvox-local-db';
 const DB_VERSION = 4;
 const PREFS_KEY = 'user-preferences';
 const CONSENT_KEY = 'app-consent';
+const OWNER_AUTH_KEY = 'owner-auth';
+const PLAN_USAGE_KEY = 'plan-usage';
 
 let dbPromise: Promise<IDBPDatabase<RobVoxDBSchema>> | null = null;
 
@@ -211,12 +216,21 @@ export async function getPreferences(): Promise<UserPreferences> {
 
     if (isSealedRow(record)) {
       const unsealed = await unsealJsonRecordFromVault<UserPreferences>(record.sealed);
-      return unsealed ? { ...DEFAULT_PREFERENCES, ...unsealed } : { ...DEFAULT_PREFERENCES };
+      if (!unsealed) return { ...DEFAULT_PREFERENCES };
+      return {
+        ...DEFAULT_PREFERENCES,
+        ...unsealed,
+        appEdition: parseAppEdition(unsealed.appEdition),
+      };
     }
 
     // Transparent migration for legacy unencrypted preferences
     const { key: _ignored, ...legacyPrefs } = record as UserPreferences & { key: string };
-    const merged = { ...DEFAULT_PREFERENCES, ...legacyPrefs };
+    const merged: UserPreferences = {
+      ...DEFAULT_PREFERENCES,
+      ...legacyPrefs,
+      appEdition: parseAppEdition(legacyPrefs.appEdition),
+    };
     void savePreferences(merged).catch(() => undefined);
     return merged;
   } catch {
@@ -260,6 +274,50 @@ export async function saveConsentRecord(record: AppConsentRecord): Promise<void>
     return;
   }
   await db.put('preferences', { ...record, key: CONSENT_KEY });
+}
+
+export async function getOwnerAuthRecord(): Promise<OwnerAuthRecord | null> {
+  try {
+    const db = await getDb();
+    const record = await db.get('preferences', OWNER_AUTH_KEY);
+    if (!record || !isSealedRow(record)) return null;
+    return await unsealJsonRecordFromVault<OwnerAuthRecord>(record.sealed);
+  } catch {
+    return null;
+  }
+}
+
+export async function saveOwnerAuthRecord(record: OwnerAuthRecord): Promise<void> {
+  const db = await getDb();
+  const sealed = await sealJsonRecordForVault(record, 'rvx_owner.dat');
+  if (!sealed) {
+    throw new Error('O cofre criptografado local é obrigatório para proteger a senha do proprietário.');
+  }
+  await db.put('preferences', { key: OWNER_AUTH_KEY, sealed });
+}
+
+export async function getMonthlyPlanUsage(): Promise<MonthlyPlanUsageState | null> {
+  try {
+    const db = await getDb();
+    const record = await db.get('preferences', PLAN_USAGE_KEY);
+    if (!record) return null;
+    if (isSealedRow(record)) {
+      return await unsealJsonRecordFromVault<MonthlyPlanUsageState>(record.sealed);
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveMonthlyPlanUsage(state: MonthlyPlanUsageState): Promise<void> {
+  const db = await getDb();
+  const sealed = await sealJsonRecordForVault(state, 'rvx_plan_usage.dat');
+  if (sealed) {
+    await db.put('preferences', { key: PLAN_USAGE_KEY, sealed });
+    return;
+  }
+  await db.put('preferences', { ...(state as unknown as UserPreferences), key: PLAN_USAGE_KEY });
 }
 
 export async function getAllBooks(): Promise<BookRecord[]> {

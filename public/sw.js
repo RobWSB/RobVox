@@ -1,9 +1,11 @@
-/* RobVox Offline-First Service Worker + Android Web Share Target */
+/* RobVox Offline-First Service Worker + Android Web Share Target
+ * Autor, Programador e Proprietário: Robert Wagner Santos Barbosa • Dezembro de 2026
+ */
 
-const STATIC_CACHE = 'robvox-static-v8';
+const STATIC_CACHE = 'robvox-static-v9';
 const FONT_CACHE = 'robvox-fonts-v1';
 const SHARE_CACHE = 'robvox-share-target-v1';
-const ENGINE_CACHE = 'robvox-offline-engines-v1';
+const VOICE_MODELS_CACHE = 'robvox-voice-models-v1';
 
 const APP_SHELL_URLS = [
   '/',
@@ -19,15 +21,62 @@ const APP_SHELL_URLS = [
 function isPreservedOfflineModelCache(cacheKey) {
   const lower = cacheKey.toLowerCase();
   return (
-    lower === ENGINE_CACHE ||
+    lower === VOICE_MODELS_CACHE ||
     lower === 'kokoro-voices' ||
     lower.includes('transformers') ||
-    lower.includes('piper')
+    lower.includes('piper') ||
+    lower.includes('robvox-voice-models')
   );
 }
 
+/**
+ * Mandatory Network-Only Bypass:
+ * Never intercept external voice model hosts, CDN-LFS, jsDelivr, .onnx/.wasm/.bin files,
+ * online translation APIs, or non-GET/support POST requests.
+ */
+function shouldBypassNetworkOnly(request, url) {
+  const host = url.hostname.toLowerCase();
+  const path = url.pathname.toLowerCase();
+
+  // Bypass all non-GET requests (e.g. future POST support reports)
+  if (request.method !== 'GET') return true;
+
+  // Bypass voice model & runtime hosts completely (downloads stream directly to Cache Storage / OPFS)
+  if (
+    host.includes('huggingface.co') ||
+    host.includes('hf.co') ||
+    host.includes('cdn-lfs') ||
+    host.includes('jsdelivr.net')
+  ) {
+    return true;
+  }
+
+  // Bypass external binary model/wasm files
+  if (
+    path.endsWith('.onnx') ||
+    path.endsWith('.onnx.json') ||
+    path.endsWith('.wasm') ||
+    path.endsWith('.bin') ||
+    path.endsWith('.data')
+  ) {
+    return true;
+  }
+
+  // Bypass online translation APIs and support endpoints
+  if (
+    host.includes('mymemory.translated.net') ||
+    host.includes('libretranslate') ||
+    host.includes('translate.googleapis.com') ||
+    path.startsWith('/api/')
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
 self.addEventListener('install', (event) => {
-  // Never call self.skipWaiting() automatically — updates wait until the user explicitly authorizes.
+  // NEVER call self.skipWaiting() automatically — updates wait until user explicitly authorizes.
   event.waitUntil(
     caches
       .open(STATIC_CACHE)
@@ -112,15 +161,17 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Only cache GET requests
-  if (event.request.method !== 'GET') return;
+  // 2. Mandatory Network-Only Bypass for models, CDN-LFS, jsDelivr, .onnx/.wasm, translation & POSTs
+  if (shouldBypassNetworkOnly(event.request, url)) {
+    return;
+  }
 
-  // Never intercept Vite dev modules or HMR assets so development preview never breaks
+  // 3. Never intercept Vite dev modules or HMR assets
   if (url.origin === self.location.origin && isViteDevAsset(url)) {
     return;
   }
 
-  // CacheFirst for Google Fonts stylesheets & font files
+  // 4. CacheFirst for Google Fonts stylesheets & font files
   if (
     url.origin === 'https://fonts.googleapis.com' ||
     url.origin === 'https://fonts.gstatic.com'
@@ -143,30 +194,10 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // CacheFirst for offline voice/translation ESM & WASM engines loaded from jsDelivr
-  if (url.origin === 'https://cdn.jsdelivr.net') {
-    event.respondWith(
-      caches.open(ENGINE_CACHE).then(async (cache) => {
-        const cached = await cache.match(event.request);
-        if (cached) return cached;
-        try {
-          const response = await fetch(event.request);
-          if (response.ok) {
-            cache.put(event.request, response.clone());
-          }
-          return response;
-        } catch {
-          return new Response('', { status: 503 });
-        }
-      })
-    );
-    return;
-  }
-
-  // Only handle same-origin app assets (never interfere with opt-in external APIs)
+  // 5. Only handle same-origin app assets
   if (url.origin !== self.location.origin) return;
 
-  // NetworkFirst for navigations & same-origin assets with offline cache fallback (never cache PDF binaries)
+  // 6. NetworkFirst for navigations & same-origin assets with offline cache fallback (never cache PDFs)
   event.respondWith(
     fetch(event.request)
       .then((response) => {

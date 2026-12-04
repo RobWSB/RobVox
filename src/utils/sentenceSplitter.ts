@@ -1,4 +1,5 @@
 import type { ReflowBlock } from './textReflow';
+import { normalizePdfPageText } from '../services/textSegmenter';
 
 export interface NarrationSentence {
   id: string;
@@ -114,7 +115,8 @@ export function chunkLongSentence(sentence: string, maxChars = MAX_CHUNK_CHARS):
  * decimals, or HTTPS URLs, and chunks overly long sentences for Android Web Speech stability.
  */
 export function splitTextIntoSentences(rawText: string, maxChars = MAX_CHUNK_CHARS): string[] {
-  const text = rawText.replace(/\s+/g, ' ').trim();
+  const normalized = normalizePdfPageText(rawText);
+  const text = normalized.replace(/\s+/g, ' ').trim();
   if (!text) return [];
 
   const sentences: string[] = [];

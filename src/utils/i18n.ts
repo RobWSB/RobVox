@@ -498,7 +498,7 @@ export interface TranslationDictionary {
   moduleGateConfirmDownload: string;
   moduleGateNotNowBtn: string;
 
-  // Official RobVox Plus Commercial Lock
+  // Official RobVox Plus Commercial Lock & 3-Plan System
   plusLockedBadge: string;
   plusLockedBtn: string;
   plusSubscriptionPreparing: string;
@@ -506,6 +506,74 @@ export interface TranslationDictionary {
   plusSettingsCardTitle: string;
   plusSettingsCardDesc: string;
   plusSettingsCardBtn: string;
+  commonBack: string;
+  voicePreviewBtn: string;
+  voiceTechDetailsBtn: string;
+  planBasicOrPlusBadge: string;
+  planUnlockBasicBtn: string;
+  planCompareShortBtn: string;
+  planPlusActiveSummary: string;
+  basicSlotsCount: string;
+  basicQuotaOffline: string;
+  basicQuotaCamera: string;
+  basicQuotaTranslation: string;
+  basicDeleteSlotSwapWarning: string;
+  batteryTipTitle: string;
+  batteryTipDesc: string;
+  autoTranslateOnlineTitle: string;
+  autoTranslateOnlineDesc: string;
+  settingsSupportTitle: string;
+  settingsSupportReportTitle: string;
+  settingsSupportReportDesc: string;
+  settingsSupportReportBtn: string;
+
+  // 3-Plan Comparison Modal
+  plansModalTitle: string;
+  plansModalSubtitle: string;
+  plansHeroHeading: string;
+  plansHeroSubheading: string;
+  planFreeName: string;
+  planFreeTagline: string;
+  planFreeFeat1: string;
+  planFreeFeat2: string;
+  planFreeFeat3: string;
+  planBasicName: string;
+  planBasicTagline: string;
+  planBasicFeat1: string;
+  planBasicFeat2: string;
+  planBasicFeat3: string;
+  planBasicFeat4: string;
+  planBasicFeat5: string;
+  planPlusName: string;
+  planPlusTagline: string;
+  planPlusFeat1: string;
+  planPlusFeat2: string;
+  planPlusFeat3: string;
+  planPlusFeat4: string;
+  planCurrentBadge: string;
+  planUnlocksHere: string;
+  planCompleteBadge: string;
+  plansComingSoonCta: string;
+
+  // Support Report Modal
+  supportModalTitle: string;
+  supportModalSubtitle: string;
+  supportCategoryLabel: string;
+  supportCatAudio: string;
+  supportCatVoice: string;
+  supportCatReading: string;
+  supportCatTranslation: string;
+  supportCatCamera: string;
+  supportCatOther: string;
+  supportDescriptionLabel: string;
+  supportDescriptionPlaceholder: string;
+  supportScreenshotTitle: string;
+  supportScreenshotRemove: string;
+  supportScreenshotToggle: string;
+  supportPrivacyNotice: string;
+  supportChannelPreparing: string;
+  supportSending: string;
+  supportSendBtn: string;
 }
 
 const PT: TranslationDictionary = {
@@ -873,16 +941,16 @@ const PT: TranslationDictionary = {
   updateApplyingBtn: 'Atualizando...',
   updateKeepCurrentBtn: 'Manter versão atual',
   editionSectionTitle: 'Versão e Atualizações',
-  editionCurrentLabel: 'Edição atual',
-  editionBasicLabel: 'Versão Básica (Leve)',
-  editionFullLabel: 'Versão Completa',
+  editionCurrentLabel: 'Instalação atual',
+  editionBasicLabel: 'Instalação Leve',
+  editionFullLabel: 'Instalação Completa',
   editionVersionLabel: 'Versão instalada',
-  editionInviteTitle: 'Versão Completa disponível',
+  editionInviteTitle: 'Instalação Completa disponível',
   editionInviteBody:
-    'Você está usando a versão leve do RobVox. Deseja baixar os recursos completos (Voz Offline Atualizada, Leitura por Câmera e Tradução Avançada)?',
-  editionUpgradeBtn: 'Atualizar para versão completa',
-  editionKeepBasicBtn: 'Continuar na versão básica',
-  editionUpgradedToast: 'Versão Completa do RobVox ativada com sucesso.',
+    'Você está usando a Instalação Leve do RobVox. Deseja baixar os recursos completos (Voz Offline Atualizada, Leitura por Câmera e Tradução Avançada)?',
+  editionUpgradeBtn: 'Atualizar para Instalação Completa',
+  editionKeepBasicBtn: 'Continuar na Instalação Leve',
+  editionUpgradedToast: 'Instalação Completa do RobVox ativada com sucesso.',
   editionCheckUpdatesBtn: 'Verificar atualizações',
   editionCheckingUpdatesBtn: 'Verificando...',
   editionUpToDateMsg: 'Você já está usando a versão mais recente do RobVox.',
@@ -890,27 +958,99 @@ const PT: TranslationDictionary = {
   editionUpdateOfflineMsg: 'Conecte-se à internet para verificar se há uma nova atualização.',
   moduleGateCameraTitle: 'Ativar Leitura por Câmera',
   moduleGateCameraDesc:
-    'Você está usando a Versão Básica (Leve). Deseja autorizar e ativar a Leitura Instantânea por Câmera agora?',
+    'Você está usando a Instalação Leve. Deseja autorizar e ativar a Leitura Instantânea por Câmera agora?',
   moduleGateVoiceTitle: 'Baixar Voz Offline Atualizada',
   moduleGateVoiceDesc:
-    'Você está usando a Versão Básica (Leve). Deseja autorizar o download do Pacote Voz Atualizada para ouvir sem internet?',
+    'Você está usando a Instalação Leve. Deseja autorizar o download do Pacote Voz Atualizada para ouvir sem internet?',
   moduleGateTranslationTitle: 'Baixar Tradução Offline',
   moduleGateTranslationDesc:
-    'Você está usando a Versão Básica (Leve). Deseja autorizar o download deste pacote de tradução offline agora?',
+    'Você está usando a Instalação Leve. Deseja autorizar o download deste pacote de tradução offline agora?',
   moduleGateReassurance:
     'Seus livros e preferências continuam intactos e você pode remover pacotes baixados quando quiser.',
   moduleGateConfirmActivate: 'Autorizar e ativar',
   moduleGateConfirmDownload: 'Autorizar e baixar',
-  moduleGateNotNowBtn: 'Continuar na versão básica',
+  moduleGateNotNowBtn: 'Continuar na Instalação Leve',
 
   plusLockedBadge: 'RobVox Plus',
   plusLockedBtn: 'RobVox Plus',
   plusSubscriptionPreparing: 'Em breve — Assinatura em preparação',
   plusBackBtn: 'Voltar',
-  plusSettingsCardTitle: 'RobVox Plus',
+  plusSettingsCardTitle: 'Planos RobVox (Free, Básico e Plus)',
   plusSettingsCardDesc:
-    'PDFs ilimitados, vozes expressivas Dora e Alex 100% offline e acesso prioritário a futuros recursos.',
-  plusSettingsCardBtn: 'Conhecer Plus',
+    'Compare o Plano Free, o Plano Básico Mensal (10 vagas e voz Faber) e o RobVox Plus ilimitado com Dora e Alex.',
+  plusSettingsCardBtn: 'Comparar planos',
+  commonBack: 'Voltar',
+  voicePreviewBtn: 'Ouvir prévia',
+  voiceTechDetailsBtn: 'Ver detalhes técnicos',
+  planBasicOrPlusBadge: 'Básico ou Plus',
+  planUnlockBasicBtn: 'Básico / Plus',
+  planCompareShortBtn: 'Ver planos',
+  planPlusActiveSummary: 'PDFs, vozes, câmera, tradução e offline ilimitados',
+  basicSlotsCount: '{used} de {total} vagas',
+  basicQuotaOffline: 'Offline: {used}/{limit} págs',
+  basicQuotaCamera: 'Fotos: {used}/{limit}',
+  basicQuotaTranslation: 'Tradução: {used}/{limit} págs',
+  basicDeleteSlotSwapWarning:
+    'Esta vaga já usou todas as trocas deste mês. Se você excluir este arquivo agora, só poderá colocar outro no lugar na próxima renovação mensal (ou a qualquer momento no RobVox Plus).',
+  batteryTipTitle: 'Áudio contínuo com tela bloqueada (Android)',
+  batteryTipDesc:
+    'Para evitar que o sistema interrompa a narração em segundo plano, abra as configurações do Android → Aplicativos → RobVox → Bateria e selecione "Sem restrições".',
+  autoTranslateOnlineTitle: 'Tradução automática quando conectado',
+  autoTranslateOnlineDesc:
+    'Traduz automaticamente quando há internet e mantém a narração funcionando com as traduções salvas se a conexão cair.',
+  settingsSupportTitle: 'Suporte e Ajuda',
+  settingsSupportReportTitle: 'Encontrou algum problema?',
+  settingsSupportReportDesc:
+    'Envie um relato técnico seguro com captura opcional desta tela para ajudar a melhorar o RobVox.',
+  settingsSupportReportBtn: 'Relatar problema',
+
+  plansModalTitle: 'Planos do RobVox',
+  plansModalSubtitle: 'Compare o Free, o Básico Mensal e o Plus Mensal',
+  plansHeroHeading: 'Escolha o plano ideal para sua leitura',
+  plansHeroSubheading:
+    'Seus livros continuam protegidos no aparelho em qualquer plano. Assinaturas oficiais serão liberadas em breve.',
+  planFreeName: 'Plano Free',
+  planFreeTagline: 'Para experimentar o leitor',
+  planFreeFeat1: '1 PDF no navegador ou até 5 PDFs no app instalado',
+  planFreeFeat2: 'Degustação de narração em voz (2 páginas por PDF, online)',
+  planFreeFeat3: 'Visual padrão do aplicativo',
+  planBasicName: 'Plano Básico (Mensal)',
+  planBasicTagline: 'Para leitura e estudo diários',
+  planBasicFeat1: '10 vagas na Estante (até 2 trocas por vaga no mês)',
+  planBasicFeat2: 'Todos os temas, modo Sépia, grifos amarelos e notas no PDF',
+  planBasicFeat3: 'Narração contínua (Voz do Aparelho + Pacote Faber)',
+  planBasicFeat4: '20 páginas narradas offline e 20 páginas traduzidas/mês',
+  planBasicFeat5: '10 capturas por mês na Leitura por Câmera',
+  planPlusName: 'RobVox Plus (Mensal)',
+  planPlusTagline: 'Experiência completa e ilimitada',
+  planPlusFeat1: 'PDFs ilimitados na Estante e sem limite de trocas',
+  planPlusFeat2: 'Todas as vozes offline: Aparelho, Faber, Dora e Alex',
+  planPlusFeat3: 'Tradução automática e Modo Dublado ilimitados',
+  planPlusFeat4: 'Leitura por Câmera e narração 100% offline ilimitadas',
+  planCurrentBadge: 'Plano atual',
+  planUnlocksHere: 'Desbloqueado aqui',
+  planCompleteBadge: 'Completo',
+  plansComingSoonCta: 'Assinaturas em breve',
+
+  supportModalTitle: 'Relatar problema',
+  supportModalSubtitle: 'Ajude a melhorar a estabilidade do RobVox',
+  supportCategoryLabel: 'Qual área apresentou problema?',
+  supportCatAudio: 'Áudio e narração',
+  supportCatVoice: 'Download de voz',
+  supportCatReading: 'Leitura / PDF',
+  supportCatTranslation: 'Tradução',
+  supportCatCamera: 'Câmera',
+  supportCatOther: 'Outro',
+  supportDescriptionLabel: 'Descreva o que aconteceu',
+  supportDescriptionPlaceholder: 'Ex.: ao tentar ouvir com a tela bloqueada, o áudio pausou...',
+  supportScreenshotTitle: 'Captura automática da tela (temporária)',
+  supportScreenshotRemove: 'Remover',
+  supportScreenshotToggle: 'Incluir captura desta tela no relato',
+  supportPrivacyNotice:
+    'Privacidade garantida: nunca enviamos seus PDFs, textos, notas ou senhas. Apenas informações técnicas básicas do app e a imagem opcional acima.',
+  supportChannelPreparing: 'Canal de suporte automático em preparação',
+  supportSending: 'Preparando...',
+  supportSendBtn: 'Enviar relato',
 };
 
 const EN: TranslationDictionary = {
@@ -1278,16 +1418,16 @@ const EN: TranslationDictionary = {
   updateApplyingBtn: 'Updating...',
   updateKeepCurrentBtn: 'Keep current version',
   editionSectionTitle: 'Version & Updates',
-  editionCurrentLabel: 'Current edition',
-  editionBasicLabel: 'Basic Edition (Light)',
-  editionFullLabel: 'Full Edition',
+  editionCurrentLabel: 'Current installation',
+  editionBasicLabel: 'Light Installation',
+  editionFullLabel: 'Full Installation',
   editionVersionLabel: 'Installed version',
-  editionInviteTitle: 'Full Edition available',
+  editionInviteTitle: 'Full Installation available',
   editionInviteBody:
-    'You are using the lightweight version of RobVox. Would you like to download the full features (Updated Offline Voice, Camera Reading, and Advanced Translation)?',
-  editionUpgradeBtn: 'Upgrade to full edition',
-  editionKeepBasicBtn: 'Continue with basic edition',
-  editionUpgradedToast: 'RobVox Full Edition activated successfully.',
+    'You are using the Light Installation of RobVox. Would you like to enable the full modules (Updated Offline Voice, Camera Reading, and Advanced Translation)?',
+  editionUpgradeBtn: 'Upgrade to Full Installation',
+  editionKeepBasicBtn: 'Continue with Light Installation',
+  editionUpgradedToast: 'RobVox Full Installation activated successfully.',
   editionCheckUpdatesBtn: 'Check for updates',
   editionCheckingUpdatesBtn: 'Checking...',
   editionUpToDateMsg: 'You are already using the latest version of RobVox.',
@@ -1295,27 +1435,99 @@ const EN: TranslationDictionary = {
   editionUpdateOfflineMsg: 'Connect to the internet to check for a newer version.',
   moduleGateCameraTitle: 'Enable Camera Reading',
   moduleGateCameraDesc:
-    'You are using the Basic Edition (Light). Would you like to authorize and enable Instant Camera Reading now?',
+    'You are using the Light Installation. Would you like to authorize and enable Instant Camera Reading now?',
   moduleGateVoiceTitle: 'Download Updated Offline Voice',
   moduleGateVoiceDesc:
-    'You are using the Basic Edition (Light). Would you like to authorize downloading the Updated Voice Pack for offline listening?',
+    'You are using the Light Installation. Would you like to authorize downloading the Updated Voice Pack for offline listening?',
   moduleGateTranslationTitle: 'Download Offline Translation',
   moduleGateTranslationDesc:
-    'You are using the Basic Edition (Light). Would you like to authorize downloading this offline translation pack now?',
+    'You are using the Light Installation. Would you like to authorize downloading this offline translation pack now?',
   moduleGateReassurance:
     'Your books and preferences remain untouched, and you can remove downloaded packs anytime.',
   moduleGateConfirmActivate: 'Authorize and enable',
   moduleGateConfirmDownload: 'Authorize and download',
-  moduleGateNotNowBtn: 'Continue with basic edition',
+  moduleGateNotNowBtn: 'Continue with Light Installation',
 
   plusLockedBadge: 'RobVox Plus',
   plusLockedBtn: 'RobVox Plus',
   plusSubscriptionPreparing: 'Coming soon — Subscription in preparation',
   plusBackBtn: 'Back',
-  plusSettingsCardTitle: 'RobVox Plus',
+  plusSettingsCardTitle: 'RobVox Plans (Free, Basic & Plus)',
   plusSettingsCardDesc:
-    'Unlimited PDFs, expressive Dora & Alex voices 100% offline, and priority access to upcoming features.',
-  plusSettingsCardBtn: 'Explore Plus',
+    'Compare Free, Monthly Basic (10 shelf slots & Faber voice), and unlimited RobVox Plus with Dora & Alex.',
+  plusSettingsCardBtn: 'Compare plans',
+  commonBack: 'Back',
+  voicePreviewBtn: 'Preview voice',
+  voiceTechDetailsBtn: 'View technical details',
+  planBasicOrPlusBadge: 'Basic or Plus',
+  planUnlockBasicBtn: 'Basic / Plus',
+  planCompareShortBtn: 'View plans',
+  planPlusActiveSummary: 'Unlimited PDFs, voices, camera, translation & offline',
+  basicSlotsCount: '{used} of {total} slots',
+  basicQuotaOffline: 'Offline: {used}/{limit} pgs',
+  basicQuotaCamera: 'Camera: {used}/{limit}',
+  basicQuotaTranslation: 'Translation: {used}/{limit} pgs',
+  basicDeleteSlotSwapWarning:
+    'This shelf slot has used all monthly swaps. If you delete this file now, you can only place another file here on the next monthly renewal (or anytime on RobVox Plus).',
+  batteryTipTitle: 'Continuous audio with locked screen (Android)',
+  batteryTipDesc:
+    'To prevent the system from pausing background audio, open Android Settings → Apps → RobVox → Battery and select "Unrestricted".',
+  autoTranslateOnlineTitle: 'Auto-translate when online',
+  autoTranslateOnlineDesc:
+    'Translates automatically when connected and keeps narrating seamlessly using saved translations if you go offline.',
+  settingsSupportTitle: 'Support & Help',
+  settingsSupportReportTitle: 'Found an issue?',
+  settingsSupportReportDesc:
+    'Send a privacy-safe diagnostic report with an optional screen capture to help improve RobVox.',
+  settingsSupportReportBtn: 'Report problem',
+
+  plansModalTitle: 'RobVox Plans',
+  plansModalSubtitle: 'Compare Free, Monthly Basic, and Monthly Plus',
+  plansHeroHeading: 'Choose the right plan for your reading',
+  plansHeroSubheading:
+    'Your books stay protected on your device on any plan. Official subscriptions will open soon.',
+  planFreeName: 'Free Plan',
+  planFreeTagline: 'Try the reader',
+  planFreeFeat1: '1 PDF in browser or up to 5 PDFs in installed app',
+  planFreeFeat2: 'Voice narration sample (2 pages per PDF, online)',
+  planFreeFeat3: 'Default app appearance',
+  planBasicName: 'Basic Plan (Monthly)',
+  planBasicTagline: 'For everyday reading and study',
+  planBasicFeat1: '10 Shelf slots (up to 2 monthly swaps per slot)',
+  planBasicFeat2: 'All themes, Sepia mode, PDF highlights & clickable notes',
+  planBasicFeat3: 'Continuous narration (Device Voice + Faber Pack)',
+  planBasicFeat4: '20 offline narrated pages & 20 translated pages/month',
+  planBasicFeat5: '10 Instant Camera Reading captures/month',
+  planPlusName: 'RobVox Plus (Monthly)',
+  planPlusTagline: 'Complete unlimited experience',
+  planPlusFeat1: 'Unlimited PDFs on Shelf with no swap limits',
+  planPlusFeat2: 'All offline voices: Device, Faber, Dora & Alex',
+  planPlusFeat3: 'Unlimited auto-translation & Dubbed narration',
+  planPlusFeat4: 'Unlimited Camera Reading & 100% offline narration',
+  planCurrentBadge: 'Current plan',
+  planUnlocksHere: 'Unlocks here',
+  planCompleteBadge: 'Complete',
+  plansComingSoonCta: 'Subscriptions coming soon',
+
+  supportModalTitle: 'Report a problem',
+  supportModalSubtitle: 'Help improve RobVox reliability',
+  supportCategoryLabel: 'Which area had an issue?',
+  supportCatAudio: 'Audio & narration',
+  supportCatVoice: 'Voice download',
+  supportCatReading: 'Reading / PDF',
+  supportCatTranslation: 'Translation',
+  supportCatCamera: 'Camera',
+  supportCatOther: 'Other',
+  supportDescriptionLabel: 'Describe what happened',
+  supportDescriptionPlaceholder: 'Example: audio paused when locking the phone screen...',
+  supportScreenshotTitle: 'Automatic screen capture (temporary)',
+  supportScreenshotRemove: 'Remove',
+  supportScreenshotToggle: 'Include this screen capture in the report',
+  supportPrivacyNotice:
+    'Privacy guaranteed: we never send your PDFs, text, notes, or passwords. Only basic technical app info and the optional screenshot above.',
+  supportChannelPreparing: 'Automated support channel in preparation',
+  supportSending: 'Preparing...',
+  supportSendBtn: 'Send report',
 };
 
 const ES: TranslationDictionary = {
@@ -1681,16 +1893,16 @@ const ES: TranslationDictionary = {
   updateApplyingBtn: 'Actualizando...',
   updateKeepCurrentBtn: 'Mantener versión actual',
   editionSectionTitle: 'Versión y Actualizaciones',
-  editionCurrentLabel: 'Edición actual',
-  editionBasicLabel: 'Versión Básica (Ligera)',
-  editionFullLabel: 'Versión Completa',
+  editionCurrentLabel: 'Instalación actual',
+  editionBasicLabel: 'Instalación Ligera',
+  editionFullLabel: 'Instalación Completa',
   editionVersionLabel: 'Versión instalada',
-  editionInviteTitle: 'Versión Completa disponible',
+  editionInviteTitle: 'Instalación Completa disponible',
   editionInviteBody:
-    'Estás usando la versión ligera de RobVox. ¿Deseas descargar las funciones completas (Voz Offline Actualizada, Lectura por Cámara y Traducción Avanzada)?',
-  editionUpgradeBtn: 'Actualizar a versión completa',
-  editionKeepBasicBtn: 'Continuar en versión básica',
-  editionUpgradedToast: 'Versión Completa de RobVox activada correctamente.',
+    'Estás usando la Instalación Ligera de RobVox. ¿Deseas activar las funciones completas (Voz Offline Actualizada, Lectura por Cámara y Traducción Avanzada)?',
+  editionUpgradeBtn: 'Actualizar a Instalación Completa',
+  editionKeepBasicBtn: 'Continuar en Instalación Ligera',
+  editionUpgradedToast: 'Instalación Completa de RobVox activada correctamente.',
   editionCheckUpdatesBtn: 'Buscar actualizaciones',
   editionCheckingUpdatesBtn: 'Buscando...',
   editionUpToDateMsg: 'Ya estás usando la versión más reciente de RobVox.',
@@ -1698,27 +1910,99 @@ const ES: TranslationDictionary = {
   editionUpdateOfflineMsg: 'Conéctate a internet para comprobar si hay una actualización.',
   moduleGateCameraTitle: 'Activar Lectura por Cámara',
   moduleGateCameraDesc:
-    'Estás usando la Versión Básica (Ligera). ¿Deseas autorizar y activar la Lectura Instantánea por Cámara ahora?',
+    'Estás usando la Instalación Ligera. ¿Deseas autorizar y activar la Lectura Instantánea por Cámara ahora?',
   moduleGateVoiceTitle: 'Descargar Voz Offline Actualizada',
   moduleGateVoiceDesc:
-    'Estás usando la Versión Básica (Ligera). ¿Deseas autorizar la descarga del Paquete Voz Actualizada para escuchar sin internet?',
+    'Estás usando la Instalación Ligera. ¿Deseas autorizar la descarga del Paquete Voz Actualizada para escuchar sin internet?',
   moduleGateTranslationTitle: 'Descargar Traducción Offline',
   moduleGateTranslationDesc:
-    'Estás usando la Versión Básica (Ligera). ¿Deseas autorizar la descarga de este paquete de traducción offline ahora?',
+    'Estás usando la Instalación Ligera. ¿Deseas autorizar la descarga de este paquete de traducción offline ahora?',
   moduleGateReassurance:
     'Tus libros y preferencias siguen intactos y puedes eliminar paquetes descargados cuando quieras.',
   moduleGateConfirmActivate: 'Autorizar y activar',
   moduleGateConfirmDownload: 'Autorizar y descargar',
-  moduleGateNotNowBtn: 'Continuar en versión básica',
+  moduleGateNotNowBtn: 'Continuar en Instalación Ligera',
 
   plusLockedBadge: 'RobVox Plus',
   plusLockedBtn: 'RobVox Plus',
   plusSubscriptionPreparing: 'Próximamente — Suscripción en preparación',
   plusBackBtn: 'Volver',
-  plusSettingsCardTitle: 'RobVox Plus',
+  plusSettingsCardTitle: 'Planes RobVox (Free, Básico y Plus)',
   plusSettingsCardDesc:
-    'PDFs ilimitados, voces expresivas Dora y Alex 100% offline y acceso prioritario a futuras funciones.',
-  plusSettingsCardBtn: 'Ver beneficios',
+    'Compara el Plan Free, el Básico Mensual (10 espacios y voz Faber) y RobVox Plus ilimitado con Dora y Alex.',
+  plusSettingsCardBtn: 'Comparar planes',
+  commonBack: 'Volver',
+  voicePreviewBtn: 'Escuchar muestra',
+  voiceTechDetailsBtn: 'Ver detalles técnicos',
+  planBasicOrPlusBadge: 'Básico o Plus',
+  planUnlockBasicBtn: 'Básico / Plus',
+  planCompareShortBtn: 'Ver planes',
+  planPlusActiveSummary: 'PDFs, voces, cámara, traducción y offline ilimitados',
+  basicSlotsCount: '{used} de {total} espacios',
+  basicQuotaOffline: 'Offline: {used}/{limit} págs',
+  basicQuotaCamera: 'Fotos: {used}/{limit}',
+  basicQuotaTranslation: 'Traducción: {used}/{limit} págs',
+  basicDeleteSlotSwapWarning:
+    'Este espacio ya usó todos los cambios de este mes. Si eliminas este archivo ahora, solo podrás colocar otro en la próxima renovación mensual (o en cualquier momento en RobVox Plus).',
+  batteryTipTitle: 'Audio continuo con pantalla bloqueada (Android)',
+  batteryTipDesc:
+    'Para evitar que el sistema pause la narración en segundo plano, abre Ajustes de Android → Aplicaciones → RobVox → Batería y elige "Sin restricciones".',
+  autoTranslateOnlineTitle: 'Traducción automática al estar conectado',
+  autoTranslateOnlineDesc:
+    'Traduce automáticamente con internet y mantiene la narración continua con las traducciones guardadas si pierdes conexión.',
+  settingsSupportTitle: 'Soporte y Ayuda',
+  settingsSupportReportTitle: '¿Encontraste un problema?',
+  settingsSupportReportDesc:
+    'Envía un informe técnico seguro con captura opcional de esta pantalla para mejorar RobVox.',
+  settingsSupportReportBtn: 'Reportar problema',
+
+  plansModalTitle: 'Planes de RobVox',
+  plansModalSubtitle: 'Compara Free, Básico Mensual y Plus Mensual',
+  plansHeroHeading: 'Elige el plan ideal para tu lectura',
+  plansHeroSubheading:
+    'Tus libros siguen protegidos en tu dispositivo en cualquier plan. Las suscripciones oficiales llegarán pronto.',
+  planFreeName: 'Plan Free',
+  planFreeTagline: 'Para probar el lector',
+  planFreeFeat1: '1 PDF en navegador o hasta 5 PDFs en la app instalada',
+  planFreeFeat2: 'Muestra de narración en voz (2 páginas por PDF, online)',
+  planFreeFeat3: 'Estilo visual predeterminado',
+  planBasicName: 'Plan Básico (Mensual)',
+  planBasicTagline: 'Para lectura y estudio diarios',
+  planBasicFeat1: '10 espacios en Estantería (hasta 2 cambios al mes por espacio)',
+  planBasicFeat2: 'Todos los temas, modo Sepia, resaltados amarillos y notas en PDF',
+  planBasicFeat3: 'Narración continua (Voz del Dispositivo + Paquete Faber)',
+  planBasicFeat4: '20 páginas narradas offline y 20 páginas traducidas al mes',
+  planBasicFeat5: '10 capturas al mes en Lectura por Cámara',
+  planPlusName: 'RobVox Plus (Mensual)',
+  planPlusTagline: 'Experiencia completa e ilimitada',
+  planPlusFeat1: 'PDFs ilimitados en la Estantería sin límite de cambios',
+  planPlusFeat2: 'Todas las voces offline: Dispositivo, Faber, Dora y Alex',
+  planPlusFeat3: 'Traducción automática y Modo Doblado ilimitados',
+  planPlusFeat4: 'Lectura por Cámara y narración 100 % offline ilimitadas',
+  planCurrentBadge: 'Plan actual',
+  planUnlocksHere: 'Se desbloquea aquí',
+  planCompleteBadge: 'Completo',
+  plansComingSoonCta: 'Suscripciones próximamente',
+
+  supportModalTitle: 'Reportar problema',
+  supportModalSubtitle: 'Ayuda a mejorar la estabilidad de RobVox',
+  supportCategoryLabel: '¿En qué área ocurrió el problema?',
+  supportCatAudio: 'Audio y narración',
+  supportCatVoice: 'Descarga de voz',
+  supportCatReading: 'Lectura / PDF',
+  supportCatTranslation: 'Traducción',
+  supportCatCamera: 'Cámara',
+  supportCatOther: 'Otro',
+  supportDescriptionLabel: 'Describe lo ocurrido',
+  supportDescriptionPlaceholder: 'Ej.: al bloquear la pantalla el audio se pausó...',
+  supportScreenshotTitle: 'Captura automática de pantalla (temporal)',
+  supportScreenshotRemove: 'Quitar',
+  supportScreenshotToggle: 'Incluir captura de esta pantalla en el informe',
+  supportPrivacyNotice:
+    'Privacidad garantizada: nunca enviamos tus PDFs, textos, notas ni contraseñas. Solo datos técnicos básicos y la captura opcional.',
+  supportChannelPreparing: 'Canal de soporte automático en preparación',
+  supportSending: 'Preparando...',
+  supportSendBtn: 'Enviar informe',
 };
 
 const FR: TranslationDictionary = {
@@ -1985,16 +2269,16 @@ const FR: TranslationDictionary = {
   updateApplyingBtn: 'Mise à jour...',
   updateKeepCurrentBtn: 'Garder la version actuelle',
   editionSectionTitle: 'Version et Mises à jour',
-  editionCurrentLabel: 'Édition actuelle',
-  editionBasicLabel: 'Version Basique (Légère)',
-  editionFullLabel: 'Version Complète',
+  editionCurrentLabel: 'Installation actuelle',
+  editionBasicLabel: 'Installation Légère',
+  editionFullLabel: 'Installation Complète',
   editionVersionLabel: 'Version installée',
-  editionInviteTitle: 'Version Complète disponible',
+  editionInviteTitle: 'Installation Complète disponible',
   editionInviteBody:
-    'Vous utilisez la version légère de RobVox. Souhaitez-vous télécharger les fonctions complètes (Voix Hors Ligne Actualisée, Lecture Caméra et Traduction Avancée) ?',
-  editionUpgradeBtn: 'Passer à la version complète',
-  editionKeepBasicBtn: 'Continuer en version basique',
-  editionUpgradedToast: 'Version Complète de RobVox activée avec succès.',
+    'Vous utilisez l’Installation Légère de RobVox. Souhaitez-vous activer les fonctions complètes (Voix Hors Ligne Actualisée, Lecture Caméra et Traduction Avancée) ?',
+  editionUpgradeBtn: 'Passer à l’Installation Complète',
+  editionKeepBasicBtn: 'Continuer en Installation Légère',
+  editionUpgradedToast: 'Installation Complète de RobVox activée avec succès.',
   editionCheckUpdatesBtn: 'Vérifier les mises à jour',
   editionCheckingUpdatesBtn: 'Vérification...',
   editionUpToDateMsg: 'Vous utilisez déjà la dernière version de RobVox.',
@@ -2002,26 +2286,98 @@ const FR: TranslationDictionary = {
   editionUpdateOfflineMsg: 'Connectez-vous à internet pour rechercher des mises à jour.',
   moduleGateCameraTitle: 'Activer la Lecture par Caméra',
   moduleGateCameraDesc:
-    'Vous utilisez la Version Basique (Légère). Souhaitez-vous autoriser et activer la Lecture Instantanée par Caméra maintenant ?',
+    'Vous utilisez l’Installation Légère. Souhaitez-vous autoriser et activer la Lecture Instantanée par Caméra maintenant ?',
   moduleGateVoiceTitle: 'Télécharger la Voix Hors Ligne Actualisée',
   moduleGateVoiceDesc:
-    'Vous utilisez la Version Basique (Légère). Souhaitez-vous autoriser le téléchargement du Pack Voix Actualisée ?',
+    'Vous utilisez l’Installation Légère. Souhaitez-vous autoriser le téléchargement du Pack Voix Actualisée ?',
   moduleGateTranslationTitle: 'Télécharger la Traduction Hors Ligne',
   moduleGateTranslationDesc:
-    'Vous utilisez la Version Basique (Légère). Souhaitez-vous autoriser le téléchargement de ce pack de traduction hors ligne ?',
+    'Vous utilisez l’Installation Légère. Souhaitez-vous autoriser le téléchargement de ce pack de traduction hors ligne ?',
   moduleGateReassurance:
     'Vos livres et réglages restent intacts et vous pouvez supprimer les packs à tout moment.',
   moduleGateConfirmActivate: 'Autoriser et activer',
   moduleGateConfirmDownload: 'Autoriser et télécharger',
-  moduleGateNotNowBtn: 'Continuer en version basique',
+  moduleGateNotNowBtn: 'Continuer en Installation Légère',
   plusLockedBadge: 'RobVox Plus',
   plusLockedBtn: 'RobVox Plus',
   plusSubscriptionPreparing: 'Bientôt — Abonnement en préparation',
   plusBackBtn: 'Retour',
-  plusSettingsCardTitle: 'RobVox Plus',
+  plusSettingsCardTitle: 'Offres RobVox (Free, Basique et Plus)',
   plusSettingsCardDesc:
-    'PDF illimités, voix expressives Dora et Alex 100 % hors ligne et accès prioritaire aux nouveautés.',
-  plusSettingsCardBtn: 'Découvrir Plus',
+    'Comparez Free, Basique Mensuel (10 emplacements et voix Faber) et RobVox Plus illimité avec Dora et Alex.',
+  plusSettingsCardBtn: 'Comparer les offres',
+  commonBack: 'Retour',
+  voicePreviewBtn: 'Écouter un extrait',
+  voiceTechDetailsBtn: 'Voir les détails techniques',
+  planBasicOrPlusBadge: 'Basique ou Plus',
+  planUnlockBasicBtn: 'Basique / Plus',
+  planCompareShortBtn: 'Voir les offres',
+  planPlusActiveSummary: 'PDF, voix, caméra, traduction et hors-ligne illimités',
+  basicSlotsCount: '{used} sur {total} emplacements',
+  basicQuotaOffline: 'Hors ligne : {used}/{limit} p.',
+  basicQuotaCamera: 'Caméra : {used}/{limit}',
+  basicQuotaTranslation: 'Traduction : {used}/{limit} p.',
+  basicDeleteSlotSwapWarning:
+    'Cet emplacement a utilisé tous ses remplacements ce mois-ci. Si vous supprimez ce fichier maintenant, vous ne pourrez en placer un autre qu’au prochain renouvellement mensuel (ou à tout moment avec RobVox Plus).',
+  batteryTipTitle: 'Audio continu écran verrouillé (Android)',
+  batteryTipDesc:
+    'Pour éviter que le système mette en pause la narration en arrière-plan, ouvrez Paramètres Android → Applications → RobVox → Batterie et choisissez « Non restreinte ».',
+  autoTranslateOnlineTitle: 'Traduction automatique en ligne',
+  autoTranslateOnlineDesc:
+    'Traduit automatiquement lorsque vous êtes connecté et poursuit la narration avec les traductions enregistrées hors ligne.',
+  settingsSupportTitle: 'Support et Aide',
+  settingsSupportReportTitle: 'Un problème rencontré ?',
+  settingsSupportReportDesc:
+    'Envoyez un rapport technique sécurisé avec capture d’écran facultative pour améliorer RobVox.',
+  settingsSupportReportBtn: 'Signaler un problème',
+
+  plansModalTitle: 'Offres RobVox',
+  plansModalSubtitle: 'Comparez Free, Basique Mensuel et Plus Mensuel',
+  plansHeroHeading: 'Choisissez l’offre adaptée à votre lecture',
+  plansHeroSubheading:
+    'Vos livres restent protégés sur votre appareil. Les abonnements officiels seront bientôt disponibles.',
+  planFreeName: 'Offre Free',
+  planFreeTagline: 'Pour découvrir le lecteur',
+  planFreeFeat1: '1 PDF sur navigateur ou jusqu’à 5 PDF dans l’app installée',
+  planFreeFeat2: 'Aperçu narration vocale (2 pages par PDF, en ligne)',
+  planFreeFeat3: 'Style visuel par défaut',
+  planBasicName: 'Offre Basique (Mensuel)',
+  planBasicTagline: 'Pour la lecture quotidienne',
+  planBasicFeat1: '10 emplacements en Bibliothèque (2 remplacements/mois par emplacement)',
+  planBasicFeat2: 'Tous les thèmes, mode Sépia, surlignages jaunes et notes PDF',
+  planBasicFeat3: 'Narration continue (Voix de l’appareil + Pack Faber)',
+  planBasicFeat4: '20 pages narrées hors ligne et 20 pages traduites/mois',
+  planBasicFeat5: '10 captures/mois en Lecture par Caméra',
+  planPlusName: 'RobVox Plus (Mensuel)',
+  planPlusTagline: 'Expérience complète et illimitée',
+  planPlusFeat1: 'PDF illimités en Bibliothèque sans limite de remplacements',
+  planPlusFeat2: 'Toutes les voix hors ligne : Appareil, Faber, Dora et Alex',
+  planPlusFeat3: 'Traduction automatique et Mode Doublé illimités',
+  planPlusFeat4: 'Lecture par Caméra et narration 100 % hors ligne illimitées',
+  planCurrentBadge: 'Offre actuelle',
+  planUnlocksHere: 'Débloqué ici',
+  planCompleteBadge: 'Complet',
+  plansComingSoonCta: 'Abonnements bientôt disponibles',
+
+  supportModalTitle: 'Signaler un problème',
+  supportModalSubtitle: 'Aidez-nous à améliorer la stabilité de RobVox',
+  supportCategoryLabel: 'Quelle section a posé problème ?',
+  supportCatAudio: 'Audio et narration',
+  supportCatVoice: 'Téléchargement de voix',
+  supportCatReading: 'Lecture / PDF',
+  supportCatTranslation: 'Traduction',
+  supportCatCamera: 'Caméra',
+  supportCatOther: 'Autre',
+  supportDescriptionLabel: 'Décrivez ce qui s’est passé',
+  supportDescriptionPlaceholder: 'Ex. : la narration s’est mise en pause écran verrouillé...',
+  supportScreenshotTitle: 'Capture d’écran automatique (temporaire)',
+  supportScreenshotRemove: 'Supprimer',
+  supportScreenshotToggle: 'Inclure cette capture dans le rapport',
+  supportPrivacyNotice:
+    'Confidentialité garantie : nous n’envoyons jamais vos PDF, textes, notes ou mots de passe.',
+  supportChannelPreparing: 'Canal de support automatique en préparation',
+  supportSending: 'Préparation...',
+  supportSendBtn: 'Envoyer le rapport',
 };
 
 const IT: TranslationDictionary = {
@@ -2288,16 +2644,16 @@ const IT: TranslationDictionary = {
   updateApplyingBtn: 'Aggiornamento...',
   updateKeepCurrentBtn: 'Mantieni versione attuale',
   editionSectionTitle: 'Versione e Aggiornamenti',
-  editionCurrentLabel: 'Edizione attuale',
-  editionBasicLabel: 'Versione Base (Leggera)',
-  editionFullLabel: 'Versione Completa',
+  editionCurrentLabel: 'Installazione attuale',
+  editionBasicLabel: 'Installazione Leggera',
+  editionFullLabel: 'Installazione Completa',
   editionVersionLabel: 'Versione installata',
-  editionInviteTitle: 'Versione Completa disponibile',
+  editionInviteTitle: 'Installazione Completa disponibile',
   editionInviteBody:
-    'Stai usando la versione leggera di RobVox. Vuoi scaricare le funzioni complete (Voce Offline Aggiornata, Lettura da Fotocamera e Traduzione Avanzata)?',
-  editionUpgradeBtn: 'Aggiorna alla versione completa',
-  editionKeepBasicBtn: 'Continua nella versione base',
-  editionUpgradedToast: 'Versione Completa di RobVox attivata con successo.',
+    'Stai usando l’Installazione Leggera di RobVox. Vuoi attivare le funzioni complete (Voce Offline Aggiornata, Lettura da Fotocamera e Traduzione Avanzata)?',
+  editionUpgradeBtn: 'Passa a Installazione Completa',
+  editionKeepBasicBtn: 'Continua con Installazione Leggera',
+  editionUpgradedToast: 'Installazione Completa di RobVox attivata con successo.',
   editionCheckUpdatesBtn: 'Verifica aggiornamenti',
   editionCheckingUpdatesBtn: 'Verifica in corso...',
   editionUpToDateMsg: 'Stai già usando la versione più recente di RobVox.',
@@ -2305,26 +2661,98 @@ const IT: TranslationDictionary = {
   editionUpdateOfflineMsg: 'Connettiti a internet per cercare nuovi aggiornamenti.',
   moduleGateCameraTitle: 'Attiva Lettura da Fotocamera',
   moduleGateCameraDesc:
-    'Stai usando la Versione Base (Leggera). Vuoi autorizzare e attivare la Lettura Istantanea da Fotocamera ora?',
+    'Stai usando l’Installazione Leggera. Vuoi autorizzare e attivare la Lettura Istantanea da Fotocamera ora?',
   moduleGateVoiceTitle: 'Scarica Voce Offline Aggiornata',
   moduleGateVoiceDesc:
-    'Stai usando la Versione Base (Leggera). Vuoi autorizzare il download del Pacchetto Voce Aggiornata?',
+    'Stai usando l’Installazione Leggera. Vuoi autorizzare il download del Pacchetto Voce Aggiornata?',
   moduleGateTranslationTitle: 'Scarica Traduzione Offline',
   moduleGateTranslationDesc:
-    'Stai usando la Versione Base (Leggera). Vuoi autorizzare il download di questo pacchetto di traduzione offline?',
+    'Stai usando l’Installazione Leggera. Vuoi autorizzare il download di questo pacchetto di traduzione offline?',
   moduleGateReassurance:
     'I tuoi libri e preferenze restano intatti e puoi rimuovere i pacchetti scaricati quando vuoi.',
   moduleGateConfirmActivate: 'Autorizza e attiva',
   moduleGateConfirmDownload: 'Autorizza e scarica',
-  moduleGateNotNowBtn: 'Continua nella versione base',
+  moduleGateNotNowBtn: 'Continua con Installazione Leggera',
   plusLockedBadge: 'RobVox Plus',
   plusLockedBtn: 'RobVox Plus',
   plusSubscriptionPreparing: 'In arrivo — Abbonamento in preparazione',
   plusBackBtn: 'Indietro',
-  plusSettingsCardTitle: 'RobVox Plus',
+  plusSettingsCardTitle: 'Piani RobVox (Free, Base e Plus)',
   plusSettingsCardDesc:
-    'PDF illimitati, voci espressive Dora e Alex 100% offline e accesso prioritario alle novità.',
-  plusSettingsCardBtn: 'Scopri Plus',
+    'Confronta Free, Base Mensile (10 slot e voce Faber) e RobVox Plus illimitato con Dora e Alex.',
+  plusSettingsCardBtn: 'Confronta piani',
+  commonBack: 'Indietro',
+  voicePreviewBtn: 'Ascolta anteprima',
+  voiceTechDetailsBtn: 'Mostra dettagli tecnici',
+  planBasicOrPlusBadge: 'Base o Plus',
+  planUnlockBasicBtn: 'Base / Plus',
+  planCompareShortBtn: 'Vedi piani',
+  planPlusActiveSummary: 'PDF, voci, fotocamera, traduzione e offline illimitati',
+  basicSlotsCount: '{used} di {total} slot',
+  basicQuotaOffline: 'Offline: {used}/{limit} pag.',
+  basicQuotaCamera: 'Foto: {used}/{limit}',
+  basicQuotaTranslation: 'Traduzione: {used}/{limit} pag.',
+  basicDeleteSlotSwapWarning:
+    'Questo slot ha esaurito i cambi mensili. Se elimini questo file ora, potrai inserirne un altro solo al prossimo rinnovo mensile (o in qualsiasi momento con RobVox Plus).',
+  batteryTipTitle: 'Audio continuo a schermo bloccato (Android)',
+  batteryTipDesc:
+    'Per evitare che il sistema metta in pausa la narrazione in background, apri Impostazioni Android → App → RobVox → Batteria e scegli "Senza restrizioni".',
+  autoTranslateOnlineTitle: 'Traduzione automatica quando connesso',
+  autoTranslateOnlineDesc:
+    'Traduce automaticamente con internet e continua a narrare con le traduzioni salvate se la connessione si interrompe.',
+  settingsSupportTitle: 'Supporto e Aiuto',
+  settingsSupportReportTitle: 'Hai riscontrato un problema?',
+  settingsSupportReportDesc:
+    'Invia una segnalazione tecnica sicura con cattura schermo facoltativa per migliorare RobVox.',
+  settingsSupportReportBtn: 'Segnala problema',
+
+  plansModalTitle: 'Piani RobVox',
+  plansModalSubtitle: 'Confronta Free, Base Mensile e Plus Mensile',
+  plansHeroHeading: 'Scegli il piano ideale per la tua lettura',
+  plansHeroSubheading:
+    'I tuoi libri restano protetti sul dispositivo. Gli abbonamenti ufficiali arriveranno presto.',
+  planFreeName: 'Piano Free',
+  planFreeTagline: 'Per provare il lettore',
+  planFreeFeat1: '1 PDF nel browser o fino a 5 PDF nell’app installata',
+  planFreeFeat2: 'Anteprima narrazione vocale (2 pagine per PDF, online)',
+  planFreeFeat3: 'Stile visivo predefinito',
+  planBasicName: 'Piano Base (Mensile)',
+  planBasicTagline: 'Per lettura e studio quotidiani',
+  planBasicFeat1: '10 slot in Libreria (fino a 2 cambi al mese per slot)',
+  planBasicFeat2: 'Tutti i temi, modalità Seppia, evidenziazioni gialle e note PDF',
+  planBasicFeat3: 'Narrazione continua (Voce dispositivo + Pacchetto Faber)',
+  planBasicFeat4: '20 pagine narrate offline e 20 pagine tradotte al mese',
+  planBasicFeat5: '10 acquisizioni/mese in Lettura da Fotocamera',
+  planPlusName: 'RobVox Plus (Mensile)',
+  planPlusTagline: 'Esperienza completa e illimitata',
+  planPlusFeat1: 'PDF illimitati in Libreria senza limiti di cambio',
+  planPlusFeat2: 'Tutte le voci offline: Dispositivo, Faber, Dora e Alex',
+  planPlusFeat3: 'Traduzione automatica e Modalità Doppiata illimitate',
+  planPlusFeat4: 'Lettura da Fotocamera e narrazione 100% offline illimitate',
+  planCurrentBadge: 'Piano attuale',
+  planUnlocksHere: 'Sbloccato qui',
+  planCompleteBadge: 'Completo',
+  plansComingSoonCta: 'Abbonamenti in arrivo',
+
+  supportModalTitle: 'Segnala un problema',
+  supportModalSubtitle: 'Aiutaci a migliorare la stabilità di RobVox',
+  supportCategoryLabel: 'In quale sezione si è verificato il problema?',
+  supportCatAudio: 'Audio e narrazione',
+  supportCatVoice: 'Download voce',
+  supportCatReading: 'Lettura / PDF',
+  supportCatTranslation: 'Traduzione',
+  supportCatCamera: 'Fotocamera',
+  supportCatOther: 'Altro',
+  supportDescriptionLabel: 'Descrivi cosa è successo',
+  supportDescriptionPlaceholder: 'Es.: l’audio si è messo in pausa bloccando lo schermo...',
+  supportScreenshotTitle: 'Cattura schermo automatica (temporanea)',
+  supportScreenshotRemove: 'Rimuovi',
+  supportScreenshotToggle: 'Includi questa cattura nella segnalazione',
+  supportPrivacyNotice:
+    'Privacy garantita: non inviamo mai i tuoi PDF, testi, note o password.',
+  supportChannelPreparing: 'Canale di supporto automatico in preparazione',
+  supportSending: 'Preparazione...',
+  supportSendBtn: 'Invia segnalazione',
 };
 
 const DE: TranslationDictionary = {
@@ -2591,16 +3019,16 @@ const DE: TranslationDictionary = {
   updateApplyingBtn: 'Wird aktualisiert...',
   updateKeepCurrentBtn: 'Aktuelle Version behalten',
   editionSectionTitle: 'Version & Updates',
-  editionCurrentLabel: 'Aktuelle Edition',
-  editionBasicLabel: 'Basisversion (Leicht)',
-  editionFullLabel: 'Vollversion',
+  editionCurrentLabel: 'Aktuelle Installation',
+  editionBasicLabel: 'Leichte Installation',
+  editionFullLabel: 'Vollständige Installation',
   editionVersionLabel: 'Installierte Version',
-  editionInviteTitle: 'Vollversion verfügbar',
+  editionInviteTitle: 'Vollständige Installation verfügbar',
   editionInviteBody:
-    'Du nutzt die leichte Version von RobVox. Möchtest du die vollständigen Funktionen herunterladen (Aktualisierte Offline-Stimme, Kamera-Lesen und Erweiterte Übersetzung)?',
-  editionUpgradeBtn: 'Auf Vollversion aktualisieren',
-  editionKeepBasicBtn: 'Bei Basisversion bleiben',
-  editionUpgradedToast: 'RobVox Vollversion erfolgreich aktiviert.',
+    'Du nutzt die Leichte Installation von RobVox. Möchtest du die vollständigen Module aktivieren (Aktualisierte Offline-Stimme, Kamera-Lesen und Erweiterte Übersetzung)?',
+  editionUpgradeBtn: 'Auf Vollständige Installation aktualisieren',
+  editionKeepBasicBtn: 'Bei Leichter Installation bleiben',
+  editionUpgradedToast: 'Vollständige Installation von RobVox erfolgreich aktiviert.',
   editionCheckUpdatesBtn: 'Nach Updates suchen',
   editionCheckingUpdatesBtn: 'Suche läuft...',
   editionUpToDateMsg: 'Du verwendest bereits die neueste Version von RobVox.',
@@ -2608,26 +3036,98 @@ const DE: TranslationDictionary = {
   editionUpdateOfflineMsg: 'Verbinde dich mit dem Internet, um nach Updates zu suchen.',
   moduleGateCameraTitle: 'Kamera-Lesen aktivieren',
   moduleGateCameraDesc:
-    'Du nutzt die Basisversion (Leicht). Möchtest du das sofortige Kamera-Lesen jetzt autorisieren und aktivieren?',
+    'Du nutzt die Leichte Installation. Möchtest du das sofortige Kamera-Lesen jetzt autorisieren und aktivieren?',
   moduleGateVoiceTitle: 'Aktualisierte Offline-Stimme laden',
   moduleGateVoiceDesc:
-    'Du nutzt die Basisversion (Leicht). Möchtest du den Download des aktualisierten Stimmpakets jetzt autorisieren?',
+    'Du nutzt die Leichte Installation. Möchtest du den Download des aktualisierten Stimmpakets jetzt autorisieren?',
   moduleGateTranslationTitle: 'Offline-Übersetzung laden',
   moduleGateTranslationDesc:
-    'Du nutzt die Basisversion (Leicht). Möchtest du den Download dieses Offline-Übersetzungspakets jetzt autorisieren?',
+    'Du nutzt die Leichte Installation. Möchtest du den Download dieses Offline-Übersetzungspakets jetzt autorisieren?',
   moduleGateReassurance:
     'Deine Bücher und Einstellungen bleiben erhalten und geladene Pakete lassen sich jederzeit entfernen.',
   moduleGateConfirmActivate: 'Autorisieren & aktivieren',
   moduleGateConfirmDownload: 'Autorisieren & laden',
-  moduleGateNotNowBtn: 'Bei Basisversion bleiben',
+  moduleGateNotNowBtn: 'Bei Leichter Installation bleiben',
   plusLockedBadge: 'RobVox Plus',
   plusLockedBtn: 'RobVox Plus',
   plusSubscriptionPreparing: 'Demnächst — Abo in Vorbereitung',
   plusBackBtn: 'Zurück',
-  plusSettingsCardTitle: 'RobVox Plus',
+  plusSettingsCardTitle: 'RobVox Tarife (Free, Basis & Plus)',
   plusSettingsCardDesc:
-    'Unbegrenzte PDFs, ausdrucksstarke Dora & Alex Stimmen 100 % offline und bevorzugter Zugang zu Neuheiten.',
-  plusSettingsCardBtn: 'Plus ansehen',
+    'Vergleiche Free, Monatlich Basis (10 Plätze & Faber-Stimme) und unbegrenztes RobVox Plus mit Dora & Alex.',
+  plusSettingsCardBtn: 'Tarife vergleichen',
+  commonBack: 'Zurück',
+  voicePreviewBtn: 'Hörprobe',
+  voiceTechDetailsBtn: 'Technische Details anzeigen',
+  planBasicOrPlusBadge: 'Basis oder Plus',
+  planUnlockBasicBtn: 'Basis / Plus',
+  planCompareShortBtn: 'Tarife ansehen',
+  planPlusActiveSummary: 'Unbegrenzte PDFs, Stimmen, Kamera, Übersetzung & Offline',
+  basicSlotsCount: '{used} von {total} Plätzen',
+  basicQuotaOffline: 'Offline: {used}/{limit} S.',
+  basicQuotaCamera: 'Kamera: {used}/{limit}',
+  basicQuotaTranslation: 'Übersetzung: {used}/{limit} S.',
+  basicDeleteSlotSwapWarning:
+    'Dieser Platz hat alle monatlichen Wechsel verbraucht. Wenn du diese Datei jetzt löschst, kannst du erst bei der nächsten monatlichen Verlängerung eine neue einsetzen (oder jederzeit mit RobVox Plus).',
+  batteryTipTitle: 'Wiedergabe bei gesperrtem Bildschirm (Android)',
+  batteryTipDesc:
+    'Damit das System die Wiedergabe im Hintergrund nicht pausiert, öffne Android-Einstellungen → Apps → RobVox → Akku und wähle „Nicht eingeschränkt“.',
+  autoTranslateOnlineTitle: 'Automatisch übersetzen wenn online',
+  autoTranslateOnlineDesc:
+    'Übersetzt automatisch bei Internetverbindung und liest mit gespeicherten Übersetzungen nahtlos weiter, wenn die Verbindung abbricht.',
+  settingsSupportTitle: 'Support & Hilfe',
+  settingsSupportReportTitle: 'Problem gefunden?',
+  settingsSupportReportDesc:
+    'Sende einen sicheren Diagnosebericht mit optionalem Screenshot, um RobVox zu verbessern.',
+  settingsSupportReportBtn: 'Problem melden',
+
+  plansModalTitle: 'RobVox Tarife',
+  plansModalSubtitle: 'Vergleiche Free, Monatlich Basis und Monatlich Plus',
+  plansHeroHeading: 'Wähle den passenden Tarif für dein Lesen',
+  plansHeroSubheading:
+    'Deine Bücher bleiben auf deinem Gerät geschützt. Offizielle Abos starten in Kürze.',
+  planFreeName: 'Free-Tarif',
+  planFreeTagline: 'Zum Ausprobieren',
+  planFreeFeat1: '1 PDF im Browser oder bis zu 5 PDFs in der installierten App',
+  planFreeFeat2: 'Hörprobe der Vorlesefunktion (2 Seiten pro PDF, online)',
+  planFreeFeat3: 'Standard-Erscheinungsbild',
+  planBasicName: 'Basis-Tarif (Monatlich)',
+  planBasicTagline: 'Für tägliches Lesen und Lernen',
+  planBasicFeat1: '10 Regalplätze (bis zu 2 Wechsel pro Platz im Monat)',
+  planBasicFeat2: 'Alle Designs, Sepia-Modus, PDF-Markierungen und Notizen',
+  planBasicFeat3: 'Kontinuierliches Vorlesen (Gerätestimme + Faber-Paket)',
+  planBasicFeat4: '20 Offline-Vorleseseiten und 20 übersetzte Seiten/Monat',
+  planBasicFeat5: '10 Kamera-Aufnahmen/Monat',
+  planPlusName: 'RobVox Plus (Monatlich)',
+  planPlusTagline: 'Komplett und unbegrenzt',
+  planPlusFeat1: 'Unbegrenzte PDFs im Regal ohne Wechsellimit',
+  planPlusFeat2: 'Alle Offline-Stimmen: Gerät, Faber, Dora & Alex',
+  planPlusFeat3: 'Unbegrenzte Auto-Übersetzung & Synchron-Modus',
+  planPlusFeat4: 'Unbegrenztes Kamera-Lesen & 100 % Offline-Vorlesen',
+  planCurrentBadge: 'Aktueller Tarif',
+  planUnlocksHere: 'Hier freigeschaltet',
+  planCompleteBadge: 'Komplett',
+  plansComingSoonCta: 'Abos bald verfügbar',
+
+  supportModalTitle: 'Problem melden',
+  supportModalSubtitle: 'Hilf mit, RobVox noch stabiler zu machen',
+  supportCategoryLabel: 'In welchem Bereich trat das Problem auf?',
+  supportCatAudio: 'Audio & Vorlesen',
+  supportCatVoice: 'Stimm-Download',
+  supportCatReading: 'Lesen / PDF',
+  supportCatTranslation: 'Übersetzung',
+  supportCatCamera: 'Kamera',
+  supportCatOther: 'Sonstiges',
+  supportDescriptionLabel: 'Beschreibe kurz, was passiert ist',
+  supportDescriptionPlaceholder: 'z. B. beim Sperren des Bildschirms wurde das Audio pausiert...',
+  supportScreenshotTitle: 'Automatischer Screenshot (temporär)',
+  supportScreenshotRemove: 'Entfernen',
+  supportScreenshotToggle: 'Screenshot diesem Bericht beifügen',
+  supportPrivacyNotice:
+    'Datenschutz garantiert: Wir senden niemals PDFs, Texte, Notizen oder Passwörter.',
+  supportChannelPreparing: 'Automatischer Support-Kanal in Vorbereitung',
+  supportSending: 'Wird vorbereitet...',
+  supportSendBtn: 'Bericht senden',
 };
 
 export const I18N_DICTIONARIES: Record<SupportedUiLanguage, TranslationDictionary> = {

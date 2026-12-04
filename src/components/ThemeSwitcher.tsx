@@ -1,4 +1,5 @@
-import { BookOpen, Headphones, GraduationCap, SunMedium } from 'lucide-react';
+import { BookOpen, Headphones, GraduationCap, Lock, SunMedium } from 'lucide-react';
+import { useAppInstall } from '../contexts/AppInstallContext';
 import { useI18n } from '../contexts/I18nContext';
 import type { ThemeProfile } from '../types/robvox';
 
@@ -18,6 +19,25 @@ export function ThemeSwitcher({
   variant = 'compact',
 }: ThemeSwitcherProps) {
   const { t } = useI18n();
+  const { canAccessFeature, openPlusLimitModal } = useAppInstall();
+  const themeAccess = canAccessFeature('theme-customization');
+  const isLocked = !themeAccess.allowed;
+
+  const handleSelectTheme = (nextTheme: ThemeProfile) => {
+    if (isLocked && nextTheme !== 'audio-dark') {
+      openPlusLimitModal('theme-customization');
+      return;
+    }
+    onChangeTheme(nextTheme);
+  };
+
+  const handleSelectSepia = () => {
+    if (isLocked) {
+      openPlusLimitModal('theme-customization');
+      return;
+    }
+    onToggleSepia();
+  };
 
   const themeOptions: Array<{
     id: ThemeProfile;
@@ -63,6 +83,7 @@ export function ThemeSwitcher({
         >
           {themeOptions.map((opt) => {
             const isActive = theme === opt.id;
+            const lockedOption = isLocked && opt.id !== 'audio-dark';
             const Icon = opt.Icon;
             return (
               <button
@@ -70,17 +91,26 @@ export function ThemeSwitcher({
                 type="button"
                 role="radio"
                 aria-checked={isActive}
-                onClick={() => onChangeTheme(opt.id)}
+                data-testid={`theme-card-${opt.id}`}
+                onClick={() => handleSelectTheme(opt.id)}
                 className={`text-left p-4 rounded-2xl border min-h-[44px] flex flex-col justify-between gap-3 active:scale-[0.98] transition-transform cursor-pointer ${
                   isActive
                     ? 'border-rv-accent bg-rv-accent-soft/65'
-                    : 'border-rv-border bg-rv-elevated hover:bg-rv-hover'
+                    : lockedOption
+                      ? 'border-rv-border/80 bg-rv-elevated/70 opacity-85 hover:opacity-100'
+                      : 'border-rv-border bg-rv-elevated hover:bg-rv-hover'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-2 font-semibold text-sm text-rv-text">
                     <Icon className="w-4 h-4 text-rv-accent shrink-0" />
-                    {opt.label}
+                    <span>{opt.label}</span>
+                    {lockedOption && (
+                      <Lock
+                        className="w-3.5 h-3.5 text-rv-accent shrink-0"
+                        aria-hidden="true"
+                      />
+                    )}
                   </span>
                   <span className="flex items-center gap-1 shrink-0" aria-hidden="true">
                     {opt.swatches.map((hex) => (
@@ -109,7 +139,7 @@ export function ThemeSwitcher({
               role="switch"
               aria-checked={editorialSepia}
               aria-label={t('themeSepia')}
-              onClick={onToggleSepia}
+              onClick={handleSelectSepia}
               className={`min-h-[44px] px-4 rounded-2xl text-xs font-semibold whitespace-nowrap shrink-0 border active:scale-95 transition-transform cursor-pointer ${
                 editorialSepia
                   ? 'bg-rv-accent text-rv-accent-contrast border-rv-accent'
@@ -133,13 +163,14 @@ export function ThemeSwitcher({
       >
         {themeOptions.map((opt) => {
           const isActive = theme === opt.id;
+          const lockedOption = isLocked && opt.id !== 'audio-dark';
           const Icon = opt.Icon;
           return (
             <button
               key={opt.id}
               type="button"
               aria-pressed={isActive}
-              onClick={() => onChangeTheme(opt.id)}
+              onClick={() => handleSelectTheme(opt.id)}
               className={`inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 active:scale-95 transition-transform cursor-pointer ${
                 isActive
                   ? 'bg-rv-accent text-rv-accent-contrast shadow-xs'
@@ -148,6 +179,7 @@ export function ThemeSwitcher({
             >
               <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>{opt.shortLabel}</span>
+              {lockedOption && <Lock className="w-3 h-3 text-rv-accent shrink-0" aria-hidden="true" />}
             </button>
           );
         })}
@@ -159,7 +191,7 @@ export function ThemeSwitcher({
           aria-pressed={editorialSepia}
           aria-label={t('themeSepia')}
           title={t('themeSepia')}
-          onClick={onToggleSepia}
+          onClick={handleSelectSepia}
           className={`inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3 rounded-2xl border text-xs font-semibold whitespace-nowrap shrink-0 active:scale-95 transition-transform cursor-pointer ${
             editorialSepia
               ? 'bg-[#F4ECD8] text-[#22201E] border-rv-accent'

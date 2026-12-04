@@ -8,8 +8,11 @@ import {
   SunMedium,
   Headphones,
   GraduationCap,
+  Lock,
+  LifeBuoy,
 } from 'lucide-react';
 import { RobVoxLogo } from './RobVoxLogo';
+import { useAppInstall } from '../contexts/AppInstallContext';
 import { useI18n } from '../contexts/I18nContext';
 import type { ThemeProfile } from '../types/robvox';
 
@@ -27,6 +30,7 @@ interface AppShellNavProps {
   onTriggerImport: () => void;
   onChangeTheme: (theme: ThemeProfile) => void;
   onToggleSepia: () => void;
+  onOpenSupport?: () => void;
 }
 
 export function AppShellNav({
@@ -41,8 +45,11 @@ export function AppShellNav({
   onTriggerImport,
   onChangeTheme,
   onToggleSepia,
+  onOpenSupport,
 }: AppShellNavProps) {
   const { t } = useI18n();
+  const { canAccessFeature, openPlusLimitModal } = useAppInstall();
+  const themeLocked = !canAccessFeature('theme-customization').allowed;
   const [themePopoverOpen, setThemePopoverOpen] = useState(false);
   const popoverRef = useRef<HTMLDivElement | null>(null);
 
@@ -155,8 +162,21 @@ export function AppShellNav({
           </nav>
         </div>
 
-        {/* Bottom Quick Theme Popover Trigger */}
-        <div className="relative" ref={popoverRef}>
+        {/* Bottom Quick Actions: Support + Theme Popover */}
+        <div className="flex flex-col items-center gap-2">
+          {onOpenSupport && (
+            <button
+              type="button"
+              onClick={onOpenSupport}
+              aria-label={t('settingsSupportReportBtn')}
+              title={t('settingsSupportReportBtn')}
+              data-testid="rail-support-button"
+              className="w-12 h-12 rounded-2xl flex items-center justify-center text-rv-muted hover:text-rv-text hover:bg-rv-surface active:scale-95 transition-transform cursor-pointer"
+            >
+              <LifeBuoy className="w-5 h-5" aria-hidden="true" />
+            </button>
+          )}
+          <div className="relative" ref={popoverRef}>
           <button
             type="button"
             onClick={() => setThemePopoverOpen((v) => !v)}
@@ -184,12 +204,20 @@ export function AppShellNav({
               <div className="space-y-1.5">
                 {themeQuickItems.map(({ id, label, desc, swatch, Icon }) => {
                   const active = theme === id;
+                  const lockedOption = themeLocked && id !== 'audio-dark';
                   return (
                     <button
                       key={id}
                       type="button"
                       aria-pressed={active}
-                      onClick={() => onChangeTheme(id)}
+                      onClick={() => {
+                        if (lockedOption) {
+                          setThemePopoverOpen(false);
+                          openPlusLimitModal('theme-customization');
+                          return;
+                        }
+                        onChangeTheme(id);
+                      }}
                       className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-left border active:scale-[0.98] transition-transform cursor-pointer ${
                         active
                           ? 'bg-rv-accent-soft/75 border-rv-accent text-rv-text'
@@ -203,7 +231,12 @@ export function AppShellNav({
                         <Icon className="w-4 h-4 text-rv-accent" aria-hidden="true" />
                       </span>
                       <div className="min-w-0 flex-1">
-                        <p className="text-xs font-semibold leading-tight">{label}</p>
+                        <p className="text-xs font-semibold leading-tight inline-flex items-center gap-1.5">
+                          <span>{label}</span>
+                          {lockedOption && (
+                            <Lock className="w-3 h-3 text-rv-accent shrink-0" aria-hidden="true" />
+                          )}
+                        </p>
                         <p className="text-[11px] text-rv-muted truncate">{desc}</p>
                       </div>
                     </button>
@@ -215,7 +248,14 @@ export function AppShellNav({
                 <button
                   type="button"
                   aria-pressed={editorialSepia}
-                  onClick={onToggleSepia}
+                  onClick={() => {
+                    if (themeLocked) {
+                      setThemePopoverOpen(false);
+                      openPlusLimitModal('theme-customization');
+                      return;
+                    }
+                    onToggleSepia();
+                  }}
                   className={`w-full mt-1 flex items-center justify-between gap-2 px-3 py-2.5 rounded-2xl border text-xs font-semibold active:scale-[0.98] transition-transform cursor-pointer ${
                     editorialSepia
                       ? 'bg-[#F4ECD8] text-[#22201E] border-rv-accent'
@@ -233,6 +273,7 @@ export function AppShellNav({
               )}
             </div>
           )}
+          </div>
         </div>
       </aside>
 
