@@ -1,22 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="88 116 336 282" fill="none">
   <defs>
-    <radialGradient id="rv-bg" cx="50%" cy="28%" r="76%">
-      <stop offset="0%" stop-color="#161C27" />
-      <stop offset="100%" stop-color="#0E1117" />
-    </radialGradient>
     <linearGradient id="rv-brand" x1="100" y1="392" x2="412" y2="132" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#0F766E" />
       <stop offset="44%" stop-color="#0E9AA7" />
       <stop offset="78%" stop-color="#22D3EE" />
       <stop offset="100%" stop-color="#38BDF8" />
     </linearGradient>
-    <linearGradient id="rv-border" x1="0" y1="512" x2="512" y2="0" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#0F766E" stop-opacity="0.45" />
-      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0.45" />
-    </linearGradient>
   </defs>
-  <rect width="512" height="512" rx="116" fill="url(#rv-bg)" />
-  <rect x="6" y="6" width="500" height="500" rx="110" stroke="url(#rv-border)" stroke-width="8" />
   <path d="M100 128H156V386L128 361L100 386V128Z" fill="url(#rv-brand)" />
   <path d="M170 128H206A82 82 0 0 1 245.2 282L312 386H256L197 294H170V245H204A35 35 0 0 0 204 175H170V128Z" fill="url(#rv-brand)" />
   <rect x="300" y="229" width="15" height="54" rx="7.5" fill="url(#rv-brand)" />

@@ -8,7 +8,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '../contexts/I18nContext';
 import { getTimeOfDayGreeting } from '../utils/i18n';
-import { RobVoxLogo } from './RobVoxLogo';
 
 interface SplashScreenProps {
   onFinish: () => void;
@@ -84,13 +83,16 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish, userFirstN
           className="rv-splash-halo pointer-events-none absolute -top-12 h-56 w-56 rounded-full blur-2xl"
         />
 
-        {/* Official RobVox emblem with subtle scale-in & soundwave pulse */}
+        {/* Transparent official RobVox vector emblem floating directly over the soft radial halo */}
         <div className="rv-splash-logo relative z-10 flex flex-col items-center">
-          <RobVoxLogo
-            size={96}
-            variant="badge"
-            animateWaves
-            className="shadow-[0_18px_48px_-14px_rgba(56,189,248,0.35)]"
+          <img
+            src="/icon.svg"
+            alt="RobVox"
+            width={108}
+            height={90}
+            draggable={false}
+            data-testid="splash-logo-svg"
+            className="h-[90px] w-auto select-none bg-transparent border-0 rounded-none drop-shadow-[0_12px_28px_rgba(56,189,248,0.28)]"
           />
           <span className="mt-4 text-sm font-semibold tracking-[0.22em] uppercase text-[#94A3B8]">
             RobVox
