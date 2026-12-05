@@ -42,6 +42,7 @@ import {
   type VoiceFailureStage,
 } from '../utils/offlineVoicePacks';
 import { recordSanitizedAppError } from './supportService';
+import { recordRobvoxLastError } from '../utils/supportDiagnostics';
 import type { VoicePackRecord } from '../types/robvox';
 
 const VALID_CANONICAL_IDS = new Set<DownloadableVoiceId>(['faber', 'dora', 'alex']);
@@ -811,12 +812,14 @@ export async function installOfficialVoicePack(
         await cleanupExclusiveVoiceAssets(canonical, otherSet);
       } else {
         recordSanitizedAppError(`VoicePack(${canonical}) ${err.code}: ${err.technicalDetails.slice(0, 120)}`);
+        recordRobvoxLastError(err.userMessage || `${canonical}: ${err.technicalDetails}`);
       }
       throw err;
     }
 
     const rawMsg = err instanceof Error ? err.message : String(err);
     recordSanitizedAppError(`VoicePack(${canonical}) error: ${rawMsg.slice(0, 120)}`);
+    recordRobvoxLastError(`download ${canonical}: ${rawMsg}`);
     throw new VoicePackDownloadError({
       code: 'UNKNOWN',
       userMessage: `Erro ao baixar ${spec.shortName}: ${rawMsg}`,

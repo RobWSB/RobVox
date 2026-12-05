@@ -30,6 +30,7 @@ import {
   BatteryCharging,
   Copy,
   Check,
+  Mail,
 } from 'lucide-react';
 import { BottomSheet } from './BottomSheet';
 import { LegalDocumentModal } from './LegalDocumentModal';
@@ -63,6 +64,17 @@ import { SUPPORTED_UI_LANGUAGES, type AppLanguagePreference } from '../utils/i18
 import type { LegalDocumentKind } from '../utils/legalContent';
 import type { OfflineVoicePackId } from '../utils/offlineVoicePacks';
 import { formatBytesPt } from '../utils/libraryFilters';
+import { PAGE_PAPER_CHANGE_EVENT, type PagePaperColor } from '../utils/pagePaper';
+import {
+  SUPPORT_EMAIL,
+  buildSupportDiagnosticBlock,
+  buildSupportMailtoUrl,
+  detectSupportPlatform,
+  extractSafeLicensePrefix,
+  readRobvoxLastError,
+  readSafeNetworkState,
+  readStoredPagePaperForSupport,
+} from '../utils/supportDiagnostics';
 import {
   MAX_MAX_SIZE_MB,
   MIN_MAX_SIZE_MB,
@@ -132,6 +144,8 @@ export function SettingsModal({
   const translation = useTranslation();
   const {
     isInstalled,
+    activePlan,
+    onlineLicense,
     ownerModeActive,
     serialNumber,
     isBetaActive,
@@ -139,12 +153,20 @@ export function SettingsModal({
     distributionChannel,
     openPlusLimitModal,
     openOwnerModal,
-    openSupportModal,
   } = useAppInstall();
 
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
   const [openLegalKind, setOpenLegalKind] = useState<LegalDocumentKind | null>(null);
   const [copiedSerial, setCopiedSerial] = useState(false);
+  const [copiedSupportEmail, setCopiedSupportEmail] = useState(false);
+  const [copiedSupportDiag, setCopiedSupportDiag] = useState(false);
+  const [supportPagePaper, setSupportPagePaper] = useState<PagePaperColor>(() =>
+    readStoredPagePaperForSupport()
+  );
+  const [supportNetworkState, setSupportNetworkState] = useState<string>(() =>
+    typeof window !== 'undefined' ? readSafeNetworkState(window) : 'desconhecido'
+  );
+  const [supportLastError, setSupportLastError] = useState<string>(() => readRobvoxLastError());
   const [translationFeedback, setTranslationFeedback] = useState<string | null>(null);
   const [backupFeedback, setBackupFeedback] = useState<{
     type: 'success' | 'error';
@@ -158,13 +180,12 @@ export function SettingsModal({
   const backupInputRef = useRef<HTMLInputElement | null>(null);
   const secretTapTimestampsRef = useRef<number[]>([]);
 
-  const handleCopySerial = async () => {
-    if (!serialNumber) return;
+  const copyTextToClipboard = async (text: string) => {
     try {
-      await navigator.clipboard.writeText(serialNumber);
+      await navigator.clipboard.writeText(text);
     } catch {
       const textarea = document.createElement('textarea');
-      textarea.value = serialNumber;
+      textarea.value = text;
       textarea.style.position = 'fixed';
       textarea.style.opacity = '0';
       document.body.appendChild(textarea);
@@ -176,8 +197,63 @@ export function SettingsModal({
       }
       document.body.removeChild(textarea);
     }
+  };
+
+  const handleCopySerial = async () => {
+    if (!serialNumber) return;
+    await copyTextToClipboard(serialNumber);
     setCopiedSerial(true);
     window.setTimeout(() => setCopiedSerial(false), 2200);
+  };
+
+  useEffect(() => {
+    const refreshSupportSnapshot = () => {
+      setSupportPagePaper(readStoredPagePaperForSupport());
+      setSupportNetworkState(
+        typeof window !== 'undefined' ? readSafeNetworkState(window) : 'desconhecido'
+      );
+      setSupportLastError(readRobvoxLastError());
+    };
+
+    refreshSupportSnapshot();
+    if (typeof window === 'undefined') return;
+    window.addEventListener(PAGE_PAPER_CHANGE_EVENT, refreshSupportSnapshot);
+    window.addEventListener('online', refreshSupportSnapshot);
+    window.addEventListener('offline', refreshSupportSnapshot);
+    return () => {
+      window.removeEventListener(PAGE_PAPER_CHANGE_EVENT, refreshSupportSnapshot);
+      window.removeEventListener('online', refreshSupportSnapshot);
+      window.removeEventListener('offline', refreshSupportSnapshot);
+    };
+  }, [open, tts.voicePackError, tts.statusNotice]);
+
+  const supportPlatform = detectSupportPlatform(typeof window !== 'undefined' ? window : null);
+  const supportLicensePrefix = extractSafeLicensePrefix({
+    activePlan,
+    licenseKey: onlineLicense?.licenseKey,
+    accessCode: betaAccess?.betaKey,
+  });
+  const supportDiagnosticBlock = buildSupportDiagnosticBlock({
+    platform: supportPlatform,
+    activePlan,
+    licensePrefix: supportLicensePrefix,
+    selectedVoice: tts.activeVoiceLabel,
+    pagePaper: supportPagePaper,
+    networkState: supportNetworkState,
+    lastError: supportLastError,
+  });
+  const supportMailtoUrl = buildSupportMailtoUrl(supportDiagnosticBlock);
+
+  const handleCopySupportEmail = async () => {
+    await copyTextToClipboard(SUPPORT_EMAIL);
+    setCopiedSupportEmail(true);
+    window.setTimeout(() => setCopiedSupportEmail(false), 2200);
+  };
+
+  const handleCopySupportDiagnostic = async () => {
+    await copyTextToClipboard(supportDiagnosticBlock);
+    setCopiedSupportDiag(true);
+    window.setTimeout(() => setCopiedSupportDiag(false), 2200);
   };
 
   const formattedBetaExpiry = betaAccess?.expiresAt
@@ -694,35 +770,83 @@ export function SettingsModal({
             </div>
           </section>
 
-          {/* Suporte e Ajuda ("Relatar problema") */}
+          {/* Bloco permanente de Suporte */}
           <section
             data-testid="settings-support-section"
             className="space-y-3 pt-5 border-t border-rv-border"
           >
             <div className="flex items-center gap-2">
               <LifeBuoy className="w-4 h-4 text-rv-accent shrink-0" aria-hidden="true" />
-              <h3 className="text-sm font-semibold text-rv-text">{t('settingsSupportTitle')}</h3>
+              <h3 className="text-sm font-semibold text-rv-text">Suporte</h3>
             </div>
-            <div className="p-4 rounded-2xl bg-rv-surface border border-rv-border flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="space-y-0.5 min-w-0 flex-1">
-                <p className="text-sm font-medium text-rv-text">{t('settingsSupportReportTitle')}</p>
-                <p className="text-xs text-rv-muted leading-snug">{t('settingsSupportReportDesc')}</p>
+            <div className="p-4 rounded-2xl bg-rv-surface border border-rv-border space-y-3.5">
+              <div className="space-y-1">
+                <p
+                  data-testid="support-email-address"
+                  className="text-xs font-mono font-semibold text-[#38BDF8] break-all select-all"
+                >
+                  {SUPPORT_EMAIL}
+                </p>
+                <p className="text-xs text-rv-muted leading-relaxed">
+                  Conte em qual tela você estava, qual voz usava e o que falhou.
+                </p>
               </div>
-              <button
-                type="button"
-                data-testid="settings-report-problem-btn"
-                onClick={() =>
-                  void openSupportModal({
-                    currentScreen: 'settings',
-                    activeVoiceEngine: tts.activeVoiceLabel,
-                    appBundleEdition: preferences.appEdition,
-                  })
-                }
-                className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-4 rounded-xl border border-rv-border bg-rv-elevated hover:bg-rv-hover text-xs font-semibold text-rv-text active:scale-95 transition-transform cursor-pointer whitespace-nowrap shrink-0"
+
+              <pre
+                data-testid="support-diagnostic-preview"
+                className="p-3 rounded-xl bg-rv-elevated border border-rv-border font-mono text-[11px] leading-relaxed text-rv-text whitespace-pre-wrap break-words select-all"
               >
-                <LifeBuoy className="w-4 h-4 text-rv-accent shrink-0" aria-hidden="true" />
-                <span>{t('settingsSupportReportBtn')}</span>
-              </button>
+                {supportDiagnosticBlock}
+              </pre>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <a
+                  href={supportMailtoUrl}
+                  data-testid="support-send-email-btn"
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 rounded-xl bg-[#0F766E] hover:bg-[#0F766E]/90 text-xs font-semibold text-white active:scale-95 transition-transform cursor-pointer whitespace-nowrap"
+                >
+                  <Mail className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>Enviar e-mail</span>
+                </a>
+
+                <button
+                  type="button"
+                  onClick={() => void handleCopySupportEmail()}
+                  data-testid="support-copy-email-btn"
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 rounded-xl border border-rv-border bg-rv-elevated hover:bg-rv-hover text-xs font-semibold text-rv-text active:scale-95 transition-transform cursor-pointer whitespace-nowrap"
+                >
+                  {copiedSupportEmail ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" aria-hidden="true" />
+                      <span className="text-emerald-400">Copiado</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5 text-rv-accent shrink-0" aria-hidden="true" />
+                      <span>Copiar e-mail</span>
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => void handleCopySupportDiagnostic()}
+                  data-testid="support-copy-diagnostic-btn"
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 rounded-xl border border-rv-border bg-rv-elevated hover:bg-rv-hover text-xs font-semibold text-rv-text active:scale-95 transition-transform cursor-pointer whitespace-nowrap"
+                >
+                  {copiedSupportDiag ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" aria-hidden="true" />
+                      <span className="text-emerald-400">Copiado</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5 text-rv-accent shrink-0" aria-hidden="true" />
+                      <span>Copiar diagnóstico</span>
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
           </section>
 

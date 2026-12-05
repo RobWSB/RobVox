@@ -54,6 +54,7 @@ import {
   type UnifiedDeviceVoice,
 } from '../utils/unifiedTtsHelpers';
 import { getCrossPageLookaheadIndices } from '../utils/bookPageTurn';
+import { recordRobvoxLastError } from '../utils/supportDiagnostics';
 import {
   computeOfflineAudioPrefetchPlan,
   getOfflineVoicePackById,
@@ -1373,7 +1374,10 @@ export function TTSProvider({
           gen,
           markSegmentActuallyStarted,
           handleSentenceFinished,
-          (errMsg) => pauseInternal(needsDubbingEngine ? undefined : errMsg)
+          (errMsg) => {
+            recordRobvoxLastError(`reproducao-nativa: ${errMsg}`);
+            pauseInternal(needsDubbingEngine ? undefined : errMsg);
+          }
         );
       };
 
@@ -1392,6 +1396,9 @@ export function TTSProvider({
         if (!byteCheck.valid) {
           setIsBuffering(false);
           void refreshInstalledVoicePacks();
+          recordRobvoxLastError(
+            `reproducao-${spec.canonicalId}: pacote incompleto (${byteCheck.missingLabel || 'bytes ausentes'})`
+          );
           pauseInternal(
             `Os arquivos da voz ${spec.shortName} não foram encontrados ou estão incompletos (${byteCheck.missingLabel || 'bytes ausentes'}). Baixe novamente em Ajustes > Vozes.`
           );
@@ -1435,6 +1442,7 @@ export function TTSProvider({
               ) {
                 return;
               }
+              recordRobvoxLastError(`reproducao-${spec.canonicalId}: erro no elemento de audio`);
               const errDecision = resolveFallbackVoiceAfterError({
                 failedEngine: spec.engine,
                 installedPackIds: installedPackIdsRef.current,
@@ -1456,6 +1464,8 @@ export function TTSProvider({
             return;
           }
           setIsBuffering(false);
+          const rawErr = err instanceof Error ? err.message : String(err);
+          recordRobvoxLastError(`reproducao-${spec.canonicalId}: ${rawErr}`);
           const errDecision = resolveFallbackVoiceAfterError({
             failedEngine: spec.engine,
             installedPackIds: installedPackIdsRef.current,
@@ -1893,6 +1903,7 @@ export function TTSProvider({
             },
             onError: () => {
               finishTest();
+              recordRobvoxLastError('teste-voz-android: falha ao iniciar AndroidTTS');
               setStatusNotice('Não foi possível iniciar o teste de voz neste aparelho.');
             },
           });
@@ -2020,6 +2031,7 @@ export function TTSProvider({
             bufferUrlsRef.current.delete(testKey);
             sentenceBufferRef.current.delete(testKey);
             finishTest();
+            recordRobvoxLastError(`teste-${requestedSpec.canonicalId}: erro ao reproduzir audio`);
             setStatusNotice(
               `Não foi possível reproduzir o pacote offline "${requestedSpec.shortName}". Verifique o download do pacote.`
             );
@@ -2029,6 +2041,8 @@ export function TTSProvider({
           return;
         } catch (err) {
           finishTest();
+          const rawErr = err instanceof Error ? err.message : String(err);
+          recordRobvoxLastError(`teste-${requestedSpec.canonicalId}: ${rawErr}`);
           setStatusNotice(
             err instanceof Error && err.message
               ? `Não foi possível testar "${requestedSpec.shortName}": ${err.message}`
@@ -2358,6 +2372,7 @@ export function TTSProvider({
             stage: err.stage,
             url: err.url,
           });
+          recordRobvoxLastError(err.userMessage || err.technicalDetails);
           setStatusNotice(err.userMessage);
         } else {
           const msg = err instanceof Error ? err.message : String(err);
@@ -2367,6 +2382,7 @@ export function TTSProvider({
               msg || 'Falha ao baixar o pacote de voz. Verifique sua conexão e tente novamente.',
             technicalDetails: msg,
           });
+          recordRobvoxLastError(`download-${canonical}: ${msg}`);
           setStatusNotice(
             msg || 'Falha ao baixar o pacote de voz. Verifique sua conexão e tente novamente.'
           );

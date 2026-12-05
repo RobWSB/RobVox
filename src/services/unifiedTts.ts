@@ -38,10 +38,15 @@ export interface AndroidDeviceBridge {
   getDeviceName?: () => string;
 }
 
+export interface AndroidNetworkBridge {
+  getNetworkState?: () => string | Record<string, unknown>;
+}
+
 declare global {
   interface Window {
     AndroidTTS?: AndroidTTSBridge;
     AndroidDevice?: AndroidDeviceBridge;
+    AndroidNetwork?: AndroidNetworkBridge;
   }
 }
 

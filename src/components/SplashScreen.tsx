@@ -83,17 +83,20 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish, userFirstN
           className="rv-splash-halo pointer-events-none absolute -top-12 h-56 w-56 rounded-full blur-2xl"
         />
 
-        {/* Transparent official RobVox vector emblem floating directly over the soft radial halo */}
+        {/* Official RobVox brand emblem inside a rounded #020202 square badge */}
         <div className="rv-splash-logo relative z-10 flex flex-col items-center">
-          <img
-            src="/icon.svg"
-            alt="RobVox"
-            width={108}
-            height={90}
-            draggable={false}
-            data-testid="splash-logo-svg"
-            className="h-[90px] w-auto select-none bg-transparent border-0 rounded-none drop-shadow-[0_12px_28px_rgba(56,189,248,0.28)]"
-          />
+          <div
+            data-testid="splash-logo-frame"
+            className="w-[120px] h-[120px] rounded-[28px] bg-[#020202] border border-white/10 p-[15px] flex items-center justify-center shadow-[0_14px_34px_rgba(0,0,0,0.55),0_0_26px_rgba(56,189,248,0.14)]"
+          >
+            <img
+              src="./logo-robvox.png"
+              alt="RobVox"
+              draggable={false}
+              data-testid="splash-logo-img"
+              className="w-full h-full object-contain select-none mix-blend-lighten"
+            />
+          </div>
           <span className="mt-4 text-sm font-semibold tracking-[0.22em] uppercase text-[#94A3B8]">
             RobVox
           </span>
