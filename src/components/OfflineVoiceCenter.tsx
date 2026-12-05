@@ -415,17 +415,13 @@ export function OfflineVoiceCenter({
                 onChange={(e) => tts.selectWebSpeechVoice(e.target.value)}
                 className="w-full min-h-[42px] px-3 rounded-xl bg-rv-elevated border border-rv-border text-xs text-rv-text"
               >
-                {tts.webSpeechVoices.map((voice) => (
-                  <option key={voice.voiceURI} value={voice.voiceURI}>
-                    {voice.name} ({voice.lang})
-                  </option>
-                ))}
+                {([...tts.webSpeechVoices].sort((a,b)=>(((a.lang||"").toLowerCase().startsWith("pt-br")?0:(a.lang||"").toLowerCase().startsWith("pt")?1:2)*2+(a.localService?0:1))-(((b.lang||"").toLowerCase().startsWith("pt-br")?0:(b.lang||"").toLowerCase().startsWith("pt")?1:2)*2+(b.localService?0:1))||a.name.localeCompare(b.name))).map((voice)=>(<option key={voice.voiceURI} value={voice.voiceURI}>{voice.name} ({voice.lang} - {voice.localService?"local":"rede"})</option>))}
               </select>
             )}
           </div>
 
           {/* 2..N Independent Downloadable Voices (Faber, Dora, Alex) */}
-          {ALL_OFFLINE_VOICES.map((spec) => {
+          {ALL_OFFLINE_VOICES.filter((spec) => spec.engine !== 'kokoro').map((spec) => {
             const allowed = isVoiceAllowedByPlan(spec);
             const installed = getInstalledRecord(spec.canonicalId);
             const active = allowed && isVoiceActive(spec);
@@ -668,18 +664,14 @@ export function OfflineVoiceCenter({
                 onChange={(e) => tts.selectWebSpeechVoice(e.target.value)}
                 className="w-full min-h-[44px] px-3 rounded-xl bg-rv-elevated border border-rv-border text-xs text-rv-text"
               >
-                {tts.webSpeechVoices.map((voice) => (
-                  <option key={voice.voiceURI} value={voice.voiceURI}>
-                    {voice.name} ({voice.lang})
-                  </option>
-                ))}
+                {([...tts.webSpeechVoices].sort((a,b)=>(((a.lang||"").toLowerCase().startsWith("pt-br")?0:(a.lang||"").toLowerCase().startsWith("pt")?1:2)*2+(a.localService?0:1))-(((b.lang||"").toLowerCase().startsWith("pt-br")?0:(b.lang||"").toLowerCase().startsWith("pt")?1:2)*2+(b.localService?0:1))||a.name.localeCompare(b.name))).map((voice)=>(<option key={voice.voiceURI} value={voice.voiceURI}>{voice.name} ({voice.lang} - {voice.localService?"local":"rede"})</option>))}
               </select>
             </div>
           )}
         </article>
 
         {/* ── CARDS 2..4: Independent Downloadable Voices (Faber, Dora, Alex) ── */}
-        {ALL_OFFLINE_VOICES.map((spec) => {
+        {ALL_OFFLINE_VOICES.filter((spec) => spec.engine !== 'kokoro').map((spec) => {
           const allowed = isVoiceAllowedByPlan(spec);
           const installed = getInstalledRecord(spec.canonicalId);
           const active = allowed && isVoiceActive(spec);

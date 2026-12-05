@@ -207,7 +207,7 @@ interface TTSProviderProps {
   children: ReactNode;
 }
 
-const PREBUFFER_LOOKAHEAD = 2; // Pre-synthesize 1-2 sentences ahead in background worker
+const PREBUFFER_LOOKAHEAD = 1; // Pre-synthesize 1-2 sentences ahead in background worker
 const DUBBING_LOOKAHEAD = 3; // Pre-translate next 2-3 sentences in background
 const CHROME_CANCEL_DELAY_MS = 50; // Prevents Chrome Android silent drop after speechSynthesis.cancel()
 const SAFE_SPEECH_CHUNK_CHARS = 180;
@@ -430,10 +430,7 @@ export function TTSProvider({
 
     if (isAndroidTtsAvailable()) {
       // Short delayed retry in case Android TTS engine finishes initializing voices right after page load
-      const retryTimer = window.setTimeout(loadVoices, 350);
-      return () => {
-        window.clearTimeout(retryTimer);
-      };
+      const retryTimers = [350, 1200, 3000].map((ms) => window.setTimeout(loadVoices, ms)); return () => { retryTimers.forEach((id) => window.clearTimeout(id)); };
     }
 
     if (!('speechSynthesis' in window)) return;

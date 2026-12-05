@@ -415,8 +415,10 @@ export function resolveEffectiveVoiceSelection(params: {
     };
   }
 
+  const rawPref=(params.preferredOfflineVoiceId||'').trim().toLowerCase(); if(['dora','alex','dora-onnx','alex-onnx','kokoro-plus-ptbr'].includes(rawPref)){return{tier:'device',activeVoice:null,displayLabel:'Voz Padr\u00E3o do Aparelho',shortLabel:'Voz do aparelho'};}
   const installedSet = normalizeInstalledVoiceIdSet(params.installedPackIds);
   const canUseVoice = (spec: OfflineVoiceSpec): boolean => {
+    if (spec.engine === 'kokoro') return false;
     if (!installedSet.has(spec.canonicalId)) return false;
     if (spec.requiredPlan === 'plus' && !params.allowPlusVoices) return false;
     return true;
