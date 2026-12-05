@@ -19,6 +19,11 @@ import {
   type PdfHighlightRect,
 } from '../utils/pdfHighlights';
 import { computePdfFitWidth } from '../utils/responsiveLayout';
+import {
+  PAGE_PAPER_IVORY_HEX,
+  PAGE_PAPER_WHITE_HEX,
+  type PagePaperColor,
+} from '../utils/pagePaper';
 
 interface PdfOriginalCanvasProps {
   doc: PDFDocumentProxy;
@@ -26,6 +31,7 @@ interface PdfOriginalCanvasProps {
   zoom: number;
   containerWidth: number;
   layoutRevision?: number;
+  pagePaper?: PagePaperColor;
   pageTransitionClass?: string;
   pageTransitionKey?: number;
   annotations?: PdfAnnotationRecord[];
@@ -56,6 +62,7 @@ export function PdfOriginalCanvas({
   zoom,
   containerWidth,
   layoutRevision = 0,
+  pagePaper = 'white',
   pageTransitionClass,
   pageTransitionKey = 0,
   annotations = [],
@@ -154,11 +161,26 @@ export function PdfOriginalCanvas({
           canvas,
           viewport,
           transform,
-          background: '#FFFFFF',
+          background: PAGE_PAPER_WHITE_HEX,
         });
 
         await renderTask.promise;
         if (cancelled) return;
+
+        // Sheet-only ivory book-paper tint via multiply composite (restoring source-over immediately;
+        // because renderPage always starts from clean #FFFFFF, toggling never double-applies ivory)
+        if (pagePaper === 'ivory') {
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            ctx.save();
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
+            ctx.globalCompositeOperation = 'multiply';
+            ctx.fillStyle = PAGE_PAPER_IVORY_HEX;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.globalCompositeOperation = 'source-over';
+            ctx.restore();
+          }
+        }
 
         // Render selectable TextLayer aligned to viewport (gracefully handles image-only PDFs)
         const textContainer = textLayerRef.current;
@@ -217,7 +239,7 @@ export function PdfOriginalCanvas({
         }
       }
     };
-  }, [doc, pageNumber, zoom, containerWidth, layoutRevision]);
+  }, [doc, pageNumber, zoom, containerWidth, layoutRevision, pagePaper]);
 
   // Observe text selection strictly inside this page's .rv-text-layer
   const evaluateCurrentSelection = useCallback(() => {
@@ -425,12 +447,14 @@ export function PdfOriginalCanvas({
         <div
           ref={stageBoxRef}
           data-testid="pdf-page-stage"
+          data-page-paper={pagePaper}
           draggable={false}
           onContextMenu={(e) => e.preventDefault()}
-          className="relative bg-white rounded-sm shadow-lg border border-black/10 overflow-hidden"
+          className="relative rounded-sm shadow-lg border border-black/10 overflow-hidden"
           style={{
             width: `${pageSize.width}px`,
             height: `${pageSize.height}px`,
+            backgroundColor: pagePaper === 'ivory' ? PAGE_PAPER_IVORY_HEX : PAGE_PAPER_WHITE_HEX,
             transform: pinchPreviewScale !== 1 ? `scale(${pinchPreviewScale})` : undefined,
             transformOrigin: 'top center',
           }}
@@ -438,6 +462,7 @@ export function PdfOriginalCanvas({
           <canvas
             ref={canvasRef}
             data-testid="pdf-canvas"
+            data-page-paper={pagePaper}
             draggable={false}
             onContextMenu={(e) => e.preventDefault()}
             className="block"

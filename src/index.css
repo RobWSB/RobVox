@@ -625,6 +625,30 @@ header {
   box-shadow: 0 0 0 1px var(--rv-karaoke-ring), var(--rv-karaoke-shadow);
 }
 
+/* Sheet-only paper surface (Modo Leitura 3D): scopes ink & highlight strictly inside the page sheet without altering outer dark UI */
+.rv-paper-sheet {
+  --rv-text: #1A1A1A;
+  --rv-text-muted: #524B3E;
+  --rv-border: rgba(26, 26, 26, 0.14);
+  --rv-surface: rgba(26, 26, 26, 0.05);
+  --rv-surface-hover: rgba(26, 26, 26, 0.1);
+  --rv-accent: #0F766E;
+  --rv-accent-contrast: #FFFFFF;
+  --rv-karaoke-bg: rgba(15, 118, 110, 0.18);
+  --rv-karaoke-text: #1A1A1A;
+  --rv-karaoke-ring: rgba(15, 118, 110, 0.42);
+  --rv-karaoke-shadow: none;
+  color: #1A1A1A;
+}
+
+.rv-paper-sheet[data-page-paper="white"] {
+  background-color: #FFFFFF;
+}
+
+.rv-paper-sheet[data-page-paper="ivory"] {
+  background-color: #F7F1E1;
+}
+
 /* Hide scrollbars on horizontal filter rails while keeping touch scroll fluid */
 .rv-no-scrollbar {
   scrollbar-width: none;

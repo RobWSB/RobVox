@@ -33,8 +33,10 @@ import {
   getInstalledOfficialVoicePacks,
   installOfficialVoicePack,
   removeOfficialVoicePack,
+  verifyVoicePackBytesIntegrity,
 } from '../services/voicePackManager';
 import {
+  cancelPendingWorkerSynthesis,
   disposeOfflineTtsWorker,
   synthesizeSentenceInWorker,
 } from '../services/offlineTtsClient';
@@ -54,9 +56,13 @@ import {
 import { getCrossPageLookaheadIndices } from '../utils/bookPageTurn';
 import {
   computeOfflineAudioPrefetchPlan,
+  getOfflineVoicePackById,
+  normalizeDownloadableVoiceId,
   resolveEffectiveVoiceSelection,
   resolveFallbackVoiceAfterError,
   resolveOfflineVoiceSpec,
+  resolveStrictVoicePlaybackRoute,
+  type DownloadableVoiceId,
   type OfflineVoicePackId,
   type OfflineVoiceSpec,
   type VoiceTierId,
@@ -113,18 +119,20 @@ interface TTSContextValue {
   selectedWebSpeechVoiceURI: string;
   installedVoicePacks: VoicePackRecord[];
   activeNeuralVoiceId: string;
-  installingVoiceId: OfflineVoicePackId | null;
+  installingVoiceId: DownloadableVoiceId | null;
   installProgress: number;
   installDownloadedBytes: number;
   installTotalBytes: number;
   installStatusLabel: string;
   voicePackError: {
-    packId: OfflineVoicePackId;
+    packId: DownloadableVoiceId;
     userMessage: string;
     technicalDetails: string;
+    httpStatus?: number;
   } | null;
   clearVoicePackError: () => void;
   cancelVoicePackDownload: (packId: OfflineVoicePackId) => void;
+  refreshInstalledVoicePacks: () => Promise<void>;
   testingVoiceTargetId: string | null;
 
   // Playback state
@@ -232,9 +240,10 @@ export function TTSProvider({
   const dubbedQueueRef = useRef<Map<number, Promise<DubbedResolution>>>(new Map());
   const crossPageDubbedRef = useRef<Map<string, Promise<DubbedResolution>>>(new Map());
 
-  // Playback session refs (monotonic `playGenRef` = `playbackSessionId` cancels stale async work)
+  // Playback session refs (`playGenRef` + monotonic `utteranceIdRef` discard stale worker audio)
   const sessionRef = useRef<ActiveNarrationSession | null>(null);
   const playGenRef = useRef(0);
+  const utteranceIdRef = useRef(0);
   const isPlayingRef = useRef(false);
   const currentSentenceIndexRef = useRef(0);
   const pendingAutoContinuePageRef = useRef<number | null>(null);
@@ -245,6 +254,8 @@ export function TTSProvider({
   const activeEngineRef = useRef<ActiveTtsEngine>('web-speech');
   const activeVoiceSpecRef = useRef<OfflineVoiceSpec | null>(null);
   const installedPackIdsRef = useRef<string[]>([]);
+  const enginePreferenceRef = useRef<TtsEnginePreference>(preferences.ttsEnginePreference);
+  const preferredOfflineVoiceIdRef = useRef<string>(preferences.ttsNeuralVoiceId);
   const narrationLanguageModeRef = useRef<NarrationLanguageMode>(preferences.narrationLanguageMode);
   const speechDelayTimerRef = useRef<number | null>(null);
   const speechWatchdogTimerRef = useRef<number | null>(null);
@@ -254,15 +265,16 @@ export function TTSProvider({
   // UI React states
   const [webSpeechVoices, setWebSpeechVoices] = useState<UnifiedDeviceVoice[]>([]);
   const [installedVoicePacks, setInstalledVoicePacks] = useState<VoicePackRecord[]>([]);
-  const [installingVoiceId, setInstallingVoiceId] = useState<OfflineVoicePackId | null>(null);
+  const [installingVoiceId, setInstallingVoiceId] = useState<DownloadableVoiceId | null>(null);
   const [installProgress, setInstallProgress] = useState(0);
   const [installDownloadedBytes, setInstallDownloadedBytes] = useState(0);
   const [installTotalBytes, setInstallTotalBytes] = useState(0);
   const [installStatusLabel, setInstallStatusLabel] = useState('');
   const [voicePackError, setVoicePackError] = useState<{
-    packId: OfflineVoicePackId;
+    packId: DownloadableVoiceId;
     userMessage: string;
     technicalDetails: string;
+    httpStatus?: number;
   } | null>(null);
   const [testingVoiceTargetId, setTestingVoiceTargetId] = useState<string | null>(null);
 
@@ -321,7 +333,15 @@ export function TTSProvider({
     activeEngineRef.current = activeEngine;
     activeVoiceSpecRef.current = effectiveVoice.activeVoice;
     installedPackIdsRef.current = installedPackIds;
-  }, [activeEngine, effectiveVoice.activeVoice, installedPackIds]);
+    enginePreferenceRef.current = preferences.ttsEnginePreference;
+    preferredOfflineVoiceIdRef.current = preferences.ttsNeuralVoiceId;
+  }, [
+    activeEngine,
+    effectiveVoice.activeVoice,
+    installedPackIds,
+    preferences.ttsEnginePreference,
+    preferences.ttsNeuralVoiceId,
+  ]);
 
   useEffect(() => {
     rateRef.current = preferences.ttsRate;
@@ -357,20 +377,28 @@ export function TTSProvider({
     };
   }, []);
 
-  // Load installed official offline voice packs from IndexedDB (cleans legacy synthetic entries)
-  useEffect(() => {
-    let active = true;
-    getInstalledOfficialVoicePacks()
-      .then((packs) => {
-        if (active) setInstalledVoicePacks(packs);
-      })
-      .catch(() => {
-        // Ignore IDB errors
-      });
-    return () => {
-      active = false;
-    };
+  // Actively verify stored voice bytes (> 100 KB) on app open and on returning to the tab
+  const refreshInstalledVoicePacks = useCallback(async () => {
+    try {
+      const verifiedPacks = await getInstalledOfficialVoicePacks();
+      setInstalledVoicePacks(verifiedPacks);
+    } catch {
+      // Ignore storage access errors
+    }
   }, []);
+
+  useEffect(() => {
+    void refreshInstalledVoicePacks();
+    const handleVisibilityRefresh = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshInstalledVoicePacks();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityRefresh);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityRefresh);
+    };
+  }, [refreshInstalledVoicePacks]);
 
   // Load native AndroidTTS voices first when available, else Web Speech voices waiting on onvoiceschanged
   const webSpeechVoicesRef = useRef<UnifiedDeviceVoice[]>([]);
@@ -573,26 +601,29 @@ export function TTSProvider({
   }, [clearNeuralBuffer, clearPendingSpeechDelay]);
 
   // Synthesize or retrieve a single sentence WAV Blob from the background Worker lookahead cache
+  // Tagged with monotonic `utteranceId` so stale audio from superseded sentences is always discarded
   const fetchSentenceAudioUrl = useCallback(
     (
       bufferKey: string,
       sentenceText: string,
-      voiceSpec: OfflineVoiceSpec
+      voiceSpec: OfflineVoiceSpec,
+      utteranceId: number
     ): Promise<{ blobUrl: string; blob: Blob }> => {
       const existing = sentenceBufferRef.current.get(bufferKey);
       if (existing) return existing;
 
       const promise = (async () => {
-        const blob = await synthesizeSentenceInWorker({
+        const result = await synthesizeSentenceInWorker({
           engine: voiceSpec.engine,
           modelVoiceId: voiceSpec.modelVoiceId,
           text: sentenceText,
+          utteranceId,
           speed: 1.0,
         });
-        const blobUrl = URL.createObjectURL(blob);
+        const blobUrl = URL.createObjectURL(result.blob);
         bufferUrlsRef.current.set(bufferKey, blobUrl);
         setBufferedAheadCount(bufferUrlsRef.current.size);
-        return { blobUrl, blob };
+        return { blobUrl, blob: result.blob };
       })().catch((err) => {
         sentenceBufferRef.current.delete(bufferKey);
         throw err;
@@ -778,6 +809,7 @@ export function TTSProvider({
 
       // Queue next 1-2 sentences of Piper/Kokoro WAV synthesis in the background worker
       if (voiceSpec) {
+        const prefetchUtteranceId = utteranceIdRef.current;
         const plan = computeOfflineAudioPrefetchPlan({
           currentIndex: currentIdx,
           currentPageSentenceCount: session.sentences.length,
@@ -790,7 +822,12 @@ export function TTSProvider({
           const bufKey = `${voiceSpec.id}:${session.pdfHash}:${session.currentPage}:${i}`;
           void resolveSpokenText(i, session, shouldDubToPtBr).then((resolved) => {
             if (!resolved.text.trim()) return;
-            return fetchSentenceAudioUrl(bufKey, resolved.text, voiceSpec).catch(() => {
+            return fetchSentenceAudioUrl(
+              bufKey,
+              resolved.text,
+              voiceSpec,
+              prefetchUtteranceId
+            ).catch(() => {
               sentenceBufferRef.current.delete(bufKey);
             });
           });
@@ -807,12 +844,22 @@ export function TTSProvider({
             if (pretranslated) {
               void pretranslated.then((resolved) => {
                 if (!resolved.text.trim()) return;
-                return fetchSentenceAudioUrl(bufKey, resolved.text, voiceSpec).catch(() => {
+                return fetchSentenceAudioUrl(
+                  bufKey,
+                  resolved.text,
+                  voiceSpec,
+                  prefetchUtteranceId
+                ).catch(() => {
                   sentenceBufferRef.current.delete(bufKey);
                 });
               });
             } else if (!shouldDubToPtBr || session.documentLanguage === 'pt-BR') {
-              void fetchSentenceAudioUrl(bufKey, nextSentence.text, voiceSpec).catch(() => {
+              void fetchSentenceAudioUrl(
+                bufKey,
+                nextSentence.text,
+                voiceSpec,
+                prefetchUtteranceId
+              ).catch(() => {
                 sentenceBufferRef.current.delete(bufKey);
               });
             }
@@ -885,11 +932,14 @@ export function TTSProvider({
   const pauseInternal = useCallback(
     (notice?: string) => {
       playGenRef.current += 1;
+      utteranceIdRef.current += 1;
       isPlayingRef.current = false;
       pendingAutoContinuePageRef.current = null;
       setIsPlaying(false);
       setIsBuffering(false);
       setIsTranslatingCurrent(false);
+      cancelPendingWorkerSynthesis(utteranceIdRef.current);
+      clearNeuralBuffer();
       cancelSpeechOnly();
       stopKeepAliveAudio();
       updateMediaSessionPlaybackState('paused');
@@ -897,7 +947,7 @@ export function TTSProvider({
         setStatusNotice(notice);
       }
     },
-    [cancelSpeechOnly, stopKeepAliveAudio]
+    [cancelSpeechOnly, clearNeuralBuffer, stopKeepAliveAudio]
   );
 
   // Speaks a single segment via native AndroidTTS first (listening to `android-tts-end`),
@@ -1126,7 +1176,25 @@ export function TTSProvider({
       }
 
       const gen = ++playGenRef.current;
+      const utteranceId = ++utteranceIdRef.current;
       const segmentId = buildSegmentId(session.currentPage, index);
+
+      // STRICT ENGINE PRIORITY (ENTREGA 1):
+      // Free or explicit native device voice -> AndroidTTS / Web Speech.
+      // Basic/Plus with downloadable voice (Faber, Dora, Alex) -> offlineTts.worker EXCLUSIVELY (block if bytes missing; NEVER fallback to native!).
+      const routeDecision = resolveStrictVoicePlaybackRoute({
+        activePlan,
+        enginePreference: enginePreferenceRef.current,
+        selectedOfflineVoiceId: preferredOfflineVoiceIdRef.current,
+        verifiedInstalledVoiceIds: installedPackIdsRef.current,
+        allowPlusVoices: plusVoiceAccess.allowed,
+      });
+
+      if (routeDecision.route === 'blocked-download-required') {
+        pauseInternal(routeDecision.message);
+        return;
+      }
+
       currentSentenceIndexRef.current = index;
       setCurrentSentenceIndex(index);
       isPlayingRef.current = true;
@@ -1160,7 +1228,7 @@ export function TTSProvider({
           prebufferUpcoming(
             index,
             session,
-            activeEngineRef.current === 'neural-offline' ? activeVoiceSpecRef.current : null,
+            routeDecision.route === 'offline-worker' ? routeDecision.voiceSpec : null,
             true
           );
         }
@@ -1304,88 +1372,96 @@ export function TTSProvider({
         );
       };
 
-      // Offline Voices: Piper (Faber) or Kokoro Plus (Dora / Alex) via persistent playback <audio>
-      const currentVoiceSpec = activeVoiceSpecRef.current;
-      if (activeEngineRef.current === 'neural-offline' && currentVoiceSpec) {
-        const tryPlayWithOfflineVoice = async (
-          spec: OfflineVoiceSpec,
-          allowFallbackRetry: boolean
-        ): Promise<void> => {
-          cancelSpeechOnly();
-          setIsBuffering(true);
-          const bufKey = `${spec.id}:${session.pdfHash}:${session.currentPage}:${index}`;
+      // EXCLUSIVE Offline Voice Worker path for Basic/Plus downloadable voices (Faber, Dora, Alex)
+      // NEVER redirects to window.AndroidTTS or window.speechSynthesis!
+      if (routeDecision.route === 'offline-worker') {
+        const spec = routeDecision.voiceSpec;
+        cancelSpeechOnly();
+        setIsBuffering(true);
 
-          try {
-            const { blobUrl } = await fetchSentenceAudioUrl(bufKey, textToSpeak, spec);
-            if (playGenRef.current !== gen || !isPlayingRef.current) return;
+        // Live byte integrity verification before executing playback
+        const byteCheck = await verifyVoicePackBytesIntegrity(spec.canonicalId);
+        if (playGenRef.current !== gen || utteranceIdRef.current !== utteranceId || !isPlayingRef.current) {
+          return;
+        }
+        if (!byteCheck.valid) {
+          setIsBuffering(false);
+          void refreshInstalledVoicePacks();
+          pauseInternal(
+            `Os arquivos da voz ${spec.shortName} não foram encontrados ou estão incompletos (${byteCheck.missingLabel || 'bytes ausentes'}). Baixe novamente em Ajustes > Vozes.`
+          );
+          return;
+        }
 
-            setIsBuffering(false);
-            prebufferUpcoming(index, session, spec, shouldDubToPtBr);
-            startKeepAliveAudio();
+        const bufKey = `${spec.id}:${session.pdfHash}:${session.currentPage}:${index}`;
 
-            await backgroundAudioSession.playSegmentBlob({
-              blobUrl,
-              rate: rateRef.current,
-              revokePrevious: false,
-              onPlaying: markSegmentActuallyStarted,
-              onEnded: handleSentenceFinished,
-              onError: () => {
-                if (playGenRef.current !== gen || !isPlayingRef.current) return;
-                const fallback = resolveFallbackVoiceAfterError({
-                  failedEngine: spec.engine,
-                  installedPackIds: installedPackIdsRef.current,
-                });
-                if (fallback.nextTier === 'device') {
-                  activeEngineRef.current = 'web-speech';
-                  activeVoiceSpecRef.current = null;
-                  onUpdatePreferences({ ttsEnginePreference: 'web-speech' });
-                  void fallbackToWebSpeech(fallback.userNotice);
-                } else if (fallback.nextVoice && allowFallbackRetry) {
-                  activeVoiceSpecRef.current = fallback.nextVoice;
-                  onUpdatePreferences({ ttsNeuralVoiceId: fallback.nextVoice.id });
-                  setStatusNotice(fallback.userNotice);
-                  void tryPlayWithOfflineVoice(fallback.nextVoice, false);
-                } else {
-                  activeEngineRef.current = 'web-speech';
-                  activeVoiceSpecRef.current = null;
-                  onUpdatePreferences({ ttsEnginePreference: 'web-speech' });
-                  void fallbackToWebSpeech(
-                    'Não foi possível usar esta voz agora; alternando para a voz padrão.'
-                  );
-                }
-              },
-            });
-          } catch {
-            if (playGenRef.current !== gen || !isPlayingRef.current) return;
-            setIsBuffering(false);
-
-            const fallback = resolveFallbackVoiceAfterError({
-              failedEngine: spec.engine,
-              installedPackIds: installedPackIdsRef.current,
-            });
-
-            if (fallback.nextTier === 'piper' && fallback.nextVoice && allowFallbackRetry) {
-              activeVoiceSpecRef.current = fallback.nextVoice;
-              onUpdatePreferences({
-                ttsEnginePreference: 'auto',
-                ttsNeuralVoiceId: fallback.nextVoice.id,
-              });
-              setStatusNotice(fallback.userNotice);
-              await tryPlayWithOfflineVoice(fallback.nextVoice, false);
-              return;
-            }
-
-            activeEngineRef.current = 'web-speech';
-            activeVoiceSpecRef.current = null;
-            onUpdatePreferences({ ttsEnginePreference: 'web-speech' });
-            await fallbackToWebSpeech(fallback.userNotice);
+        try {
+          const { blobUrl } = await fetchSentenceAudioUrl(bufKey, textToSpeak, spec, utteranceId);
+          // Discard any audio returning for an older utteranceId / paused state
+          if (
+            playGenRef.current !== gen ||
+            utteranceIdRef.current !== utteranceId ||
+            !isPlayingRef.current
+          ) {
+            return;
           }
-        };
 
-        await tryPlayWithOfflineVoice(currentVoiceSpec, true);
+          setIsBuffering(false);
+          prebufferUpcoming(index, session, spec, shouldDubToPtBr);
+          startKeepAliveAudio();
+
+          await backgroundAudioSession.playSegmentBlob({
+            blobUrl,
+            rate: rateRef.current,
+            revokePrevious: false,
+            onPlaying: () => {
+              if (utteranceIdRef.current !== utteranceId) return;
+              markSegmentActuallyStarted();
+            },
+            onEnded: () => {
+              if (utteranceIdRef.current !== utteranceId) return;
+              handleSentenceFinished();
+            },
+            onError: () => {
+              if (
+                playGenRef.current !== gen ||
+                utteranceIdRef.current !== utteranceId ||
+                !isPlayingRef.current
+              ) {
+                return;
+              }
+              const errDecision = resolveFallbackVoiceAfterError({
+                failedEngine: spec.engine,
+                installedPackIds: installedPackIdsRef.current,
+                voiceShortName: spec.shortName,
+              });
+              pauseInternal(errDecision.userNotice);
+            },
+          });
+        } catch (err) {
+          if (
+            playGenRef.current !== gen ||
+            utteranceIdRef.current !== utteranceId ||
+            !isPlayingRef.current
+          ) {
+            return;
+          }
+          const errCode = (err as Error & { code?: string })?.code;
+          if (errCode === 'STALE_UTTERANCE' || errCode === 'CANCELLED') {
+            return;
+          }
+          setIsBuffering(false);
+          const errDecision = resolveFallbackVoiceAfterError({
+            failedEngine: spec.engine,
+            installedPackIds: installedPackIdsRef.current,
+            voiceShortName: spec.shortName,
+          });
+          pauseInternal(errDecision.userNotice);
+        }
         return;
       }
 
+      // Native Device Voice path — ONLY reached on Free plan OR when user explicitly chose native device voice
       await fallbackToWebSpeech();
     },
     [
@@ -1400,7 +1476,9 @@ export function TTSProvider({
       onUpdatePreferences,
       openPlusLimitModal,
       pauseInternal,
+      plusVoiceAccess.allowed,
       prebufferUpcoming,
+      refreshInstalledVoicePacks,
       resolveSpokenText,
       speakChunksWithWebSpeech,
       startKeepAliveAudio,
@@ -1480,10 +1558,14 @@ export function TTSProvider({
         currentSentenceIndexRef.current = restoredIdx;
         setCurrentSentenceIndex(restoredIdx);
 
-        // Manual page turn (forward or backward) while narrating: immediately stop previous page speech and read new page
+        // Manual page turn (forward or backward) while narrating: immediately cancel worker batch, stop audio, clear queue, stop AndroidTTS, and read new page
         if (isPlayingRef.current) {
+          utteranceIdRef.current += 1;
+          cancelPendingWorkerSynthesis(utteranceIdRef.current);
+          clearNeuralBuffer();
           cancelSpeechOnly();
-          if (activeEngineRef.current === 'neural-offline' && audioRef.current) {
+          backgroundAudioSession.stopPlaybackAudio();
+          if (audioRef.current) {
             audioRef.current.onended = null;
             audioRef.current.onerror = null;
             audioRef.current.pause();
@@ -1688,13 +1770,17 @@ export function TTSProvider({
     (voiceId: string) => {
       const spec = resolveOfflineVoiceSpec(voiceId);
       if (!spec) return;
-      if (!installedPackIdsRef.current.includes(spec.packId)) return;
-      if (spec.engine === 'kokoro' && !plusVoiceAccess.allowed) return;
+      if (spec.requiredPlan === 'plus' && !plusVoiceAccess.allowed) return;
+      if (spec.requiredPlan === 'basic' && !piperVoiceAccess.allowed) return;
 
+      enginePreferenceRef.current = 'neural-offline';
+      preferredOfflineVoiceIdRef.current = spec.id;
       onUpdatePreferences({
-        ttsEnginePreference: 'auto',
+        ttsEnginePreference: 'neural-offline',
         ttsNeuralVoiceId: spec.id,
       });
+      utteranceIdRef.current += 1;
+      cancelPendingWorkerSynthesis(utteranceIdRef.current);
       clearNeuralBuffer();
       activeEngineRef.current = 'neural-offline';
       activeVoiceSpecRef.current = spec;
@@ -1707,7 +1793,13 @@ export function TTSProvider({
         }, 0);
       }
     },
-    [clearNeuralBuffer, onUpdatePreferences, plusVoiceAccess.allowed, speakSentenceAt]
+    [
+      clearNeuralBuffer,
+      onUpdatePreferences,
+      piperVoiceAccess.allowed,
+      plusVoiceAccess.allowed,
+      speakSentenceAt,
+    ]
   );
 
   const selectNeuralVoice = selectOfflineVoice;
@@ -1748,10 +1840,17 @@ export function TTSProvider({
               ? activeVoiceSpecRef.current
               : null;
 
+      const isExplicitOfflineRequest =
+        overrideTargetId !== undefined && overrideTargetId !== 'device' && requestedSpec !== null;
+
+      const isAllowedForSpec =
+        requestedSpec !== null &&
+        (requestedSpec.engine === 'piper' ? piperVoiceAccess.allowed : plusVoiceAccess.allowed);
+
       const canTestOfflineSpec =
         requestedSpec !== null &&
-        installedPackIdsRef.current.includes(requestedSpec.packId) &&
-        (requestedSpec.engine !== 'kokoro' || plusVoiceAccess.allowed);
+        isAllowedForSpec &&
+        (isExplicitOfflineRequest || activeEngineRef.current === 'neural-offline');
 
       setTestingVoiceTargetId(canTestOfflineSpec && requestedSpec ? requestedSpec.id : 'device');
 
@@ -1867,11 +1966,36 @@ export function TTSProvider({
         runTestUtterance(false);
       };
 
+      // STRICT ENGINE PRIORITY: downloadable voices (Faber, Dora, Alex) NEVER fall back to AndroidTTS or speechSynthesis
       if (canTestOfflineSpec && requestedSpec) {
-        const testKey = `test:${requestedSpec.id}`;
+        const verified = await verifyVoicePackBytesIntegrity(requestedSpec.packId);
+        if (!verified.valid) {
+          void refreshInstalledVoicePacks();
+          finishTest();
+          setStatusNotice(
+            `Pacote de voz "${requestedSpec.shortName}" ainda não está baixado ou está incompleto. Baixe o pacote para ouvir a prévia.`
+          );
+          return;
+        }
+
+        const testUtteranceId = utteranceIdRef.current + 1;
+        utteranceIdRef.current = testUtteranceId;
+        const testKey = `test:${requestedSpec.id}:${testUtteranceId}`;
         try {
           setStatusNotice(`Preparando prévia de ${requestedSpec.displayName}...`);
-          const { blobUrl } = await fetchSentenceAudioUrl(testKey, sampleText, requestedSpec);
+          const { blobUrl } = await fetchSentenceAudioUrl(
+            testKey,
+            sampleText,
+            requestedSpec,
+            testUtteranceId
+          );
+          if (utteranceIdRef.current !== testUtteranceId) {
+            URL.revokeObjectURL(blobUrl);
+            bufferUrlsRef.current.delete(testKey);
+            sentenceBufferRef.current.delete(testKey);
+            finishTest();
+            return;
+          }
           const audio = audioRef.current;
           if (!audio) {
             throw new Error('Elemento de áudio indisponível.');
@@ -1890,19 +2014,31 @@ export function TTSProvider({
             URL.revokeObjectURL(blobUrl);
             bufferUrlsRef.current.delete(testKey);
             sentenceBufferRef.current.delete(testKey);
-            void runDeviceVoiceTest(
-              'Não foi possível usar esta voz agora; alternando para a voz padrão.'
+            finishTest();
+            setStatusNotice(
+              `Não foi possível reproduzir o pacote offline "${requestedSpec.shortName}". Verifique o download do pacote.`
             );
           };
           setStatusNotice(`Testando ${requestedSpec.displayName}.`);
           await audio.play();
           return;
-        } catch {
-          await runDeviceVoiceTest(
-            'Não foi possível usar esta voz agora; alternando para a voz padrão.'
+        } catch (err) {
+          finishTest();
+          setStatusNotice(
+            err instanceof Error && err.message
+              ? `Não foi possível testar "${requestedSpec.shortName}": ${err.message}`
+              : `Não foi possível testar o pacote offline "${requestedSpec.shortName}".`
           );
           return;
         }
+      }
+
+      if (isExplicitOfflineRequest && requestedSpec) {
+        finishTest();
+        setStatusNotice(
+          `A voz "${requestedSpec.shortName}" requer o plano compatível e o pacote baixado no aparelho.`
+        );
+        return;
       }
 
       await runDeviceVoiceTest();
@@ -1912,7 +2048,9 @@ export function TTSProvider({
       ensureVoicesReady,
       fetchSentenceAudioUrl,
       pauseInternal,
+      piperVoiceAccess.allowed,
       plusVoiceAccess.allowed,
+      refreshInstalledVoicePacks,
       unlockSpeechOnUserGesture,
     ]
   );
@@ -1986,11 +2124,47 @@ export function TTSProvider({
         });
       };
 
-      const activeSpec = activeVoiceSpecRef.current;
-      if (activeEngineRef.current === 'neural-offline' && activeSpec) {
-        const snippetKey = `snippet:${activeSpec.id}:${Date.now()}`;
-        void fetchSentenceAudioUrl(snippetKey, clean, activeSpec)
-          .then(({ blobUrl }) => {
+      const strictRoute = resolveStrictVoicePlaybackRoute({
+        activePlan,
+        enginePreference: enginePreferenceRef.current,
+        selectedOfflineVoiceId: preferredOfflineVoiceIdRef.current,
+        verifiedInstalledVoiceIds: installedPackIdsRef.current,
+        allowPlusVoices: plusVoiceAccess.allowed,
+      });
+
+      if (strictRoute.route === 'blocked-download-required') {
+        setStatusNotice(strictRoute.message);
+        return;
+      }
+
+      if (strictRoute.route === 'offline-worker') {
+        const activeSpec = strictRoute.voiceSpec;
+        const snippetUtteranceId = utteranceIdRef.current + 1;
+        utteranceIdRef.current = snippetUtteranceId;
+        const snippetKey = `snippet:${activeSpec.id}:${snippetUtteranceId}`;
+
+        void (async () => {
+          const verified = await verifyVoicePackBytesIntegrity(activeSpec.packId);
+          if (!verified.valid) {
+            void refreshInstalledVoicePacks();
+            setStatusNotice(
+              `Baixe o pacote da voz "${activeSpec.shortName}" para reproduzir trechos com esta voz offline.`
+            );
+            return;
+          }
+          try {
+            const { blobUrl } = await fetchSentenceAudioUrl(
+              snippetKey,
+              clean,
+              activeSpec,
+              snippetUtteranceId
+            );
+            if (utteranceIdRef.current !== snippetUtteranceId) {
+              URL.revokeObjectURL(blobUrl);
+              bufferUrlsRef.current.delete(snippetKey);
+              sentenceBufferRef.current.delete(snippetKey);
+              return;
+            }
             const audio = audioRef.current;
             if (!audio) throw new Error('Audio unavailable');
             audio.loop = false;
@@ -2002,22 +2176,28 @@ export function TTSProvider({
               bufferUrlsRef.current.delete(snippetKey);
               sentenceBufferRef.current.delete(snippetKey);
             };
-            return audio.play();
-          })
-          .catch(() => {
-            setStatusNotice('Não foi possível usar esta voz agora; alternando para a voz padrão.');
-            speakSnippetDevice();
-          });
+            await audio.play();
+          } catch {
+            // STRICT RULE: never fall back to AndroidTTS or speechSynthesis for downloadable packages
+            setStatusNotice(
+              `Não foi possível reproduzir o trecho com a voz "${activeSpec.shortName}". Verifique o pacote baixado.`
+            );
+          }
+        })();
         return;
       }
 
       speakSnippetDevice();
     },
     [
+      activePlan,
       cancelSpeechOnly,
       ensureVoicesReady,
       fetchSentenceAudioUrl,
       pauseInternal,
+      piperVoiceAccess.allowed,
+      plusVoiceAccess.allowed,
+      refreshInstalledVoicePacks,
       unlockSpeechOnUserGesture,
     ]
   );
@@ -2107,7 +2287,8 @@ export function TTSProvider({
   }, [isPlaying, preferences.keepScreenAwake]);
 
   const cancelVoicePackDownload = useCallback((packId: OfflineVoicePackId) => {
-    cancelOfficialVoicePackDownload(packId);
+    const canonical = normalizeDownloadableVoiceId(packId) ?? 'faber';
+    cancelOfficialVoicePackDownload(canonical);
     setInstallingVoiceId(null);
     setInstallProgress(0);
     setInstallDownloadedBytes(0);
@@ -2115,25 +2296,27 @@ export function TTSProvider({
     setInstallStatusLabel('');
   }, []);
 
-  // Offline voice pack management actions (Piper Faber & Kokoro Plus Dora/Alex)
+  // Offline voice pack management actions (independent verified downloads: faber, dora, alex)
   const installVoicePack = useCallback(
     async (packId: OfflineVoicePackId) => {
-      if (packId === 'piper-faber-ptbr' && !piperVoiceAccess.allowed) {
+      const canonical = normalizeDownloadableVoiceId(packId) ?? 'faber';
+      if (canonical === 'faber' && !piperVoiceAccess.allowed) {
         openPlusLimitModal('piper-voice');
         return;
       }
-      if (packId === 'kokoro-plus-ptbr' && !plusVoiceAccess.allowed) {
+      if ((canonical === 'dora' || canonical === 'alex') && !plusVoiceAccess.allowed) {
         openPlusLimitModal('kokoro-voice');
         return;
       }
       setVoicePackError(null);
-      setInstallingVoiceId(packId);
-      setInstallProgress(2);
+      setStatusNotice(null);
+      setInstallingVoiceId(canonical);
+      setInstallProgress(1);
       setInstallDownloadedBytes(0);
       setInstallTotalBytes(0);
       setInstallStatusLabel('Preparando download...');
       try {
-        const saved = await installOfficialVoicePack(packId, (ev) => {
+        const saved = await installOfficialVoicePack(canonical, (ev) => {
           setInstallProgress(ev.progress);
           setInstallDownloadedBytes(ev.downloadedBytes);
           setInstallTotalBytes(ev.totalBytes);
@@ -2145,35 +2328,40 @@ export function TTSProvider({
           const without = prev.filter((p) => p.id !== saved.id);
           return [saved, ...without];
         });
-        const defaultVoiceId =
-          packId === 'kokoro-plus-ptbr' ? 'kokoro-pf_dora' : 'piper-pt_BR-faber-medium';
+        const packDef = getOfflineVoicePackById(canonical);
+        const defaultVoiceId = packDef?.voices[0]?.id ?? 'piper-pt_BR-faber-medium';
+        enginePreferenceRef.current = 'neural-offline';
+        preferredOfflineVoiceIdRef.current = defaultVoiceId;
         onUpdatePreferences({
           ttsNeuralVoiceId: defaultVoiceId,
-          ttsEnginePreference: 'auto',
+          ttsEnginePreference: 'neural-offline',
         });
         onStorageChanged();
       } catch (err) {
+        // Re-verify persisted bytes so failed/corrupted downloads NEVER show "Baixado"
+        void refreshInstalledVoicePacks();
         if (err instanceof VoicePackDownloadError) {
           if (err.code === 'ABORTED') {
             setStatusNotice('Download cancelado.');
             return;
           }
           setVoicePackError({
-            packId,
+            packId: canonical,
             userMessage: err.userMessage,
             technicalDetails: err.technicalDetails,
+            httpStatus: err.httpStatus,
           });
           setStatusNotice(err.userMessage);
         } else {
           const msg = err instanceof Error ? err.message : String(err);
           setVoicePackError({
-            packId,
+            packId: canonical,
             userMessage:
-              'Não foi possível baixar este pacote agora. Verifique sua internet ou espaço livre; a voz padrão continua funcionando normalmente.',
+              'Falha ao baixar o pacote de voz. Verifique sua conexão e tente novamente.',
             technicalDetails: msg,
           });
           setStatusNotice(
-            'Não foi possível baixar este pacote agora. Verifique sua internet ou espaço livre; a voz padrão continua funcionando normalmente.'
+            'Falha ao baixar o pacote de voz. Verifique sua conexão e tente novamente.'
           );
         }
         throw err;
@@ -2191,14 +2379,16 @@ export function TTSProvider({
       openPlusLimitModal,
       piperVoiceAccess.allowed,
       plusVoiceAccess.allowed,
+      refreshInstalledVoicePacks,
     ]
   );
 
   const removeVoicePack = useCallback(
     async (packId: OfflineVoicePackId) => {
-      await removeOfficialVoicePack(packId);
+      const canonical = normalizeDownloadableVoiceId(packId) ?? 'faber';
+      await removeOfficialVoicePack(canonical);
       clearNeuralBuffer();
-      setInstalledVoicePacks((prev) => prev.filter((p) => p.id !== packId));
+      setInstalledVoicePacks((prev) => prev.filter((p) => p.id !== canonical));
       onStorageChanged();
     },
     [clearNeuralBuffer, onStorageChanged]
@@ -2229,6 +2419,7 @@ export function TTSProvider({
       voicePackError,
       clearVoicePackError: () => setVoicePackError(null),
       cancelVoicePackDownload,
+      refreshInstalledVoicePacks,
       testingVoiceTargetId,
       isPlaying,
       isBuffering,
@@ -2297,6 +2488,7 @@ export function TTSProvider({
       installStatusLabel,
       voicePackError,
       cancelVoicePackDownload,
+      refreshInstalledVoicePacks,
       testingVoiceTargetId,
       isPlaying,
       isBuffering,

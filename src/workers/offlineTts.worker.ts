@@ -1,10 +1,10 @@
 import { encodePcmFloat32ToWav } from '../utils/wavGenerator';
 import {
   KOKORO_MODEL_ID,
-  KOKORO_PACK_ID,
-  PIPER_PACK_ID,
   computeDownloadPercent,
+  normalizeDownloadableVoiceId,
   sanitizeTextForOfflineSpeech,
+  type DownloadableVoiceId,
   type OfflineVoiceEngine,
   type OfflineVoicePackId,
 } from '../utils/offlineVoicePacks';
@@ -23,10 +23,15 @@ type WorkerRequest =
   | {
       type: 'SYNTHESIZE';
       requestId: string;
+      utteranceId: number;
       engine: OfflineVoiceEngine;
       modelVoiceId: string;
       text: string;
       speed?: number;
+    }
+  | {
+      type: 'CANCEL_BATCH';
+      minValidUtteranceId: number;
     }
   | {
       type: 'DISPOSE';
@@ -108,6 +113,7 @@ let piperInitPromise: Promise<PiperSession> | null = null;
 let kokoroInstance: KokoroInstance | null = null;
 let kokoroInitPromise: Promise<KokoroInstance> | null = null;
 let phonemizerFn: ((text: string, language?: string) => Promise<string[]>) | null = null;
+let minValidUtteranceId = 0;
 
 async function importRemoteEsm<T>(url: string): Promise<T> {
   return (await import(/* @vite-ignore */ url)) as T;
@@ -260,6 +266,7 @@ async function detectWebGpuAvailable(): Promise<boolean> {
 }
 
 async function prefetchKokoroVoiceEmbeddings(
+  voicesToFetch: readonly string[] = KOKORO_PT_VOICES,
   onStep?: (done: number, total: number) => void
 ): Promise<number> {
   let bytes = 0;
@@ -270,8 +277,8 @@ async function prefetchKokoroVoiceEmbeddings(
     cache = null;
   }
 
-  for (let i = 0; i < KOKORO_PT_VOICES.length; i += 1) {
-    const voiceKey = KOKORO_PT_VOICES[i];
+  for (let i = 0; i < voicesToFetch.length; i += 1) {
+    const voiceKey = voicesToFetch[i];
     const url = `${KOKORO_VOICE_BASE_URL}/${voiceKey}.bin`;
     let buffer: ArrayBuffer | null = null;
 
@@ -298,7 +305,7 @@ async function prefetchKokoroVoiceEmbeddings(
     }
 
     bytes += buffer.byteLength;
-    onStep?.(i + 1, KOKORO_PT_VOICES.length);
+    onStep?.(i + 1, voicesToFetch.length);
   }
 
   return bytes;
@@ -419,7 +426,10 @@ async function phonemizePortugueseForKokoro(text: string): Promise<string> {
   return resolved.join('').replace(/\s+/g, ' ').trim();
 }
 
-async function downloadKokoroPack(requestId: string): Promise<number> {
+async function downloadKokoroPack(
+  requestId: string,
+  canonicalVoice?: DownloadableVoiceId
+): Promise<number> {
   postProgress(requestId, 2, 'Preparando download...');
   let lastPct = 2;
 
@@ -430,8 +440,23 @@ async function downloadKokoroPack(requestId: string): Promise<number> {
     }
   });
 
-  postProgress(requestId, 92, 'Baixando vozes Dora e Alex...');
-  const voiceBytes = await prefetchKokoroVoiceEmbeddings((done, total) => {
+  const targetVoices =
+    canonicalVoice === 'dora'
+      ? ['pf_dora']
+      : canonicalVoice === 'alex'
+        ? ['pm_alex']
+        : KOKORO_PT_VOICES;
+
+  postProgress(
+    requestId,
+    92,
+    canonicalVoice === 'dora'
+      ? 'Preparando voz Dora...'
+      : canonicalVoice === 'alex'
+        ? 'Preparando voz Alex...'
+        : 'Baixando vozes Dora e Alex...'
+  );
+  const voiceBytes = await prefetchKokoroVoiceEmbeddings(targetVoices, (done, total) => {
     const pct = 92 + Math.round((done / total) * 7);
     postProgress(requestId, Math.min(99, pct), 'Salvando para uso offline...');
   });
@@ -440,23 +465,31 @@ async function downloadKokoroPack(requestId: string): Promise<number> {
   return totalBytes + voiceBytes;
 }
 
-async function removeKokoroPack(): Promise<void> {
-  kokoroInstance = null;
-  kokoroInitPromise = null;
+async function removeKokoroPack(canonicalVoice?: DownloadableVoiceId): Promise<void> {
+  if (!canonicalVoice) {
+    kokoroInstance = null;
+    kokoroInitPromise = null;
+  }
 
   try {
     if (typeof caches !== 'undefined') {
-      await caches.delete(KOKORO_VOICES_CACHE_NAME);
-      const cacheKeys = await caches.keys();
-      for (const cacheName of cacheKeys) {
-        if (!cacheName.toLowerCase().includes('transformers')) continue;
-        const cache = await caches.open(cacheName);
-        const requests = await cache.keys();
-        await Promise.all(
-          requests
-            .filter((req) => req.url.toLowerCase().includes('kokoro'))
-            .map((req) => cache.delete(req))
-        );
+      if (canonicalVoice === 'dora' || canonicalVoice === 'alex') {
+        const cache = await caches.open(KOKORO_VOICES_CACHE_NAME);
+        const voiceKey = canonicalVoice === 'dora' ? 'pf_dora' : 'pm_alex';
+        await cache.delete(`${KOKORO_VOICE_BASE_URL}/${voiceKey}.bin`);
+      } else {
+        await caches.delete(KOKORO_VOICES_CACHE_NAME);
+        const cacheKeys = await caches.keys();
+        for (const cacheName of cacheKeys) {
+          if (!cacheName.toLowerCase().includes('transformers')) continue;
+          const cache = await caches.open(cacheName);
+          const requests = await cache.keys();
+          await Promise.all(
+            requests
+              .filter((req) => req.url.toLowerCase().includes('kokoro'))
+              .map((req) => cache.delete(req))
+          );
+        }
       }
     }
   } catch {
@@ -506,13 +539,19 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
   const msg = event.data;
   if (!msg) return;
 
+  if (msg.type === 'CANCEL_BATCH') {
+    minValidUtteranceId = Math.max(minValidUtteranceId, msg.minValidUtteranceId);
+    return;
+  }
+
   if (msg.type === 'DOWNLOAD_PACK') {
     try {
+      const canonical = normalizeDownloadableVoiceId(msg.packId);
       const sizeBytes =
-        msg.packId === PIPER_PACK_ID
+        canonical === 'faber'
           ? await downloadPiperPack(msg.requestId)
-          : msg.packId === KOKORO_PACK_ID
-            ? await downloadKokoroPack(msg.requestId)
+          : canonical === 'dora' || canonical === 'alex'
+            ? await downloadKokoroPack(msg.requestId, canonical)
             : 0;
 
       self.postMessage({
@@ -537,10 +576,11 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
 
   if (msg.type === 'REMOVE_PACK') {
     try {
-      if (msg.packId === PIPER_PACK_ID) {
+      const canonical = normalizeDownloadableVoiceId(msg.packId);
+      if (canonical === 'faber') {
         await removePiperPack();
-      } else if (msg.packId === KOKORO_PACK_ID) {
-        await removeKokoroPack();
+      } else if (canonical === 'dora' || canonical === 'alex') {
+        await removeKokoroPack(canonical);
       }
       self.postMessage({
         type: 'PACK_REMOVED',
@@ -560,6 +600,18 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
   }
 
   if (msg.type === 'SYNTHESIZE') {
+    // Discard stale/cancelled utterance before starting expensive synthesis
+    if (msg.utteranceId < minValidUtteranceId) {
+      self.postMessage({
+        type: 'ERROR',
+        requestId: msg.requestId,
+        utteranceId: msg.utteranceId,
+        code: 'STALE_UTTERANCE',
+        message: 'Síntese descartada por troca de frase ou pausa.',
+      });
+      return;
+    }
+
     try {
       const wavBuffer = await synthesizeSentence(
         msg.engine,
@@ -567,10 +619,24 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
         msg.text,
         msg.speed ?? 1.0
       );
+
+      // Re-check after async synthesis so stale audio is never posted back
+      if (msg.utteranceId < minValidUtteranceId) {
+        self.postMessage({
+          type: 'ERROR',
+          requestId: msg.requestId,
+          utteranceId: msg.utteranceId,
+          code: 'STALE_UTTERANCE',
+          message: 'Áudio descartado por troca de frase ou pausa.',
+        });
+        return;
+      }
+
       self.postMessage(
         {
           type: 'AUDIO',
           requestId: msg.requestId,
+          utteranceId: msg.utteranceId,
           wavBuffer,
           mimeType: 'audio/wav',
         },
@@ -580,6 +646,7 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
       self.postMessage({
         type: 'ERROR',
         requestId: msg.requestId,
+        utteranceId: msg.utteranceId,
         code: classifyErrorCode(err),
         message:
           err instanceof Error ? err.message : 'Falha ao gerar áudio offline nesta frase.',

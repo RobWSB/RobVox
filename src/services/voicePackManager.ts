@@ -4,13 +4,13 @@
  * Produzido em: Dezembro de 2026
  * Copyright (c) 2026 Robert Wagner Santos Barbosa. Todos os direitos reservados.
  *
- * Offline Voice Pack Manager (Piper / Faber & Kokoro / Dora & Alex):
- * - Streams large `.onnx` / `.json` / `.bin` binaries directly to Cache Storage
- *   (`robvox-voice-models-v1`) via `fetch(..., { mode: 'cors', redirect: 'follow', signal })`
- *   + `response.body.getReader()` (NEVER runs AES-GCM RAM encryption on voice models).
- * - Pre-flight connectivity & storage quota checks.
- * - Real byte progress (`downloadedBytes`, `totalBytes`, `percent`) + `AbortController` cancel.
- * - Post-download cache integrity verification & structured technical diagnostics.
+ * Verified Per-Voice Offline Pack Manager (Faber, Dora, Alex):
+ * - Separate model registry & independent download/storage/verification per voice (`faber`, `dora`, `alex`).
+ * - Real `fetch(..., { mode: 'cors', redirect: 'follow', signal })` checking `response.ok` and real HTTP status.
+ * - Strict minimum byte validation (> 100 KB for binary voice/model files; JSON validity for config files).
+ * - Persists bytes to Cache Storage (`robvox-voice-models-v1`) and re-reads/verifies persisted bytes
+ *   BEFORE marking a voice as "Baixado".
+ * - On app launch or tab/visibility change, re-verifies persisted bytes for every voice before reporting "Baixado".
  */
 
 import {
@@ -27,16 +27,18 @@ import {
   VOICE_MODELS_CACHE_NAME,
 } from './platform/webAdapters';
 import {
-  KOKORO_MODEL_ID,
-  KOKORO_PACK_ID,
-  PIPER_PACK_ID,
-  getOfflineVoicePackById,
+  ALL_OFFLINE_VOICES,
+  MIN_VALID_VOICE_BYTES,
+  normalizeDownloadableVoiceId,
+  resolveOfflineVoiceSpec,
+  type DownloadableVoiceId,
   type OfflineVoicePackId,
+  type VoiceAssetSpec,
 } from '../utils/offlineVoicePacks';
 import { recordSanitizedAppError } from './supportService';
 import type { VoicePackRecord } from '../types/robvox';
 
-const VALID_PACK_IDS = new Set<string>([PIPER_PACK_ID, KOKORO_PACK_ID]);
+const VALID_CANONICAL_IDS = new Set<DownloadableVoiceId>(['faber', 'dora', 'alex']);
 
 export interface VoicePackDownloadProgress {
   progress: number;
@@ -48,76 +50,41 @@ export interface VoicePackDownloadProgress {
 export class VoicePackDownloadError extends Error {
   readonly userMessage: string;
   readonly technicalDetails: string;
-  readonly code: 'OFFLINE' | 'STORAGE_LOW' | 'ABORTED' | 'NETWORK' | 'INTEGRITY' | 'UNKNOWN';
+  readonly httpStatus?: number;
+  readonly code:
+    | 'OFFLINE'
+    | 'STORAGE_LOW'
+    | 'ABORTED'
+    | 'HTTP_ERROR'
+    | 'CORS_OR_NETWORK'
+    | 'INVALID_FILE'
+    | 'INTEGRITY'
+    | 'UNKNOWN';
 
   constructor(params: {
     userMessage: string;
     technicalDetails: string;
-    code: 'OFFLINE' | 'STORAGE_LOW' | 'ABORTED' | 'NETWORK' | 'INTEGRITY' | 'UNKNOWN';
+    httpStatus?: number;
+    code:
+      | 'OFFLINE'
+      | 'STORAGE_LOW'
+      | 'ABORTED'
+      | 'HTTP_ERROR'
+      | 'CORS_OR_NETWORK'
+      | 'INVALID_FILE'
+      | 'INTEGRITY'
+      | 'UNKNOWN';
   }) {
     super(params.userMessage);
     this.name = 'VoicePackDownloadError';
     this.userMessage = params.userMessage;
     this.technicalDetails = params.technicalDetails;
+    this.httpStatus = params.httpStatus;
     this.code = params.code;
   }
 }
 
-interface VoiceModelAssetSpec {
-  label: string;
-  url: string;
-  fallbackUrls?: string[];
-  contentType: string;
-  estimatedBytes: number;
-}
-
-export const PIPER_FABER_ASSETS: readonly VoiceModelAssetSpec[] = [
-  {
-    label: 'Configuração Faber',
-    url: 'https://huggingface.co/rhasspy/piper-voices/resolve/main/pt/pt_BR/faber/medium/pt_BR-faber-medium.onnx.json',
-    contentType: 'application/json',
-    estimatedBytes: 12 * 1024,
-  },
-  {
-    label: 'Modelo de Voz Faber',
-    url: 'https://huggingface.co/rhasspy/piper-voices/resolve/main/pt/pt_BR/faber/medium/pt_BR-faber-medium.onnx',
-    contentType: 'application/octet-stream',
-    estimatedBytes: 63 * 1024 * 1024,
-  },
-];
-
-export const KOKORO_PLUS_ASSETS: readonly VoiceModelAssetSpec[] = [
-  {
-    label: 'Configuração Kokoro',
-    url: `https://huggingface.co/${KOKORO_MODEL_ID}/resolve/main/config.json`,
-    contentType: 'application/json',
-    estimatedBytes: 8 * 1024,
-  },
-  {
-    label: 'Voz Dora (PT-BR)',
-    url: `https://huggingface.co/${KOKORO_MODEL_ID}/resolve/main/voices/pf_dora.bin`,
-    contentType: 'application/octet-stream',
-    estimatedBytes: 524 * 1024,
-  },
-  {
-    label: 'Voz Alex (PT-BR)',
-    url: `https://huggingface.co/${KOKORO_MODEL_ID}/resolve/main/voices/pm_alex.bin`,
-    contentType: 'application/octet-stream',
-    estimatedBytes: 524 * 1024,
-  },
-  {
-    label: 'Modelo Expressivo Kokoro (quantizado)',
-    url: `https://huggingface.co/${KOKORO_MODEL_ID}/resolve/main/onnx/model_quantized.onnx`,
-    fallbackUrls: [
-      `https://huggingface.co/${KOKORO_MODEL_ID}/resolve/main/onnx/model_q8f16.onnx`,
-      `https://huggingface.co/${KOKORO_MODEL_ID}/resolve/main/onnx/model_q4.onnx`,
-    ],
-    contentType: 'application/octet-stream',
-    estimatedBytes: 92 * 1024 * 1024,
-  },
-];
-
-const activeAbortControllers = new Map<OfflineVoicePackId, AbortController>();
+const activeAbortControllers = new Map<DownloadableVoiceId, AbortController>();
 
 export function formatMegabytes(bytes: number): string {
   const mb = Math.max(0, bytes) / (1024 * 1024);
@@ -135,25 +102,70 @@ export function formatVoiceDownloadProgressLabel(
 }
 
 export function cancelOfficialVoicePackDownload(packId: OfflineVoicePackId): boolean {
-  const controller = activeAbortControllers.get(packId);
+  const canonical = normalizeDownloadableVoiceId(packId);
+  if (!canonical) return false;
+  const controller = activeAbortControllers.get(canonical);
   if (!controller) return false;
   controller.abort();
-  activeAbortControllers.delete(packId);
+  activeAbortControllers.delete(canonical);
   return true;
 }
 
-function getAssetsForPack(packId: OfflineVoicePackId): readonly VoiceModelAssetSpec[] {
-  return packId === PIPER_PACK_ID ? PIPER_FABER_ASSETS : KOKORO_PLUS_ASSETS;
+function getAssetsForVoice(voiceId: DownloadableVoiceId): readonly VoiceAssetSpec[] {
+  const spec = resolveOfflineVoiceSpec(voiceId);
+  return spec ? spec.assets : [];
+}
+
+/**
+ * Validates that a downloaded buffer genuinely matches the asset constraints:
+ * - Binary voice/model assets MUST exceed 100 KB (`minValidBytes`).
+ * - JSON config assets MUST parse cleanly as valid JSON (never an HTML 404/error page).
+ */
+function validateAssetBuffer(asset: VoiceAssetSpec, buffer: ArrayBuffer): { ok: boolean; reason?: string } {
+  if (buffer.byteLength < asset.minValidBytes) {
+    const kb = (buffer.byteLength / 1024).toFixed(1);
+    const minKb = Math.round(asset.minValidBytes / 1024);
+    return {
+      ok: false,
+      reason: `Arquivo inválido para ${asset.label}: tamanho recebido ${kb} KB (mínimo exigido: ${minKb} KB).`,
+    };
+  }
+
+  if (asset.contentType === 'application/json') {
+    try {
+      const text = new TextDecoder().decode(buffer);
+      JSON.parse(text);
+    } catch {
+      return {
+        ok: false,
+        reason: `Arquivo de configuração inválido (JSON corrompido) em ${asset.label}.`,
+      };
+    }
+  } else {
+    // Guard against HTML error pages disguised as 200 OK binary files
+    const headBytes = new Uint8Array(buffer.slice(0, 64));
+    const headText = new TextDecoder().decode(headBytes).trim().toLowerCase();
+    if (headText.startsWith('<!doctype html') || headText.startsWith('<html')) {
+      return {
+        ok: false,
+        reason: `Servidor retornou página HTML em vez de binário de voz para ${asset.label}.`,
+      };
+    }
+  }
+
+  return { ok: true };
 }
 
 async function fetchAndStreamAssetToCache(params: {
-  asset: VoiceModelAssetSpec;
+  asset: VoiceAssetSpec;
   signal: AbortSignal;
   onBytesDelta: (deltaBytes: number, resolvedTotalBytes?: number) => void;
 }): Promise<{ urlUsed: string; byteLength: number }> {
   const storageAdapter = getPlatformAdapters().voiceModelStorage;
   const candidateUrls = [params.asset.url, ...(params.asset.fallbackUrls ?? [])];
   const attemptErrors: string[] = [];
+  let lastHttpStatus: number | undefined;
+  let lastInvalidReason: string | undefined;
 
   for (const candidateUrl of candidateUrls) {
     if (params.signal.aborted) {
@@ -164,11 +176,12 @@ async function fetchAndStreamAssetToCache(params: {
       });
     }
 
-    // Reuse already-cached intact asset if present
+    // Reuse already-cached asset ONLY if its stored bytes pass strict size/format validation
     const cached = await storageAdapter.getModelAsset(candidateUrl);
     if (cached) {
       const existingBuf = await cached.arrayBuffer();
-      if (existingBuf.byteLength > 0) {
+      const valid = validateAssetBuffer(params.asset, existingBuf);
+      if (valid.ok) {
         params.onBytesDelta(existingBuf.byteLength, existingBuf.byteLength);
         return { urlUsed: candidateUrl, byteLength: existingBuf.byteLength };
       }
@@ -184,7 +197,9 @@ async function fetchAndStreamAssetToCache(params: {
       });
 
       if (!response.ok) {
-        attemptErrors.push(`HTTP ${response.status} (${response.statusText || 'erro'}) em ${candidateUrl}`);
+        lastHttpStatus = response.status;
+        const statusDesc = `HTTP ${response.status}${response.statusText ? ` ${response.statusText}` : ''}`;
+        attemptErrors.push(`${statusDesc} em ${candidateUrl}`);
         continue;
       }
 
@@ -193,41 +208,45 @@ async function fetchAndStreamAssetToCache(params: {
       const reportedTotal =
         Number.isFinite(parsedTotal) && parsedTotal > 0 ? parsedTotal : params.asset.estimatedBytes;
 
+      let combinedBuffer: ArrayBuffer;
+
       if (!response.body) {
-        const buffer = await response.arrayBuffer();
-        params.onBytesDelta(buffer.byteLength, buffer.byteLength);
-        await storageAdapter.saveModelAsset(candidateUrl, buffer, params.asset.contentType);
-        return { urlUsed: candidateUrl, byteLength: buffer.byteLength };
-      }
+        combinedBuffer = await response.arrayBuffer();
+        params.onBytesDelta(combinedBuffer.byteLength, combinedBuffer.byteLength);
+      } else {
+        const reader = response.body.getReader();
+        const chunks: Uint8Array[] = [];
+        let received = 0;
 
-      const reader = response.body.getReader();
-      const chunks: Uint8Array[] = [];
-      let received = 0;
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        if (value && value.byteLength > 0) {
-          chunks.push(value);
-          received += value.byteLength;
-          params.onBytesDelta(value.byteLength, reportedTotal);
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (value && value.byteLength > 0) {
+            chunks.push(value);
+            received += value.byteLength;
+            params.onBytesDelta(value.byteLength, reportedTotal);
+          }
         }
+
+        const combined = new Uint8Array(received);
+        let offset = 0;
+        for (const chunk of chunks) {
+          combined.set(chunk, offset);
+          offset += chunk.byteLength;
+        }
+        combinedBuffer = combined.buffer;
       }
 
-      if (received <= 0) {
-        attemptErrors.push(`Resposta vazia (0 bytes) em ${candidateUrl}`);
+      // Strict byte & content validation BEFORE persisting to Cache Storage
+      const validation = validateAssetBuffer(params.asset, combinedBuffer);
+      if (!validation.ok) {
+        lastInvalidReason = validation.reason;
+        attemptErrors.push(`${validation.reason} (${candidateUrl})`);
         continue;
       }
 
-      const combined = new Uint8Array(received);
-      let offset = 0;
-      for (const chunk of chunks) {
-        combined.set(chunk, offset);
-        offset += chunk.byteLength;
-      }
-
-      await storageAdapter.saveModelAsset(candidateUrl, combined.buffer, params.asset.contentType);
-      return { urlUsed: candidateUrl, byteLength: combined.byteLength };
+      await storageAdapter.saveModelAsset(candidateUrl, combinedBuffer, params.asset.contentType);
+      return { urlUsed: candidateUrl, byteLength: combinedBuffer.byteLength };
     } catch (err) {
       if (params.signal.aborted || (err instanceof DOMException && err.name === 'AbortError')) {
         throw new VoicePackDownloadError({
@@ -237,80 +256,202 @@ async function fetchAndStreamAssetToCache(params: {
         });
       }
       const msg = err instanceof Error ? err.message : String(err);
-      attemptErrors.push(`${msg} em ${candidateUrl}`);
+      attemptErrors.push(`Erro de rede/CORS (${msg}) em ${candidateUrl}`);
     }
   }
 
+  if (lastInvalidReason && !lastHttpStatus) {
+    throw new VoicePackDownloadError({
+      code: 'INVALID_FILE',
+      userMessage: lastInvalidReason,
+      technicalDetails: `Validação falhou para ${params.asset.label}:\n${attemptErrors.join('\n')}`,
+    });
+  }
+
+  if (lastHttpStatus) {
+    throw new VoicePackDownloadError({
+      code: 'HTTP_ERROR',
+      httpStatus: lastHttpStatus,
+      userMessage: `Falha ao baixar ${params.asset.label} (HTTP ${lastHttpStatus}). O pacote não foi marcado como baixado.`,
+      technicalDetails: `HTTP ${lastHttpStatus} em ${params.asset.label}:\n${attemptErrors.join('\n')}`,
+    });
+  }
+
   throw new VoicePackDownloadError({
-    code: 'NETWORK',
-    userMessage:
-      'Não foi possível baixar os arquivos de voz agora. Verifique sua conexão ou tente novamente em instantes.',
+    code: 'CORS_OR_NETWORK',
+    userMessage: `Falha de rede ou CORS ao baixar ${params.asset.label}. Verifique sua conexão e tente novamente.`,
     technicalDetails: `Falha ao baixar ${params.asset.label}:\n${attemptErrors.join('\n')}`,
   });
 }
 
-async function cleanupPartialVoiceAssets(packId: OfflineVoicePackId): Promise<void> {
+async function cleanupExclusiveVoiceAssets(
+  voiceId: DownloadableVoiceId,
+  otherInstalledVoices: ReadonlySet<DownloadableVoiceId>
+): Promise<void> {
   const storageAdapter = getPlatformAdapters().voiceModelStorage;
-  const prefixes =
-    packId === PIPER_PACK_ID
-      ? ['pt_br-faber-medium', 'piper-voices']
-      : ['kokoro-82m', 'pf_dora.bin', 'pm_alex.bin'];
-  await storageAdapter.removeModelAssetsByPrefix(prefixes);
+  const assets = getAssetsForVoice(voiceId);
+  const prefixesToRemove: string[] = [];
+
+  for (const asset of assets) {
+    if (asset.exclusiveToVoice) {
+      prefixesToRemove.push(asset.url);
+      if (asset.fallbackUrls) {
+        prefixesToRemove.push(...asset.fallbackUrls);
+      }
+      continue;
+    }
+
+    // Shared Kokoro ONNX/config is removed ONLY when no other Kokoro voice remains installed
+    const isUsedByOther = ALL_OFFLINE_VOICES.some(
+      (other) =>
+        other.canonicalId !== voiceId &&
+        otherInstalledVoices.has(other.canonicalId) &&
+        other.assets.some((a) => a.url === asset.url)
+    );
+    if (!isUsedByOther) {
+      prefixesToRemove.push(asset.url);
+      if (asset.fallbackUrls) {
+        prefixesToRemove.push(...asset.fallbackUrls);
+      }
+    }
+  }
+
+  if (prefixesToRemove.length > 0) {
+    await storageAdapter.removeModelAssetsByPrefix(prefixesToRemove);
+  }
 }
 
 /**
- * Loads installed official RobVox voice packs and transparently removes any
- * obsolete synthetic records from older builds.
+ * Verifies that every required asset for a specific voice (`faber`, `dora`, `alex`)
+ * is genuinely persisted in Cache Storage AND exceeds minimum valid byte size (> 100 KB for binaries).
+ */
+export async function verifyVoicePackBytesIntegrity(
+  packId: OfflineVoicePackId
+): Promise<{ valid: boolean; totalVerifiedBytes: number; missingLabel?: string }> {
+  const canonical = normalizeDownloadableVoiceId(packId);
+  if (!canonical) {
+    return { valid: false, totalVerifiedBytes: 0, missingLabel: 'Pacote desconhecido' };
+  }
+
+  const storageAdapter = getPlatformAdapters().voiceModelStorage;
+  const assets = getAssetsForVoice(canonical);
+  if (assets.length === 0) {
+    return { valid: false, totalVerifiedBytes: 0, missingLabel: 'Sem arquivos declarados' };
+  }
+
+  let totalVerifiedBytes = 0;
+
+  for (const asset of assets) {
+    const candidates = [asset.url, ...(asset.fallbackUrls ?? [])];
+    let matchedValidBytes = 0;
+
+    for (const url of candidates) {
+      try {
+        const cachedResp = await storageAdapter.getModelAsset(url);
+        if (!cachedResp) continue;
+        const buf = await cachedResp.arrayBuffer();
+        const check = validateAssetBuffer(asset, buf);
+        if (check.ok) {
+          matchedValidBytes = buf.byteLength;
+          break;
+        }
+      } catch {
+        // Treat unreadable cache entries as invalid
+      }
+    }
+
+    if (matchedValidBytes <= 0) {
+      return { valid: false, totalVerifiedBytes, missingLabel: asset.label };
+    }
+
+    totalVerifiedBytes += matchedValidBytes;
+  }
+
+  if (totalVerifiedBytes <= MIN_VALID_VOICE_BYTES) {
+    return {
+      valid: false,
+      totalVerifiedBytes,
+      missingLabel: 'Tamanho total abaixo de 100 KB',
+    };
+  }
+
+  return { valid: true, totalVerifiedBytes };
+}
+
+export async function verifyVoicePackIntegrity(packId: OfflineVoicePackId): Promise<boolean> {
+  const check = await verifyVoicePackBytesIntegrity(packId);
+  return check.valid;
+}
+
+/**
+ * Loads installed official RobVox voice packs AND actively verifies that the actual binary bytes
+ * (> 100 KB) of each voice (`faber`, `dora`, `alex`) are still present in Cache Storage.
+ * Any record whose bytes were evicted or missing is pruned so the UI never shows a false "Baixado".
  */
 export async function getInstalledOfficialVoicePacks(): Promise<VoicePackRecord[]> {
   const all = await getAllVoicePacks();
-  const valid: VoicePackRecord[] = [];
-  const legacyToRemove: string[] = [];
+  const validRecords: VoicePackRecord[] = [];
+  const invalidIdsToRemove: string[] = [];
+  const seenCanonical = new Set<DownloadableVoiceId>();
 
   for (const pack of all) {
-    if (VALID_PACK_IDS.has(pack.id)) {
-      valid.push(pack);
-    } else {
-      legacyToRemove.push(pack.id);
+    const canonical = normalizeDownloadableVoiceId(pack.id);
+    if (!canonical || !VALID_CANONICAL_IDS.has(canonical)) {
+      invalidIdsToRemove.push(pack.id);
+      continue;
     }
-  }
 
-  if (legacyToRemove.length > 0) {
-    await Promise.all(legacyToRemove.map((id) => deleteVoicePack(id).catch(() => undefined)));
-  }
-
-  return valid;
-}
-
-/**
- * Verifies if the binary files for a downloaded voice pack are genuinely present in Cache Storage.
- */
-export async function verifyVoicePackIntegrity(packId: OfflineVoicePackId): Promise<boolean> {
-  const storageAdapter = getPlatformAdapters().voiceModelStorage;
-  const assets = getAssetsForPack(packId);
-  for (const asset of assets) {
-    const candidates = [asset.url, ...(asset.fallbackUrls ?? [])];
-    let found = false;
-    for (const url of candidates) {
-      if (await storageAdapter.hasModelAsset(url)) {
-        found = true;
-        break;
+    if (seenCanonical.has(canonical)) {
+      if (pack.id !== canonical) {
+        invalidIdsToRemove.push(pack.id);
       }
+      continue;
     }
-    if (!found) return false;
+
+    const integrity = await verifyVoicePackBytesIntegrity(canonical);
+    if (!integrity.valid) {
+      invalidIdsToRemove.push(pack.id);
+      continue;
+    }
+
+    seenCanonical.add(canonical);
+    const spec = resolveOfflineVoiceSpec(canonical)!;
+    const normalizedRecord: VoicePackRecord = {
+      ...pack,
+      id: canonical,
+      name: spec.displayName,
+      sizeBytes: integrity.totalVerifiedBytes,
+    };
+
+    // Migrate legacy ID record cleanly to canonical per-voice ID (`faber`, `dora`, `alex`)
+    if (pack.id !== canonical) {
+      invalidIdsToRemove.push(pack.id);
+      await saveVoicePack(normalizedRecord).catch(() => undefined);
+    }
+
+    validRecords.push(normalizedRecord);
   }
-  return true;
+
+  if (invalidIdsToRemove.length > 0) {
+    await Promise.all(invalidIdsToRemove.map((id) => deleteVoicePack(id).catch(() => undefined)));
+  }
+
+  return validRecords;
 }
 
 /**
- * Downloads, streams directly to `robvox-voice-models-v1`, validates integrity, and saves metadata.
+ * Downloads a single voice (`faber`, `dora`, `alex`), validates HTTP status & >100 KB binary size,
+ * persists bytes to Cache Storage (`robvox-voice-models-v1`), re-verifies persisted bytes, and ONLY
+ * THEN saves the VoicePackRecord metadata so it can be displayed as "Baixado".
  */
 export async function installOfficialVoicePack(
   packId: OfflineVoicePackId,
   onProgress?: (ev: VoicePackDownloadProgress) => void
 ): Promise<VoicePackRecord> {
-  const def = getOfflineVoicePackById(packId);
-  if (!def) {
+  const canonical = normalizeDownloadableVoiceId(packId);
+  const spec = canonical ? resolveOfflineVoiceSpec(canonical) : null;
+
+  if (!canonical || !spec) {
     throw new VoicePackDownloadError({
       code: 'UNKNOWN',
       userMessage: 'Pacote de voz não encontrado.',
@@ -322,14 +463,14 @@ export async function installOfficialVoicePack(
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     throw new VoicePackDownloadError({
       code: 'OFFLINE',
-      userMessage: 'Conecte-se à internet para baixar este pacote de voz offline.',
+      userMessage: 'Sem conexão com a internet para baixar este pacote de voz.',
       technicalDetails: 'Pre-flight check failed: navigator.onLine === false',
     });
   }
 
   // 2. Pre-flight storage quota check
   const storageAdapter = getPlatformAdapters().voiceModelStorage;
-  const requiredBytes = Math.round(def.approxBytes * 1.25);
+  const requiredBytes = Math.round(spec.approxBytes * 1.15);
   const estimate = await storageAdapter.estimateAvailableBytes();
   if (estimate && estimate.quotaBytes > 0 && estimate.availableBytes < requiredBytes) {
     throw new VoicePackDownloadError({
@@ -339,21 +480,20 @@ export async function installOfficialVoicePack(
     });
   }
 
-  // Cancel any stale controller for this pack
-  cancelOfficialVoicePackDownload(packId);
+  cancelOfficialVoicePackDownload(canonical);
   const controller = new AbortController();
-  activeAbortControllers.set(packId, controller);
+  activeAbortControllers.set(canonical, controller);
 
-  const assets = getAssetsForPack(packId);
+  const assets = spec.assets;
   const estimatedTotalBytes = assets.reduce((sum, item) => sum + item.estimatedBytes, 0);
   let downloadedBytes = 0;
   let dynamicTotalBytes = estimatedTotalBytes;
 
   onProgress?.({
-    progress: 2,
+    progress: 1,
     downloadedBytes: 0,
     totalBytes: dynamicTotalBytes,
-    statusLabel: `Preparando download (${formatMegabytes(dynamicTotalBytes)})...`,
+    statusLabel: `Iniciando download de ${spec.shortName}...`,
   });
 
   try {
@@ -374,14 +514,14 @@ export async function installOfficialVoicePack(
             );
           }
           const pct = Math.min(
-            90,
-            Math.max(3, Math.round((downloadedBytes / Math.max(1, dynamicTotalBytes)) * 90))
+            92,
+            Math.max(2, Math.round((downloadedBytes / Math.max(1, dynamicTotalBytes)) * 92))
           );
           onProgress?.({
             progress: pct,
             downloadedBytes,
             totalBytes: dynamicTotalBytes,
-            statusLabel: formatVoiceDownloadProgressLabel(downloadedBytes, dynamicTotalBytes),
+            statusLabel: `${spec.shortName} · ${formatVoiceDownloadProgressLabel(downloadedBytes, dynamicTotalBytes)}`,
           });
         },
       });
@@ -396,65 +536,72 @@ export async function installOfficialVoicePack(
       });
     }
 
-    // 3. Post-download integrity check
+    // 3. Mandatory post-write byte verification (> 100 KB) BEFORE marking as "Baixado"
     onProgress?.({
-      progress: 93,
+      progress: 95,
       downloadedBytes,
       totalBytes: Math.max(downloadedBytes, dynamicTotalBytes),
-      statusLabel: 'Verificando integridade dos arquivos...',
+      statusLabel: `Validando arquivos salvos de ${spec.shortName}...`,
     });
 
-    const intact = await verifyVoicePackIntegrity(packId);
-    if (!intact) {
-      await cleanupPartialVoiceAssets(packId);
+    const integrity = await verifyVoicePackBytesIntegrity(canonical);
+    if (!integrity.valid) {
+      const existing = await getAllVoicePacks().catch(() => []);
+      const otherSet = new Set<DownloadableVoiceId>(
+        existing
+          .map((p) => normalizeDownloadableVoiceId(p.id))
+          .filter((id): id is DownloadableVoiceId => Boolean(id && id !== canonical))
+      );
+      await cleanupExclusiveVoiceAssets(canonical, otherSet);
       throw new VoicePackDownloadError({
         code: 'INTEGRITY',
-        userMessage: 'O download foi interrompido antes de concluir. Tente baixar novamente.',
-        technicalDetails: `Integrity verification failed in cache ${VOICE_MODELS_CACHE_NAME} for ${packId}`,
+        userMessage: `Os bytes salvos de ${spec.shortName} não passaram na verificação (${integrity.missingLabel || 'arquivo incompleto'}). Tente baixar novamente.`,
+        technicalDetails: `Integrity verification failed in cache ${VOICE_MODELS_CACHE_NAME} for ${canonical} (${integrity.missingLabel || 'invalid'})`,
       });
     }
 
-    // 4. Best-effort worker cache warm-up so Piper/Kokoro runtime is immediately ready offline
+    // 4. Best-effort worker cache warm-up (bytes in robvox-voice-models-v1 are already validated)
     onProgress?.({
-      progress: 96,
-      downloadedBytes,
-      totalBytes: Math.max(downloadedBytes, dynamicTotalBytes),
-      statusLabel: 'Preparando voz para uso offline...',
+      progress: 98,
+      downloadedBytes: integrity.totalVerifiedBytes,
+      totalBytes: integrity.totalVerifiedBytes,
+      statusLabel: `Preparando ${spec.shortName} offline...`,
     });
 
     try {
-      await downloadPackInWorker(packId, (ev) => {
-        const mappedPct = Math.min(99, Math.max(96, 96 + Math.round((ev.progress / 100) * 3)));
+      await downloadPackInWorker(canonical, (ev) => {
+        const mappedPct = Math.min(99, Math.max(98, 98 + Math.round((ev.progress / 100) * 1)));
         onProgress?.({
           progress: mappedPct,
-          downloadedBytes,
-          totalBytes: Math.max(downloadedBytes, dynamicTotalBytes),
-          statusLabel: ev.statusLabel || 'Finalizando preparo offline...',
+          downloadedBytes: integrity.totalVerifiedBytes,
+          totalBytes: integrity.totalVerifiedBytes,
+          statusLabel: ev.statusLabel || `Finalizando ${spec.shortName}...`,
         });
       });
     } catch {
-      // Cached binaries in `robvox-voice-models-v1` remain intact; worker can initialize lazily on playback
+      // Verified binaries in `robvox-voice-models-v1` remain intact; worker loads lazily on play
     }
 
-    const totalSizeBytes = Math.max(downloadedBytes, def.approxBytes);
     const record: VoicePackRecord = {
-      id: def.id,
-      name: def.title,
+      id: canonical,
+      name: spec.displayName,
       language: 'pt-BR',
-      quality: def.engine === 'kokoro' ? 'alta' : 'media',
-      format: def.engine === 'kokoro' ? 'kokoro-web-cache' : 'piper-web-opfs',
-      sampleRate: def.engine === 'kokoro' ? 24000 : 22050,
-      pitchHz: def.engine === 'kokoro' ? 185 : 150,
-      timbre: def.engine === 'kokoro' ? 'warm' : 'clear',
-      sizeBytes: totalSizeBytes,
+      quality: spec.engine === 'kokoro' ? 'alta' : 'media',
+      format: spec.engine === 'kokoro' ? 'kokoro-web-cache' : 'piper-web-opfs',
+      sampleRate: spec.engine === 'kokoro' ? 24000 : 22050,
+      pitchHz: spec.engine === 'kokoro' ? 185 : 150,
+      timbre: spec.engine === 'kokoro' ? 'warm' : 'clear',
+      sizeBytes: integrity.totalVerifiedBytes,
       installedAt: Date.now(),
       modelBlob: new Blob([], { type: 'application/octet-stream' }),
       configJson: JSON.stringify({
-        engine: def.engine,
-        packId: def.id,
+        canonicalId: canonical,
+        modelId: spec.modelId,
+        modelVoiceId: spec.modelVoiceId,
+        engine: spec.engine,
         cacheName: VOICE_MODELS_CACHE_NAME,
+        verifiedBytes: integrity.totalVerifiedBytes,
         savedUrls,
-        voices: def.voices.map((v) => v.id),
       }),
     };
 
@@ -462,47 +609,62 @@ export async function installOfficialVoicePack(
 
     onProgress?.({
       progress: 100,
-      downloadedBytes: totalSizeBytes,
-      totalBytes: totalSizeBytes,
-      statusLabel: 'Pronto para uso offline',
+      downloadedBytes: integrity.totalVerifiedBytes,
+      totalBytes: integrity.totalVerifiedBytes,
+      statusLabel: `${spec.shortName} baixado e validado`,
     });
 
     return record;
   } catch (err) {
     if (err instanceof VoicePackDownloadError) {
       if (err.code === 'ABORTED') {
-        await cleanupPartialVoiceAssets(packId);
+        const existing = await getAllVoicePacks().catch(() => []);
+        const otherSet = new Set<DownloadableVoiceId>(
+          existing
+            .map((p) => normalizeDownloadableVoiceId(p.id))
+            .filter((id): id is DownloadableVoiceId => Boolean(id && id !== canonical))
+        );
+        await cleanupExclusiveVoiceAssets(canonical, otherSet);
       } else {
-        recordSanitizedAppError(`VoicePack(${packId}) ${err.code}: ${err.technicalDetails.slice(0, 120)}`);
+        recordSanitizedAppError(`VoicePack(${canonical}) ${err.code}: ${err.technicalDetails.slice(0, 120)}`);
       }
       throw err;
     }
 
     const rawMsg = err instanceof Error ? err.message : String(err);
-    recordSanitizedAppError(`VoicePack(${packId}) error: ${rawMsg.slice(0, 120)}`);
+    recordSanitizedAppError(`VoicePack(${canonical}) error: ${rawMsg.slice(0, 120)}`);
     throw new VoicePackDownloadError({
       code: 'UNKNOWN',
-      userMessage: 'Não foi possível concluir o download deste pacote de voz agora.',
+      userMessage: `Erro ao baixar ${spec.shortName}: ${rawMsg}`,
       technicalDetails: rawMsg,
     });
   } finally {
-    if (activeAbortControllers.get(packId) === controller) {
-      activeAbortControllers.delete(packId);
+    if (activeAbortControllers.get(canonical) === controller) {
+      activeAbortControllers.delete(canonical);
     }
   }
 }
 
 /**
- * Removes an installed offline voice pack completely from Cache Storage (`robvox-voice-models-v1`),
- * worker OPFS/caches, and IndexedDB metadata.
+ * Removes an installed voice (`faber`, `dora`, `alex`) from Cache Storage, worker cache, and IndexedDB.
  */
 export async function removeOfficialVoicePack(packId: OfflineVoicePackId): Promise<void> {
-  cancelOfficialVoicePackDownload(packId);
-  await cleanupPartialVoiceAssets(packId);
+  const canonical = normalizeDownloadableVoiceId(packId);
+  if (!canonical) return;
+
+  cancelOfficialVoicePackDownload(canonical);
+  const existing = await getAllVoicePacks().catch(() => []);
+  const otherSet = new Set<DownloadableVoiceId>(
+    existing
+      .map((p) => normalizeDownloadableVoiceId(p.id))
+      .filter((id): id is DownloadableVoiceId => Boolean(id && id !== canonical))
+  );
+
+  await cleanupExclusiveVoiceAssets(canonical, otherSet);
   try {
-    await removePackInWorker(packId);
+    await removePackInWorker(canonical);
   } catch {
     // Still delete local metadata cleanly
   }
-  await deleteVoicePack(packId);
+  await deleteVoicePack(canonical);
 }

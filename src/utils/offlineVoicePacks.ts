@@ -1,23 +1,59 @@
+/**
+ * RobVox — Aplicativo de Leitura e Narração
+ * Autor, Programador e Proprietário: Robert Wagner Santos Barbosa
+ * Produzido em: Dezembro de 2026
+ * Copyright (c) 2026 Robert Wagner Santos Barbosa. Todos os direitos reservados.
+ */
+
 export type OfflineVoiceEngine = 'piper' | 'kokoro';
 
 export type VoiceTierId = 'device' | 'piper' | 'kokoro';
 
-export type OfflineVoicePackId = 'piper-faber-ptbr' | 'kokoro-plus-ptbr';
+/**
+ * Canonical per-voice downloadable package IDs.
+ * Legacy aggregate IDs (`piper-faber-ptbr`, `kokoro-plus-ptbr`) are mapped transparently.
+ */
+export type DownloadableVoiceId = 'faber' | 'dora' | 'alex';
+
+export type OfflineVoicePackId = DownloadableVoiceId | 'piper-faber-ptbr' | 'kokoro-plus-ptbr';
+
+export const MIN_VALID_VOICE_BYTES = 100 * 1024; // 100 KB minimum real binary validation
+
+export interface VoiceAssetSpec {
+  id: string;
+  label: string;
+  url: string;
+  fallbackUrls?: readonly string[];
+  contentType: string;
+  estimatedBytes: number;
+  /** Minimum valid byte size for this asset (>100KB for model/voice binaries). */
+  minValidBytes: number;
+  /** True when this asset is strictly unique to this voice (never shared across voices). */
+  exclusiveToVoice: boolean;
+}
 
 export interface OfflineVoiceSpec {
   id: string;
-  packId: OfflineVoicePackId;
+  canonicalId: DownloadableVoiceId;
+  packId: DownloadableVoiceId;
+  legacyPackId: 'piper-faber-ptbr' | 'kokoro-plus-ptbr';
   engine: OfflineVoiceEngine;
+  modelId: string;
   modelVoiceId: string;
   displayName: string;
   shortName: string;
   gender: 'female' | 'male';
   language: 'pt-BR';
   description: string;
+  requiredPlan: 'basic' | 'plus';
+  sizeLabel: string;
+  approxBytes: number;
+  requiresConfirm: boolean;
+  assets: readonly VoiceAssetSpec[];
 }
 
 export interface OfflineVoicePackDefinition {
-  id: OfflineVoicePackId;
+  id: DownloadableVoiceId;
   engine: OfflineVoiceEngine;
   title: string;
   subtitle: string;
@@ -33,95 +69,239 @@ export const PIPER_FABER_VOICE_ID = 'piper-pt_BR-faber-medium' as const;
 export const KOKORO_DORA_VOICE_ID = 'kokoro-pf_dora' as const;
 export const KOKORO_ALEX_VOICE_ID = 'kokoro-pm_alex' as const;
 
-export const PIPER_PACK_ID: OfflineVoicePackId = 'piper-faber-ptbr';
+export const FABER_VOICE_PACK_ID: DownloadableVoiceId = 'faber';
+export const DORA_VOICE_PACK_ID: DownloadableVoiceId = 'dora';
+export const ALEX_VOICE_PACK_ID: DownloadableVoiceId = 'alex';
+
+// Preserved legacy aliases for compatibility
+export const PIPER_PACK_ID: DownloadableVoiceId = 'faber';
 export const KOKORO_PACK_ID: OfflineVoicePackId = 'kokoro-plus-ptbr';
 
 export const KOKORO_MODEL_ID = 'onnx-community/Kokoro-82M-v1.0-ONNX' as const;
 
 /**
- * Official RobVox Offline Voice Packs catalog:
- * - Pack 1 (Piper): Brazilian Portuguese `pt_BR-faber-medium` (never `edresson`).
- * - Pack 2 (Kokoro Plus): Brazilian Portuguese `pf_dora` and `pm_alex`.
+ * Separate, independently downloadable and verified voice entries:
+ * - `faber`: Piper PT-BR (`pt_BR-faber-medium.onnx` + `.onnx.json`) — Basic & Plus
+ * - `dora`: Kokoro PT-BR Female (`voices/pf_dora.bin` + `config.json` + Kokoro ONNX) — Plus
+ * - `alex`: Kokoro PT-BR Male (`voices/pm_alex.bin` + `config.json` + Kokoro ONNX) — Plus
+ *
+ * Each voice has its own unique model identifier and own distinct voice binary (> 100 KB).
+ * Never reuses a voice file across voices and never fakes voices with pitch/rate.
  */
-export const OFFLINE_VOICE_PACKS: readonly OfflineVoicePackDefinition[] = [
+export const ALL_OFFLINE_VOICES: readonly OfflineVoiceSpec[] = [
   {
-    id: PIPER_PACK_ID,
+    id: PIPER_FABER_VOICE_ID,
+    canonicalId: 'faber',
+    packId: 'faber',
+    legacyPackId: 'piper-faber-ptbr',
     engine: 'piper',
-    title: 'Pacote Voz Atualizada',
-    subtitle: 'Narração Offline Leve',
-    description:
-      'Voz brasileira natural, leve e rápida para ouvir livros longos mesmo sem internet ou com a tela bloqueada.',
-    sizeLabel: '~45 MB',
-    approxBytes: 45 * 1024 * 1024,
+    modelId: 'piper-pt_BR-faber-medium',
+    modelVoiceId: 'pt_BR-faber-medium',
+    displayName: 'Faber (Português — Leve)',
+    shortName: 'Faber',
+    gender: 'male',
+    language: 'pt-BR',
+    description: 'Voz masculina brasileira natural, leve e rápida para leituras longas offline.',
+    requiredPlan: 'basic',
+    sizeLabel: '~63 MB',
+    approxBytes: 63 * 1024 * 1024,
     requiresConfirm: false,
-    isPlus: false,
-    voices: [
+    assets: [
       {
-        id: PIPER_FABER_VOICE_ID,
-        packId: PIPER_PACK_ID,
-        engine: 'piper',
-        modelVoiceId: 'pt_BR-faber-medium',
-        displayName: 'Faber (Português — Leve)',
-        shortName: 'Faber',
-        gender: 'male',
-        language: 'pt-BR',
-        description: 'Tom equilibrado e claro para leituras diárias.',
+        id: 'faber-config',
+        label: 'Configuração Faber (.onnx.json)',
+        url: 'https://huggingface.co/rhasspy/piper-voices/resolve/main/pt/pt_BR/faber/medium/pt_BR-faber-medium.onnx.json',
+        contentType: 'application/json',
+        estimatedBytes: 12 * 1024,
+        minValidBytes: 64,
+        exclusiveToVoice: true,
+      },
+      {
+        id: 'faber-model',
+        label: 'Modelo Neural Faber (.onnx)',
+        url: 'https://huggingface.co/rhasspy/piper-voices/resolve/main/pt/pt_BR/faber/medium/pt_BR-faber-medium.onnx',
+        contentType: 'application/octet-stream',
+        estimatedBytes: 63 * 1024 * 1024,
+        minValidBytes: MIN_VALID_VOICE_BYTES,
+        exclusiveToVoice: true,
       },
     ],
   },
   {
-    id: KOKORO_PACK_ID,
+    id: KOKORO_DORA_VOICE_ID,
+    canonicalId: 'dora',
+    packId: 'dora',
+    legacyPackId: 'kokoro-plus-ptbr',
     engine: 'kokoro',
-    title: 'Pacote Adicional Plus',
-    subtitle: 'Vozes Expressivas',
-    description:
-      'Vozes brasileiras de alta expressividade com entonação envolvente, salvas no aparelho para uso offline.',
-    sizeLabel: '~100 a 300 MB',
-    approxBytes: 120 * 1024 * 1024,
+    modelId: 'kokoro-82m-pf_dora',
+    modelVoiceId: 'pf_dora',
+    displayName: 'Dora (Feminina • Plus)',
+    shortName: 'Dora',
+    gender: 'female',
+    language: 'pt-BR',
+    description: 'Voz feminina calorosa e expressiva em PT-BR com modelo neural próprio.',
+    requiredPlan: 'plus',
+    sizeLabel: '~93 MB',
+    approxBytes: 93 * 1024 * 1024,
     requiresConfirm: true,
-    isPlus: true,
-    voices: [
+    assets: [
       {
-        id: KOKORO_DORA_VOICE_ID,
-        packId: KOKORO_PACK_ID,
-        engine: 'kokoro',
-        modelVoiceId: 'pf_dora',
-        displayName: 'Dora (Feminina • Plus)',
-        shortName: 'Dora',
-        gender: 'female',
-        language: 'pt-BR',
-        description: 'Voz feminina calorosa e expressiva para romances e estudos.',
+        id: 'dora-config',
+        label: 'Configuração Dora (config.json)',
+        url: `https://huggingface.co/${KOKORO_MODEL_ID}/resolve/main/config.json`,
+        contentType: 'application/json',
+        estimatedBytes: 8 * 1024,
+        minValidBytes: 64,
+        exclusiveToVoice: false,
       },
       {
-        id: KOKORO_ALEX_VOICE_ID,
-        packId: KOKORO_PACK_ID,
-        engine: 'kokoro',
-        modelVoiceId: 'pm_alex',
-        displayName: 'Alex (Masculina • Plus)',
-        shortName: 'Alex',
-        gender: 'male',
-        language: 'pt-BR',
-        description: 'Voz masculina firme e natural para livros longos e artigos.',
+        id: 'dora-embedding',
+        label: 'Perfil Acústico Dora (pf_dora.bin)',
+        url: `https://huggingface.co/${KOKORO_MODEL_ID}/resolve/main/voices/pf_dora.bin`,
+        contentType: 'application/octet-stream',
+        estimatedBytes: 524 * 1024,
+        minValidBytes: MIN_VALID_VOICE_BYTES,
+        exclusiveToVoice: true,
+      },
+      {
+        id: 'dora-onnx',
+        label: 'Motor Neural Expressivo (.onnx)',
+        url: `https://huggingface.co/${KOKORO_MODEL_ID}/resolve/main/onnx/model_quantized.onnx`,
+        fallbackUrls: [
+          `https://huggingface.co/${KOKORO_MODEL_ID}/resolve/main/onnx/model_q8f16.onnx`,
+          `https://huggingface.co/${KOKORO_MODEL_ID}/resolve/main/onnx/model_q4.onnx`,
+        ],
+        contentType: 'application/octet-stream',
+        estimatedBytes: 92 * 1024 * 1024,
+        minValidBytes: MIN_VALID_VOICE_BYTES,
+        exclusiveToVoice: false,
+      },
+    ],
+  },
+  {
+    id: KOKORO_ALEX_VOICE_ID,
+    canonicalId: 'alex',
+    packId: 'alex',
+    legacyPackId: 'kokoro-plus-ptbr',
+    engine: 'kokoro',
+    modelId: 'kokoro-82m-pm_alex',
+    modelVoiceId: 'pm_alex',
+    displayName: 'Alex (Masculina • Plus)',
+    shortName: 'Alex',
+    gender: 'male',
+    language: 'pt-BR',
+    description: 'Voz masculina firme e natural em PT-BR com modelo neural próprio.',
+    requiredPlan: 'plus',
+    sizeLabel: '~93 MB',
+    approxBytes: 93 * 1024 * 1024,
+    requiresConfirm: true,
+    assets: [
+      {
+        id: 'alex-config',
+        label: 'Configuração Alex (config.json)',
+        url: `https://huggingface.co/${KOKORO_MODEL_ID}/resolve/main/config.json`,
+        contentType: 'application/json',
+        estimatedBytes: 8 * 1024,
+        minValidBytes: 64,
+        exclusiveToVoice: false,
+      },
+      {
+        id: 'alex-embedding',
+        label: 'Perfil Acústico Alex (pm_alex.bin)',
+        url: `https://huggingface.co/${KOKORO_MODEL_ID}/resolve/main/voices/pm_alex.bin`,
+        contentType: 'application/octet-stream',
+        estimatedBytes: 524 * 1024,
+        minValidBytes: MIN_VALID_VOICE_BYTES,
+        exclusiveToVoice: true,
+      },
+      {
+        id: 'alex-onnx',
+        label: 'Motor Neural Expressivo (.onnx)',
+        url: `https://huggingface.co/${KOKORO_MODEL_ID}/resolve/main/onnx/model_quantized.onnx`,
+        fallbackUrls: [
+          `https://huggingface.co/${KOKORO_MODEL_ID}/resolve/main/onnx/model_q8f16.onnx`,
+          `https://huggingface.co/${KOKORO_MODEL_ID}/resolve/main/onnx/model_q4.onnx`,
+        ],
+        contentType: 'application/octet-stream',
+        estimatedBytes: 92 * 1024 * 1024,
+        minValidBytes: MIN_VALID_VOICE_BYTES,
+        exclusiveToVoice: false,
       },
     ],
   },
 ] as const;
 
-export const ALL_OFFLINE_VOICES: readonly OfflineVoiceSpec[] = OFFLINE_VOICE_PACKS.flatMap(
-  (pack) => pack.voices
+export const OFFLINE_VOICE_PACKS: readonly OfflineVoicePackDefinition[] = ALL_OFFLINE_VOICES.map(
+  (voice) => ({
+    id: voice.canonicalId,
+    engine: voice.engine,
+    title: voice.displayName,
+    subtitle:
+      voice.engine === 'piper' ? 'Narração Offline Leve' : 'Voz Expressiva Plus (Offline)',
+    description: voice.description,
+    sizeLabel: voice.sizeLabel,
+    approxBytes: voice.approxBytes,
+    requiresConfirm: voice.requiresConfirm,
+    isPlus: voice.requiredPlan === 'plus',
+    voices: [voice],
+  })
 );
+
+export function normalizeDownloadableVoiceId(
+  rawId: string | null | undefined
+): DownloadableVoiceId | null {
+  if (!rawId) return null;
+  const lower = rawId.trim().toLowerCase();
+  if (
+    lower === 'faber' ||
+    lower === 'piper-faber-ptbr' ||
+    lower === 'piper-pt_br-faber-medium' ||
+    lower === 'pt_br-faber-medium'
+  ) {
+    return 'faber';
+  }
+  if (lower === 'dora' || lower === 'kokoro-pf_dora' || lower === 'pf_dora') {
+    return 'dora';
+  }
+  if (lower === 'alex' || lower === 'kokoro-pm_alex' || lower === 'pm_alex') {
+    return 'alex';
+  }
+  return null;
+}
 
 export function getOfflineVoicePackById(
   packId: string
 ): OfflineVoicePackDefinition | undefined {
-  return OFFLINE_VOICE_PACKS.find((p) => p.id === packId);
+  const canonical = normalizeDownloadableVoiceId(packId);
+  if (!canonical) return undefined;
+  return OFFLINE_VOICE_PACKS.find((p) => p.id === canonical);
 }
 
 export function resolveOfflineVoiceSpec(voiceId: string | null | undefined): OfflineVoiceSpec | null {
-  if (!voiceId) return null;
-  return (
-    ALL_OFFLINE_VOICES.find((v) => v.id === voiceId || v.modelVoiceId === voiceId) ?? null
-  );
+  const canonical = normalizeDownloadableVoiceId(voiceId);
+  if (!canonical) return null;
+  return ALL_OFFLINE_VOICES.find((v) => v.canonicalId === canonical) ?? null;
+}
+
+/**
+ * Expands installed pack IDs (including legacy aggregate IDs) into canonical voice IDs.
+ */
+export function normalizeInstalledVoiceIdSet(
+  installedPackIds: ReadonlyArray<string>
+): Set<DownloadableVoiceId> {
+  const set = new Set<DownloadableVoiceId>();
+  for (const raw of installedPackIds) {
+    if (raw === 'kokoro-plus-ptbr') {
+      set.add('dora');
+      set.add('alex');
+      continue;
+    }
+    const canonical = normalizeDownloadableVoiceId(raw);
+    if (canonical) {
+      set.add(canonical);
+    }
+  }
+  return set;
 }
 
 export interface EffectiveVoiceResolution {
@@ -132,8 +312,7 @@ export interface EffectiveVoiceResolution {
 }
 
 /**
- * Deterministically resolves which voice engine and speaker should narrate,
- * guaranteeing instant automatic fallback to an available offline pack or Device Voice.
+ * Resolves the UI voice selection state.
  */
 export function resolveEffectiveVoiceSelection(params: {
   enginePreference: 'auto' | 'neural-offline' | 'web-speech';
@@ -150,10 +329,10 @@ export function resolveEffectiveVoiceSelection(params: {
     };
   }
 
-  const installedSet = new Set(params.installedPackIds);
+  const installedSet = normalizeInstalledVoiceIdSet(params.installedPackIds);
   const canUseVoice = (spec: OfflineVoiceSpec): boolean => {
-    if (!installedSet.has(spec.packId)) return false;
-    if (spec.engine === 'kokoro' && !params.allowPlusVoices) return false;
+    if (!installedSet.has(spec.canonicalId)) return false;
+    if (spec.requiredPlan === 'plus' && !params.allowPlusVoices) return false;
     return true;
   };
 
@@ -167,7 +346,22 @@ export function resolveEffectiveVoiceSelection(params: {
     };
   }
 
-  // Fallback priority among installed packs: Piper (lightweight/reliable) then Kokoro (if allowed)
+  // If user explicitly picked a downloadable voice that isn't downloaded yet, reflect it in selection
+  // when enginePreference === 'neural-offline' (never silently downgrade to device!)
+  if (
+    params.enginePreference === 'neural-offline' &&
+    preferredSpec &&
+    (preferredSpec.requiredPlan !== 'plus' || params.allowPlusVoices)
+  ) {
+    return {
+      tier: preferredSpec.engine,
+      activeVoice: preferredSpec,
+      displayLabel: preferredSpec.displayName,
+      shortLabel: preferredSpec.shortName,
+    };
+  }
+
+  // Among already-downloaded allowed packs, prefer the first available downloadable voice
   const fallbackVoice = ALL_OFFLINE_VOICES.find((v) => canUseVoice(v)) ?? null;
   if (fallbackVoice) {
     return {
@@ -186,6 +380,69 @@ export function resolveEffectiveVoiceSelection(params: {
   };
 }
 
+export type StrictVoiceRouteDecision =
+  | {
+      route: 'offline-worker';
+      voiceSpec: OfflineVoiceSpec;
+    }
+  | {
+      route: 'blocked-download-required';
+      voiceSpec: OfflineVoiceSpec;
+      message: string;
+    }
+  | {
+      route: 'native-device';
+      voiceSpec: null;
+    };
+
+/**
+ * STRICT playback routing rule (ENTREGA 1):
+ * - Free plan OR explicit native system voice (`enginePreference === 'web-speech'`) -> `native-device` (AndroidTTS -> Web Speech).
+ * - Basic or Plus plan when a downloadable voice (Dora, Alex, Faber) is selected:
+ *   - If verified bytes (> 100 KB) are present -> `offline-worker` EXCLUSIVELY.
+ *   - If bytes are missing/invalid -> `blocked-download-required` (NEVER redirects to AndroidTTS or speechSynthesis).
+ */
+export function resolveStrictVoicePlaybackRoute(params: {
+  activePlan: 'free' | 'basic' | 'plus';
+  enginePreference: 'auto' | 'neural-offline' | 'web-speech';
+  selectedOfflineVoiceId: string | null | undefined;
+  verifiedInstalledVoiceIds: ReadonlyArray<string>;
+  allowPlusVoices: boolean;
+}): StrictVoiceRouteDecision {
+  // 1. Free mode OR explicit native device voice choice -> native device TTS
+  if (params.activePlan === 'free' || params.enginePreference === 'web-speech') {
+    return { route: 'native-device', voiceSpec: null };
+  }
+
+  const verifiedSet = normalizeInstalledVoiceIdSet(params.verifiedInstalledVoiceIds);
+  let targetSpec = resolveOfflineVoiceSpec(params.selectedOfflineVoiceId);
+
+  // If Basic plan had a Plus-only voice selected, switch target to Faber (Basic downloadable voice)
+  if (targetSpec && targetSpec.requiredPlan === 'plus' && !params.allowPlusVoices) {
+    targetSpec = resolveOfflineVoiceSpec('faber');
+  }
+
+  // If a downloadable voice is targeted (explicitly or as active Basic/Plus voice)
+  if (targetSpec) {
+    if (verifiedSet.has(targetSpec.canonicalId)) {
+      return {
+        route: 'offline-worker',
+        voiceSpec: targetSpec,
+      };
+    }
+
+    // Check if user explicitly selected neural-offline OR this voice is missing its bytes:
+    // NEVER redirect Dora, Alex, or Faber to AndroidTTS / speechSynthesis!
+    return {
+      route: 'blocked-download-required',
+      voiceSpec: targetSpec,
+      message: `O pacote de voz ${targetSpec.shortName} ainda não foi baixado ou está incompleto. Baixe o pacote em Ajustes > Vozes para narrar, ou escolha "Voz Padrão do Aparelho".`,
+    };
+  }
+
+  return { route: 'native-device', voiceSpec: null };
+}
+
 export interface VoiceFallbackDecision {
   nextTier: VoiceTierId;
   nextVoice: OfflineVoiceSpec | null;
@@ -193,32 +450,18 @@ export interface VoiceFallbackDecision {
 }
 
 /**
- * Resolves the safe fallback target if an offline voice engine fails at runtime
- * (e.g. low memory on Plus pack, worker blocked, or missing cached files).
- * Never leaves the player mute.
+ * Kept for error messaging: offline voice errors NEVER redirect to native device speech.
  */
 export function resolveFallbackVoiceAfterError(params: {
   failedEngine: OfflineVoiceEngine;
   installedPackIds: ReadonlyArray<string>;
+  voiceShortName?: string;
 }): VoiceFallbackDecision {
-  const installedSet = new Set(params.installedPackIds);
-
-  if (params.failedEngine === 'kokoro' && installedSet.has(PIPER_PACK_ID)) {
-    const faber = resolveOfflineVoiceSpec(PIPER_FABER_VOICE_ID);
-    if (faber) {
-      return {
-        nextTier: 'piper',
-        nextVoice: faber,
-        userNotice:
-          'Não foi possível usar esta voz agora; alternando para a voz offline leve (Faber).',
-      };
-    }
-  }
-
+  const label = params.voiceShortName || (params.failedEngine === 'kokoro' ? 'Dora/Alex' : 'Faber');
   return {
-    nextTier: 'device',
+    nextTier: params.failedEngine,
     nextVoice: null,
-    userNotice: 'Não foi possível usar esta voz agora; alternando para a voz padrão.',
+    userNotice: `Não foi possível reproduzir com o pacote ${label}. Verifique se o pacote está baixado corretamente em Ajustes > Vozes ou alterne manualmente para a Voz Padrão do Aparelho.`,
   };
 }
 

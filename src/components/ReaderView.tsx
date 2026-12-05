@@ -64,8 +64,15 @@ import { useAppInstall } from '../contexts/AppInstallContext';
 import { useI18n } from '../contexts/I18nContext';
 import { useTTS } from '../contexts/TTSContext';
 import { useTranslation } from '../contexts/TranslationContext';
+import { usePagePaper } from '../hooks/usePagePaper';
+import {
+  PAGE_PAPER_IVORY_HEX,
+  PAGE_PAPER_TEXT_HEX,
+  PAGE_PAPER_WHITE_HEX,
+  type PagePaperColor,
+} from '../utils/pagePaper';
 import { buildSegmentId } from '../services/textSegmenter';
-import { isAndroidTtsAvailable, stopUnifiedDeviceSpeech } from '../services/unifiedTts';
+import { stopUnifiedDeviceSpeech } from '../services/unifiedTts';
 import { extractAllPagesRawLines, loadPdfDocument } from '../services/pdfEngine';
 import {
   deleteAnnotation,
@@ -149,7 +156,13 @@ export function ReaderView({
   const { t } = useI18n();
   const tts = useTTS();
   const translation = useTranslation();
-  const { canAccessFeature, openPlusLimitModal } = useAppInstall();
+  const { canAccessFeature, openPlusLimitModal, onlineLicense } = useAppInstall();
+  const { pagePaper, setPagePaper } = usePagePaper({
+    onlineLicense,
+    syncOnMount: true,
+    syncOnVisibilityChange: true,
+  });
+  const [paperRenderEpoch, setPaperRenderEpoch] = useState(0);
   const autoStartedRef = useRef(false);
 
   const [pdfDoc, setPdfDoc] = useState<PDFDocumentProxy | null>(null);
@@ -177,6 +190,20 @@ export function ReaderView({
   const bookFlipTimerRef = useRef<number | null>(null);
   const bookTurnLockUntilRef = useRef<number>(0);
   const notifyGestureTurnRef = useRef<() => void>(() => {});
+
+  const handleSelectPagePaper = useCallback(
+    (nextPaper: PagePaperColor) => {
+      setPagePaper(nextPaper);
+      // Clear any active 3D flip cache so neighboring sheets immediately reflect the new paper color
+      if (bookFlipTimerRef.current !== null) {
+        window.clearTimeout(bookFlipTimerRef.current);
+        bookFlipTimerRef.current = null;
+      }
+      setBookFlip(null);
+      setPaperRenderEpoch((prev) => prev + 1);
+    },
+    [setPagePaper]
+  );
 
   useEffect(() => {
     return () => {
@@ -409,7 +436,7 @@ export function ReaderView({
         return;
       }
 
-      if (source !== 'tts-auto' && isAndroidTtsAvailable()) {
+      if (source !== 'tts-auto') {
         stopUnifiedDeviceSpeech();
       }
 
@@ -686,15 +713,13 @@ export function ReaderView({
     handleDubbedSentenceReady,
   ]);
 
-  // Stop native AndroidTTS cleanly whenever the reader closes/unmounts
+  // Unconditionally stop audio, clear queue, cancel worker batch, and stop AndroidTTS when leaving Reader
   const ttsStopRef = useRef(tts.stop);
   ttsStopRef.current = tts.stop;
   useEffect(() => {
     return () => {
-      if (isAndroidTtsAvailable()) {
-        stopUnifiedDeviceSpeech();
-        ttsStopRef.current();
-      }
+      stopUnifiedDeviceSpeech();
+      ttsStopRef.current();
     };
   }, []);
 
@@ -1539,8 +1564,51 @@ export function ReaderView({
             </button>
           </div>
 
-          {/* Right: Streamlined Essential Actions (Notes in PDF + Translate + Mobile Mode + Help + Appearance Sheet) */}
+          {/* Right: Compact Paper Sheet Selector (Branco / Palha) + Essential Actions */}
           <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+            <div
+              data-testid="reader-paper-selector"
+              role="group"
+              aria-label="Cor da folha da página"
+              className="inline-flex items-center p-0.5 rounded-xl bg-rv-surface border border-rv-border shrink-0"
+            >
+              <button
+                type="button"
+                data-testid="reader-paper-white"
+                aria-pressed={pagePaper === 'white'}
+                onClick={() => handleSelectPagePaper('white')}
+                title="Folha branca"
+                className={`inline-flex items-center gap-1 sm:gap-1.5 min-h-[32px] sm:min-h-[34px] px-1.5 sm:px-2.5 rounded-lg text-[10px] sm:text-[11px] font-semibold transition-colors cursor-pointer ${
+                  pagePaper === 'white'
+                    ? 'bg-rv-accent text-rv-accent-contrast shadow-xs'
+                    : 'text-rv-muted hover:text-rv-text'
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full border border-black/25 bg-[#FFFFFF] shrink-0"
+                />
+                <span>Branco</span>
+              </button>
+              <button
+                type="button"
+                data-testid="reader-paper-ivory"
+                aria-pressed={pagePaper === 'ivory'}
+                onClick={() => handleSelectPagePaper('ivory')}
+                title="Folha palha (papel de livro)"
+                className={`inline-flex items-center gap-1 sm:gap-1.5 min-h-[32px] sm:min-h-[34px] px-1.5 sm:px-2.5 rounded-lg text-[10px] sm:text-[11px] font-semibold transition-colors cursor-pointer ${
+                  pagePaper === 'ivory'
+                    ? 'bg-rv-accent text-rv-accent-contrast shadow-xs'
+                    : 'text-rv-muted hover:text-rv-text'
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full border border-black/25 bg-[#F7F1E1] shrink-0"
+                />
+                <span>Palha</span>
+              </button>
+            </div>
             {mode === 'original' && (
               <button
                 type="button"
@@ -1799,6 +1867,7 @@ export function ReaderView({
               zoom={zoom}
               containerWidth={stageWidth}
               layoutRevision={viewport.layoutRevision}
+              pagePaper={pagePaper}
               pageTransitionClass={pageTransitionClass}
               pageTransitionKey={pageTransition.key}
               annotations={annotations}
@@ -1817,8 +1886,9 @@ export function ReaderView({
               onSelectionActiveChange={setPdfSelectionActive}
             />
           ) : (
-            /* Modo Leitura com virada 3D de livro físico, Karaokê sincronizado e tela 100% limpa */
+            /* Modo Leitura com virada 3D de livro físico, Karaokê sincronizado e cor aplicada SOMENTE à folha */
             <BookPageTurnStage
+              key={`book-stage-${paperRenderEpoch}`}
               currentPage={currentPage}
               flipState={bookFlip}
               renderPage={(pageNum, isOverlaySnapshot) => {
@@ -1837,7 +1907,7 @@ export function ReaderView({
 
                 return (
                   <div
-                    className="min-h-full py-6 sm:py-10 bg-rv-bg"
+                    className="min-h-full py-5 sm:py-8 px-3 sm:px-6 bg-rv-bg"
                     onClick={
                       isOverlaySnapshot
                         ? undefined
@@ -1853,9 +1923,13 @@ export function ReaderView({
                     }
                   >
                     <article
-                      data-testid={isOverlaySnapshot ? undefined : 'reflow-article'}
-                      className={`mx-auto rv-selectable-content ${MARGIN_CLASSES[preferences.reflowMargin]}`}
+                      data-testid={isOverlaySnapshot ? 'reflow-article-overlay' : 'reflow-article'}
+                      data-page-paper={pagePaper}
+                      className={`mx-auto rv-selectable-content rv-paper-sheet rounded-xl shadow-[0_14px_40px_rgba(0,0,0,0.45)] border border-black/10 py-6 sm:py-9 ${MARGIN_CLASSES[preferences.reflowMargin]}`}
                       style={{
+                        backgroundColor:
+                          pagePaper === 'ivory' ? PAGE_PAPER_IVORY_HEX : PAGE_PAPER_WHITE_HEX,
+                        color: PAGE_PAPER_TEXT_HEX,
                         fontFamily: 'var(--rv-font-reading)',
                         fontSize: `${preferences.reflowFontSize}px`,
                         lineHeight: preferences.reflowLineHeight,

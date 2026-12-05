@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
+  AlertCircle,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -7,11 +8,11 @@ import {
   Headphones,
   Loader2,
   Lock,
+  RotateCcw,
   Sparkles,
   Trash2,
   Volume2,
   Wifi,
-  AlertCircle,
   X,
 } from 'lucide-react';
 import { useAppInstall } from '../contexts/AppInstallContext';
@@ -19,13 +20,9 @@ import { useI18n } from '../contexts/I18nContext';
 import { useTTS } from '../contexts/TTSContext';
 import { formatBytesPt } from '../utils/libraryFilters';
 import {
-  KOKORO_ALEX_VOICE_ID,
-  KOKORO_DORA_VOICE_ID,
-  KOKORO_PACK_ID,
-  OFFLINE_VOICE_PACKS,
-  PIPER_FABER_VOICE_ID,
-  PIPER_PACK_ID,
-  type OfflineVoicePackId,
+  ALL_OFFLINE_VOICES,
+  type DownloadableVoiceId,
+  type OfflineVoiceSpec,
 } from '../utils/offlineVoicePacks';
 import type { AppEdition, FullEditionModuleId } from '../utils/appEdition';
 import { requiresBasicEditionModuleAuthorization } from '../utils/appEdition';
@@ -47,102 +44,104 @@ export function OfflineVoiceCenter({
   const tts = useTTS();
   const { piperVoiceAccess, plusVoiceAccess, openPlusLimitModal } = useAppInstall();
 
-  const [confirmPlusOpen, setConfirmPlusOpen] = useState(false);
+  const [confirmPlusVoiceId, setConfirmPlusVoiceId] = useState<DownloadableVoiceId | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [showTechDetails, setShowTechDetails] = useState(false);
 
-  const piperPackDef = OFFLINE_VOICE_PACKS.find((p) => p.id === PIPER_PACK_ID)!;
-  const kokoroPackDef = OFFLINE_VOICE_PACKS.find((p) => p.id === KOKORO_PACK_ID)!;
-
-  const piperInstalled = tts.installedVoicePacks.find((p) => p.id === PIPER_PACK_ID);
-  const kokoroInstalled = tts.installedVoicePacks.find((p) => p.id === KOKORO_PACK_ID);
+  // Actively verify real stored bytes whenever the voice center opens
+  const { refreshInstalledVoicePacks } = tts;
+  useEffect(() => {
+    void refreshInstalledVoicePacks();
+  }, [refreshInstalledVoicePacks]);
 
   const isDeviceActive = tts.activeVoiceTier === 'device';
-  const isFaberActive =
-    tts.activeVoiceTier === 'piper' && tts.activeVoiceSpec?.id === PIPER_FABER_VOICE_ID;
-  const isDoraActive =
-    tts.activeVoiceTier === 'kokoro' && tts.activeVoiceSpec?.id === KOKORO_DORA_VOICE_ID;
-  const isAlexActive =
-    tts.activeVoiceTier === 'kokoro' && tts.activeVoiceSpec?.id === KOKORO_ALEX_VOICE_ID;
-
   const isDownloadingAny = tts.installingVoiceId !== null;
-  const isDownloadingPiper = tts.installingVoiceId === PIPER_PACK_ID;
-  const isDownloadingKokoro = tts.installingVoiceId === KOKORO_PACK_ID;
 
-  const handleDownloadPack = async (packId: OfflineVoicePackId) => {
+  const isVoiceAllowedByPlan = (spec: OfflineVoiceSpec): boolean =>
+    spec.requiredPlan === 'plus' ? plusVoiceAccess.allowed : piperVoiceAccess.allowed;
+
+  const getInstalledRecord = (voiceId: DownloadableVoiceId) =>
+    tts.installedVoicePacks.find((p) => p.id === voiceId);
+
+  const isVoiceActive = (spec: OfflineVoiceSpec): boolean =>
+    tts.activeVoiceTier !== 'device' && tts.activeVoiceSpec?.id === spec.id;
+
+  const handleDownloadVoice = async (spec: OfflineVoiceSpec) => {
     setErrorMsg(null);
     setFeedback(null);
     setShowTechDetails(false);
     tts.clearVoicePackError();
-    setConfirmPlusOpen(false);
+    setConfirmPlusVoiceId(null);
     try {
-      await tts.installVoicePack(packId);
+      await tts.installVoicePack(spec.canonicalId);
       setFeedback(
-        packId === PIPER_PACK_ID
-          ? 'Pacote Voz Atualizada (Faber) salvo no aparelho e pronto para uso offline.'
-          : 'Pacote Adicional Plus salvo no aparelho com as vozes Dora e Alex prontas para uso offline.'
+        `Voz ${spec.shortName} baixada, verificada e salva no aparelho para uso offline.`
       );
     } catch (err) {
       setErrorMsg(
         err instanceof Error
           ? err.message
-          : 'Não foi possível concluir o download agora. A voz padrão continua funcionando normalmente.'
+          : `Não foi possível baixar o pacote da voz ${spec.shortName}. Verifique sua conexão e tente novamente.`
       );
     }
   };
 
-  const handleRequestPiperDownload = () => {
+  const handleRequestVoiceDownload = (spec: OfflineVoiceSpec, skipConfirm = false) => {
     setErrorMsg(null);
     setFeedback(null);
     tts.clearVoicePackError();
 
-    if (!piperVoiceAccess.allowed) {
+    if (spec.requiredPlan === 'basic' && !piperVoiceAccess.allowed) {
       openPlusLimitModal('piper-voice');
+      return;
+    }
+    if (spec.requiredPlan === 'plus' && !plusVoiceAccess.allowed) {
+      openPlusLimitModal('kokoro-voice');
       return;
     }
 
     if (
+      spec.canonicalId === 'faber' &&
       onAuthorizeBasicModule &&
       requiresBasicEditionModuleAuthorization(appEdition, 'piper-voice')
     ) {
       onAuthorizeBasicModule('piper-voice', () => {
-        void handleDownloadPack(PIPER_PACK_ID);
+        void handleDownloadVoice(spec);
       });
       return;
     }
-    void handleDownloadPack(PIPER_PACK_ID);
-  };
 
-  const handleRequestPlusDownload = () => {
-    setErrorMsg(null);
-    setFeedback(null);
-    tts.clearVoicePackError();
-    if (!plusVoiceAccess.allowed) {
-      openPlusLimitModal('kokoro-voice');
+    if (spec.requiresConfirm && !skipConfirm) {
+      setConfirmPlusVoiceId(spec.canonicalId);
       return;
     }
-    setConfirmPlusOpen(true);
+
+    void handleDownloadVoice(spec);
   };
 
-  const handleRemovePack = async (packId: OfflineVoicePackId, label: string) => {
+  const handleRemoveVoice = async (spec: OfflineVoiceSpec) => {
     setErrorMsg(null);
     setFeedback(null);
     tts.clearVoicePackError();
     try {
-      await tts.removeVoicePack(packId);
-      setFeedback(`${label} removido do aparelho.`);
+      await tts.removeVoicePack(spec.canonicalId);
+      setFeedback(`Pacote de voz ${spec.shortName} removido do aparelho.`);
     } catch {
       setErrorMsg('Não foi possível remover o pacote agora. Tente novamente em instantes.');
     }
   };
 
-  const renderProgressBar = (packId: OfflineVoicePackId, percent: number, statusLabel: string) => (
+  const renderProgressBar = (
+    packId: DownloadableVoiceId,
+    percent: number,
+    statusLabel: string
+  ) => (
     <div
       className="space-y-2 p-3 rounded-xl bg-rv-elevated border border-rv-accent/35"
       role="status"
       aria-live="polite"
-      data-testid="voice-download-progress"
+      data-testid={`voice-download-progress-${packId}`}
     >
       <div className="flex items-center justify-between gap-2 text-xs">
         <span className="inline-flex items-center gap-1.5 font-medium text-rv-text truncate">
@@ -183,14 +182,28 @@ export function OfflineVoiceCenter({
     const message = structuredErr?.userMessage || errorMsg;
     if (!message) return null;
 
+    const failedSpec = structuredErr
+      ? ALL_OFFLINE_VOICES.find((v) => v.canonicalId === structuredErr.packId)
+      : null;
+
     return (
       <div
         role="alert"
         data-testid="voice-download-error-box"
-        className="rounded-2xl bg-rv-danger-soft text-rv-danger border border-rv-danger/30 px-3.5 py-2.5 space-y-2 text-xs"
+        className="rounded-2xl bg-rv-danger-soft text-rv-danger border border-rv-danger/35 px-3.5 py-3 space-y-2.5 text-xs"
       >
         <div className="flex items-start justify-between gap-2">
-          <p className="leading-relaxed flex-1">{message}</p>
+          <div className="space-y-1 flex-1 min-w-0">
+            <p className="leading-relaxed font-medium">{message}</p>
+            {structuredErr?.httpStatus ? (
+              <p
+                data-testid="voice-download-error-status"
+                className="text-[11px] font-mono opacity-90"
+              >
+                Status HTTP: {structuredErr.httpStatus}
+              </p>
+            ) : null}
+          </div>
           <button
             type="button"
             onClick={() => {
@@ -204,8 +217,21 @@ export function OfflineVoiceCenter({
           </button>
         </div>
 
-        {structuredErr?.technicalDetails && (
-          <div className="pt-1 border-t border-rv-danger/20 space-y-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-rv-danger/20">
+          {failedSpec && (
+            <button
+              type="button"
+              data-testid="voice-retry-download-btn"
+              disabled={isDownloadingAny}
+              onClick={() => handleRequestVoiceDownload(failedSpec, true)}
+              className="inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-xl bg-rv-danger text-white text-xs font-semibold hover:opacity-90 active:scale-95 transition-transform cursor-pointer disabled:opacity-50"
+            >
+              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Tentar novamente</span>
+            </button>
+          )}
+
+          {structuredErr?.technicalDetails && (
             <button
               type="button"
               data-testid="voice-error-tech-details-toggle"
@@ -219,28 +245,29 @@ export function OfflineVoiceCenter({
                 <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
               )}
             </button>
-            {showTechDetails && (
-              <pre
-                data-testid="voice-error-tech-details"
-                className="p-2 rounded-xl bg-black/25 text-[10px] font-mono whitespace-pre-wrap break-all text-rv-text/90"
-              >
-                {structuredErr.technicalDetails}
-              </pre>
-            )}
-          </div>
+          )}
+        </div>
+
+        {showTechDetails && structuredErr?.technicalDetails && (
+          <pre
+            data-testid="voice-error-tech-details"
+            className="p-2 rounded-xl bg-black/25 text-[10px] font-mono whitespace-pre-wrap break-all text-rv-text/90"
+          >
+            {structuredErr.technicalDetails}
+          </pre>
         )}
       </div>
     );
   };
 
-  const renderPlusConfirmBox = () => {
-    if (!confirmPlusOpen) return null;
+  const renderPlusConfirmBox = (spec: OfflineVoiceSpec) => {
+    if (confirmPlusVoiceId !== spec.canonicalId) return null;
     return (
       <div
         role="dialog"
         aria-modal="false"
-        aria-label="Confirmar download do Pacote Adicional Plus"
-        data-testid="plus-voice-confirm-dialog"
+        aria-label={`Confirmar download da voz ${spec.shortName}`}
+        data-testid={`plus-voice-confirm-dialog-${spec.canonicalId}`}
         className="p-3.5 rounded-2xl bg-rv-elevated border border-rv-accent/45 space-y-3"
       >
         <div className="flex items-start gap-2.5">
@@ -249,13 +276,12 @@ export function OfflineVoiceCenter({
           </div>
           <div className="min-w-0 space-y-1">
             <p className="text-xs font-semibold text-rv-text">
-              Baixar Pacote Adicional Plus ({kokoroPackDef.sizeLabel})?
+              Baixar voz {spec.shortName} ({spec.sizeLabel})?
             </p>
             <p className="text-xs text-rv-muted leading-relaxed">
-              Este pacote traz as vozes expressivas <strong className="text-rv-text">Dora</strong> e{' '}
-              <strong className="text-rv-text">Alex</strong> para uso sem internet. Recomendamos
-              usar <strong className="text-rv-text">Wi-Fi</strong> e ter espaço e memória livres no
-              aparelho. Se precisar, você pode remover o pacote a qualquer momento.
+              Esta voz exclusiva <strong className="text-rv-text">{spec.displayName}</strong> será
+              baixada e verificada localmente para leitura 100% offline. Recomendamos usar{' '}
+              <strong className="text-rv-text">Wi-Fi</strong> e ter espaço livre no aparelho.
             </p>
           </div>
         </div>
@@ -263,15 +289,15 @@ export function OfflineVoiceCenter({
           <button
             type="button"
             data-testid="plus-voice-confirm-cancel"
-            onClick={() => setConfirmPlusOpen(false)}
+            onClick={() => setConfirmPlusVoiceId(null)}
             className="min-h-[42px] px-3.5 rounded-xl border border-rv-border bg-rv-surface text-xs font-semibold text-rv-text hover:bg-rv-hover active:scale-95 transition-transform cursor-pointer"
           >
             {t('commonCancel')}
           </button>
           <button
             type="button"
-            data-testid="plus-voice-confirm-start"
-            onClick={() => void handleDownloadPack(KOKORO_PACK_ID)}
+            data-testid={`plus-voice-confirm-start-${spec.canonicalId}`}
+            onClick={() => void handleDownloadVoice(spec)}
             className="inline-flex items-center gap-1.5 min-h-[42px] px-4 rounded-xl rv-brand-cta text-xs font-semibold active:scale-95 transition-transform cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" aria-hidden="true" />
@@ -339,9 +365,7 @@ export function OfflineVoiceCenter({
                 <p className="text-xs font-semibold text-rv-text truncate">
                   {t('voiceDeviceTitle')}
                 </p>
-                <p className="text-[11px] text-rv-muted leading-snug">
-                  {t('voiceDeviceBadge')}
-                </p>
+                <p className="text-[11px] text-rv-muted leading-snug">{t('voiceDeviceBadge')}</p>
               </button>
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
@@ -354,7 +378,9 @@ export function OfflineVoiceCenter({
                 >
                   <Volume2 className="w-3.5 h-3.5 text-rv-accent" aria-hidden="true" />
                   <span>
-                    {tts.testingVoiceTargetId === 'device' ? t('voiceTestingBtn') : t('voicePreviewBtn')}
+                    {tts.testingVoiceTargetId === 'device'
+                      ? t('voiceTestingBtn')
+                      : t('voicePreviewBtn')}
                   </span>
                 </button>
                 <button
@@ -389,212 +415,135 @@ export function OfflineVoiceCenter({
             )}
           </div>
 
-          {/* 2. Pacote Voz Atualizada (Faber — Leve · Básico & Plus) */}
-          <div
-            data-testid="player-voice-tier-piper"
-            className={`p-3 rounded-2xl border space-y-2.5 transition-colors ${
-              piperVoiceAccess.allowed && isFaberActive
-                ? 'border-rv-accent bg-rv-accent-soft/40'
-                : 'border-rv-border bg-rv-surface'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                  <p className="text-xs font-semibold text-rv-text truncate">
-                    Faber (Português — Leve)
-                  </p>
-                  {!piperVoiceAccess.allowed ? (
-                    <span className="text-[10px] font-semibold text-rv-accent inline-flex items-center gap-0.5">
-                      <Lock className="w-3 h-3" aria-hidden="true" />
-                      <span>{t('planBasicOrPlusBadge')}</span>
-                    </span>
-                  ) : (
-                    piperInstalled && (
-                      <CheckCircle2 className="w-3.5 h-3.5 text-rv-accent shrink-0" aria-hidden="true" />
-                    )
-                  )}
-                </div>
-                <p className="text-[11px] text-rv-muted leading-snug">
-                  {piperVoiceAccess.allowed && piperInstalled
-                    ? `Pacote Voz Atualizada · Pronto para uso offline`
-                    : `Pacote Voz Atualizada · ${piperPackDef.sizeLabel}`}
-                </p>
-              </div>
+          {/* 2..N Independent Downloadable Voices (Faber, Dora, Alex) */}
+          {ALL_OFFLINE_VOICES.map((spec) => {
+            const allowed = isVoiceAllowedByPlan(spec);
+            const installed = getInstalledRecord(spec.canonicalId);
+            const active = allowed && isVoiceActive(spec);
+            const isDownloadingThis = tts.installingVoiceId === spec.canonicalId;
+            const hasErrorForThis = tts.voicePackError?.packId === spec.canonicalId;
 
-              <div className="flex items-center gap-1.5 shrink-0">
-                {piperVoiceAccess.allowed && piperInstalled ? (
-                  <>
-                    <button
-                      type="button"
-                      disabled={tts.isTestingVoice}
-                      onClick={() => void tts.testVoice(PIPER_FABER_VOICE_ID)}
-                      aria-label="Ouvir prévia da voz Faber"
-                      className="inline-flex items-center gap-1 min-h-[38px] px-2.5 rounded-xl border border-rv-border bg-rv-elevated text-[11px] font-semibold text-rv-text hover:bg-rv-hover active:scale-95 transition-transform cursor-pointer disabled:opacity-50"
-                    >
-                      <Volume2 className="w-3.5 h-3.5 text-rv-accent" aria-hidden="true" />
-                      <span>
-                        {tts.testingVoiceTargetId === PIPER_FABER_VOICE_ID
-                          ? t('voiceTestingBtn')
-                          : t('voicePreviewBtn')}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => tts.selectOfflineVoice(PIPER_FABER_VOICE_ID)}
-                      aria-pressed={isFaberActive}
-                      className={`min-h-[38px] px-3 rounded-xl text-[11px] font-semibold active:scale-95 transition-transform cursor-pointer ${
-                        isFaberActive
-                          ? 'rv-brand-cta'
-                          : 'border border-rv-border bg-rv-elevated text-rv-text hover:bg-rv-hover'
-                      }`}
-                    >
-                      {isFaberActive ? t('voiceActiveBtn') : t('voiceUseBtn')}
-                    </button>
-                  </>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={piperVoiceAccess.allowed && isDownloadingAny}
-                    onClick={handleRequestPiperDownload}
-                    className={`inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded-xl text-[11px] font-semibold active:scale-95 transition-transform cursor-pointer disabled:opacity-50 ${
-                      piperVoiceAccess.allowed
-                        ? 'rv-brand-cta'
-                        : 'border border-rv-accent/45 bg-rv-accent-soft text-rv-accent hover:bg-rv-accent/20'
-                    }`}
-                  >
-                    {piperVoiceAccess.allowed ? (
-                      <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                    ) : (
-                      <Lock className="w-3.5 h-3.5" aria-hidden="true" />
-                    )}
-                    <span>
-                      {isDownloadingPiper
-                        ? `${tts.installProgress}%`
-                        : piperVoiceAccess.allowed
-                          ? t('voiceDownloadBtn')
-                          : t('planUnlockBasicBtn')}
-                    </span>
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {isDownloadingPiper &&
-              renderProgressBar(PIPER_PACK_ID, tts.installProgress, tts.installStatusLabel)}
-          </div>
-
-          {/* 3. Pacote Adicional Plus (Dora & Alex) — Locked to RobVox Plus */}
-          <div
-            data-testid="player-voice-tier-kokoro"
-            className={`p-3 rounded-2xl border space-y-2.5 transition-colors ${
-              plusVoiceAccess.allowed && (isDoraActive || isAlexActive)
-                ? 'border-rv-accent bg-rv-accent-soft/40'
-                : 'border-rv-border bg-rv-surface'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                  <p className="text-xs font-semibold text-rv-text">{t('voicePlusTitle')}</p>
-                  <span className="text-[10px] font-semibold text-rv-accent inline-flex items-center gap-0.5">
-                    {plusVoiceAccess.allowed ? (
-                      <Sparkles className="w-3 h-3" aria-hidden="true" />
-                    ) : (
-                      <Lock className="w-3 h-3" aria-hidden="true" />
-                    )}
-                    <span>
-                      {plusVoiceAccess.allowed ? plusVoiceAccess.badgeLabel : t('plusLockedBadge')}
-                    </span>
-                  </span>
-                </div>
-                <p className="text-[11px] text-rv-muted leading-snug">
-                  {plusVoiceAccess.allowed && kokoroInstalled
-                    ? 'Dora e Alex · Prontas para uso offline'
-                    : `Dora & Alex · ${kokoroPackDef.sizeLabel}`}
-                </p>
-              </div>
-
-              {(!kokoroInstalled || !plusVoiceAccess.allowed) && (
-                <button
-                  type="button"
-                  data-testid="player-download-plus-btn"
-                  disabled={plusVoiceAccess.allowed && isDownloadingAny}
-                  onClick={handleRequestPlusDownload}
-                  className={`inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded-xl text-[11px] font-semibold active:scale-95 transition-transform cursor-pointer disabled:opacity-50 shrink-0 ${
-                    plusVoiceAccess.allowed
-                      ? 'rv-brand-cta'
-                      : 'border border-rv-accent/45 bg-rv-accent-soft text-rv-accent hover:bg-rv-accent/20'
-                  }`}
-                >
-                  {plusVoiceAccess.allowed ? (
-                    <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                  ) : (
-                    <Lock className="w-3.5 h-3.5" aria-hidden="true" />
-                  )}
-                  <span>
-                    {isDownloadingKokoro
-                      ? `${tts.installProgress}%`
-                      : plusVoiceAccess.allowed
-                        ? t('voiceDownloadBtn')
-                        : t('plusLockedBtn')}
-                  </span>
-                </button>
-              )}
-            </div>
-
-            {plusVoiceAccess.allowed &&
-              isDownloadingKokoro &&
-              renderProgressBar(KOKORO_PACK_ID, tts.installProgress, tts.installStatusLabel)}
-            {plusVoiceAccess.allowed && renderPlusConfirmBox()}
-
-            {plusVoiceAccess.allowed && kokoroInstalled && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-0.5">
-                {[
-                  {
-                    id: KOKORO_DORA_VOICE_ID,
-                    label: 'Dora (Feminina • Plus)',
-                    active: isDoraActive,
-                  },
-                  {
-                    id: KOKORO_ALEX_VOICE_ID,
-                    label: 'Alex (Masculina • Plus)',
-                    active: isAlexActive,
-                  },
-                ].map((speaker) => (
-                  <div
-                    key={speaker.id}
-                    className={`flex items-center justify-between gap-2 p-2.5 rounded-xl border ${
-                      speaker.active
-                        ? 'border-rv-accent bg-rv-elevated'
-                        : 'border-rv-border bg-rv-elevated/60'
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => tts.selectOfflineVoice(speaker.id)}
-                      aria-pressed={speaker.active}
-                      className="text-left min-w-0 flex-1 cursor-pointer"
-                    >
-                      <p className="text-xs font-semibold text-rv-text truncate">{speaker.label}</p>
-                      <p className="text-[10px] text-rv-accent font-medium">
-                        {speaker.active ? t('voiceActiveBtn') : 'Toque para usar'}
+            return (
+              <div
+                key={spec.canonicalId}
+                data-testid={`player-voice-tier-${spec.canonicalId}`}
+                className={`p-3 rounded-2xl border space-y-2.5 transition-colors ${
+                  active
+                    ? 'border-rv-accent bg-rv-accent-soft/40'
+                    : 'border-rv-border bg-rv-surface'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                      <p className="text-xs font-semibold text-rv-text truncate">
+                        {spec.displayName}
                       </p>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={tts.isTestingVoice}
-                      onClick={() => void tts.testVoice(speaker.id)}
-                      aria-label={`Ouvir prévia ${speaker.label}`}
-                      className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg border border-rv-border bg-rv-surface text-rv-accent hover:bg-rv-hover active:scale-95 transition-transform cursor-pointer disabled:opacity-50"
-                    >
-                      <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
-                    </button>
+                      {!allowed ? (
+                        <span className="text-[10px] font-semibold text-rv-accent inline-flex items-center gap-0.5">
+                          <Lock className="w-3 h-3" aria-hidden="true" />
+                          <span>
+                            {spec.requiredPlan === 'plus'
+                              ? t('plusLockedBadge')
+                              : t('planBasicOrPlusBadge')}
+                          </span>
+                        </span>
+                      ) : installed ? (
+                        <span
+                          data-testid={`player-voice-downloaded-badge-${spec.canonicalId}`}
+                          className="inline-flex items-center gap-1 text-[10px] font-semibold text-rv-accent"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          <span>Baixado</span>
+                        </span>
+                      ) : null}
+                    </div>
+                    <p className="text-[11px] text-rv-muted leading-snug">
+                      {allowed && installed
+                        ? `Offline verificado · ${formatBytesPt(installed.sizeBytes)}`
+                        : `${spec.requiredPlan === 'plus' ? 'Plus' : 'Básico & Plus'} · ${spec.sizeLabel}`}
+                    </p>
                   </div>
-                ))}
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {allowed && installed ? (
+                      <>
+                        <button
+                          type="button"
+                          disabled={tts.isTestingVoice}
+                          onClick={() => void tts.testVoice(spec.id)}
+                          aria-label={`Ouvir prévia da voz ${spec.shortName}`}
+                          className="inline-flex items-center gap-1 min-h-[38px] px-2.5 rounded-xl border border-rv-border bg-rv-elevated text-[11px] font-semibold text-rv-text hover:bg-rv-hover active:scale-95 transition-transform cursor-pointer disabled:opacity-50"
+                        >
+                          <Volume2 className="w-3.5 h-3.5 text-rv-accent" aria-hidden="true" />
+                          <span>
+                            {tts.testingVoiceTargetId === spec.id
+                              ? t('voiceTestingBtn')
+                              : t('voicePreviewBtn')}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          data-testid={`player-use-voice-${spec.canonicalId}`}
+                          onClick={() => tts.selectOfflineVoice(spec.id)}
+                          aria-pressed={active}
+                          className={`min-h-[38px] px-3 rounded-xl text-[11px] font-semibold active:scale-95 transition-transform cursor-pointer ${
+                            active
+                              ? 'rv-brand-cta'
+                              : 'border border-rv-border bg-rv-elevated text-rv-text hover:bg-rv-hover'
+                          }`}
+                        >
+                          {active ? t('voiceActiveBtn') : t('voiceUseBtn')}
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        data-testid={`player-download-voice-${spec.canonicalId}`}
+                        disabled={allowed && isDownloadingAny}
+                        onClick={() => handleRequestVoiceDownload(spec, hasErrorForThis)}
+                        className={`inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded-xl text-[11px] font-semibold active:scale-95 transition-transform cursor-pointer disabled:opacity-50 ${
+                          allowed
+                            ? 'rv-brand-cta'
+                            : 'border border-rv-accent/45 bg-rv-accent-soft text-rv-accent hover:bg-rv-accent/20'
+                        }`}
+                      >
+                        {allowed ? (
+                          hasErrorForThis ? (
+                            <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                          ) : (
+                            <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                          )
+                        ) : (
+                          <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+                        )}
+                        <span>
+                          {isDownloadingThis
+                            ? `${tts.installProgress}%`
+                            : allowed
+                              ? hasErrorForThis
+                                ? 'Tentar novamente'
+                                : t('voiceDownloadBtn')
+                              : spec.requiredPlan === 'plus'
+                                ? t('plusLockedBtn')
+                                : t('planUnlockBasicBtn')}
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {allowed &&
+                  isDownloadingThis &&
+                  renderProgressBar(
+                    spec.canonicalId,
+                    tts.installProgress,
+                    tts.installStatusLabel
+                  )}
+                {allowed && renderPlusConfirmBox(spec)}
               </div>
-            )}
-          </div>
+            );
+          })}
         </div>
       </section>
     );
@@ -619,9 +568,7 @@ export function OfflineVoiceCenter({
         </span>
       </div>
 
-      <p className="text-xs text-rv-muted leading-relaxed">
-        {t('voiceCenterSubtitle')}
-      </p>
+      <p className="text-xs text-rv-muted leading-relaxed">{t('voiceCenterSubtitle')}</p>
 
       {tts.statusNotice && (
         <div
@@ -662,12 +609,8 @@ export function OfflineVoiceCenter({
                   <CheckCircle2 className="w-4 h-4 text-rv-accent shrink-0" aria-hidden="true" />
                 )}
               </div>
-              <p className="text-[11px] font-medium text-rv-accent">
-                {t('voiceDeviceBadge')}
-              </p>
-              <p className="text-xs text-rv-muted leading-relaxed">
-                {t('voiceDeviceDesc')}
-              </p>
+              <p className="text-[11px] font-medium text-rv-accent">{t('voiceDeviceBadge')}</p>
+              <p className="text-xs text-rv-muted leading-relaxed">{t('voiceDeviceDesc')}</p>
             </div>
 
             <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -680,7 +623,9 @@ export function OfflineVoiceCenter({
               >
                 <Volume2 className="w-4 h-4 text-rv-accent" aria-hidden="true" />
                 <span>
-                  {tts.testingVoiceTargetId === 'device' ? t('voiceTestingBtn') : t('voicePreviewBtn')}
+                  {tts.testingVoiceTargetId === 'device'
+                    ? t('voiceTestingBtn')
+                    : t('voicePreviewBtn')}
                 </span>
               </button>
 
@@ -724,287 +669,181 @@ export function OfflineVoiceCenter({
           )}
         </article>
 
-        {/* ── CARD 2: Pacote Voz Atualizada (Piper — Faber · Básico & Plus) ── */}
-        <article
-          data-testid="voice-card-piper"
-          className={`p-4 rounded-2xl border space-y-3 transition-colors ${
-            piperVoiceAccess.allowed && isFaberActive
-              ? 'border-rv-accent bg-rv-accent-soft/25'
-              : 'border-rv-border bg-rv-surface'
-          }`}
-        >
-          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-            <div className="min-w-0 space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <h4 className="text-sm font-semibold text-rv-text">{t('voicePiperTitle')}</h4>
-                {!piperVoiceAccess.allowed ? (
-                  <span
-                    data-testid="piper-locked-badge"
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-rv-accent"
-                  >
-                    <Lock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                    <span>{t('planBasicOrPlusBadge')}</span>
-                  </span>
-                ) : (
-                  piperInstalled && (
-                    <CheckCircle2 className="w-4 h-4 text-rv-accent shrink-0" aria-hidden="true" />
-                  )
-                )}
-              </div>
-              <p className="text-[11px] font-medium text-rv-accent tabular-nums">
-                {t('voicePiperBadge')}
-                {piperInstalled ? ` · ${formatBytesPt(piperInstalled.sizeBytes)}` : ''}
-              </p>
-              <p className="text-xs text-rv-muted leading-relaxed">{t('voicePiperDesc')}</p>
-              <p className="text-xs text-rv-text font-medium pt-0.5">
-                <span className="text-rv-accent">Faber (PT-BR)</span>
-              </p>
-            </div>
+        {/* ── CARDS 2..4: Independent Downloadable Voices (Faber, Dora, Alex) ── */}
+        {ALL_OFFLINE_VOICES.map((spec) => {
+          const allowed = isVoiceAllowedByPlan(spec);
+          const installed = getInstalledRecord(spec.canonicalId);
+          const active = allowed && isVoiceActive(spec);
+          const isDownloadingThis = tts.installingVoiceId === spec.canonicalId;
+          const hasErrorForThis = tts.voicePackError?.packId === spec.canonicalId;
+          const isPlus = spec.requiredPlan === 'plus';
 
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              {piperVoiceAccess.allowed ? (
-                piperInstalled ? (
-                  <>
-                    <button
-                      type="button"
-                      data-testid="settings-test-piper-voice"
-                      disabled={tts.isTestingVoice}
-                      onClick={() => void tts.testVoice(PIPER_FABER_VOICE_ID)}
-                      className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 rounded-xl border border-rv-border bg-rv-elevated hover:bg-rv-hover text-xs font-semibold text-rv-text active:scale-95 transition-transform cursor-pointer disabled:opacity-50 whitespace-nowrap"
-                    >
-                      <Volume2 className="w-4 h-4 text-rv-accent" aria-hidden="true" />
-                      <span>
-                        {tts.testingVoiceTargetId === PIPER_FABER_VOICE_ID
-                          ? t('voiceTestingBtn')
-                          : t('voicePreviewBtn')}
+          return (
+            <article
+              key={spec.canonicalId}
+              data-testid={`voice-card-${spec.canonicalId}`}
+              className={`p-4 rounded-2xl border space-y-3 transition-colors ${
+                active
+                  ? 'border-rv-accent bg-rv-accent-soft/25'
+                  : 'border-rv-border bg-rv-surface'
+              }`}
+            >
+              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                <div className="min-w-0 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h4 className="text-sm font-semibold text-rv-text">{spec.displayName}</h4>
+                    {isPlus ? (
+                      <span
+                        data-testid={`plus-voice-badge-${spec.canonicalId}`}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold rv-brand-text-gradient"
+                      >
+                        {allowed ? (
+                          <Sparkles
+                            className="w-3.5 h-3.5 text-[#38BDF8] shrink-0"
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <Lock
+                            className="w-3.5 h-3.5 text-[#38BDF8] shrink-0"
+                            aria-hidden="true"
+                          />
+                        )}
+                        <span>{allowed ? plusVoiceAccess.badgeLabel : t('plusLockedBadge')}</span>
                       </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      data-testid="settings-use-piper-voice"
-                      aria-pressed={isFaberActive}
-                      onClick={() => tts.selectOfflineVoice(PIPER_FABER_VOICE_ID)}
-                      className={`min-h-[44px] px-4 rounded-xl text-xs font-semibold active:scale-95 transition-transform cursor-pointer whitespace-nowrap ${
-                        isFaberActive
-                          ? 'rv-brand-cta shadow-sm'
-                          : 'border border-rv-border bg-rv-elevated text-rv-text hover:bg-rv-hover'
-                      }`}
-                    >
-                      {isFaberActive ? t('voiceActiveBtn') : t('voiceUseBtn')}
-                    </button>
-
-                    <button
-                      type="button"
-                      data-testid="settings-remove-piper-pack"
-                      onClick={() => void handleRemovePack(PIPER_PACK_ID, piperPackDef.title)}
-                      aria-label={t('voiceRemoveBtn')}
-                      className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl border border-rv-border bg-rv-elevated text-xs font-medium text-rv-muted hover:text-rv-danger hover:bg-rv-danger-soft/60 active:scale-95 transition-transform cursor-pointer whitespace-nowrap"
-                    >
-                      <Trash2 className="w-4 h-4" aria-hidden="true" />
-                      <span>{t('voiceRemoveBtn')}</span>
-                    </button>
-                  </>
-                ) : (
-                  <button
-                    type="button"
-                    data-testid="settings-download-piper-pack"
-                    disabled={isDownloadingAny}
-                    onClick={handleRequestPiperDownload}
-                    className="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl rv-brand-cta text-xs font-semibold active:scale-95 transition-transform cursor-pointer disabled:opacity-55 whitespace-nowrap"
-                  >
-                    <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    <span>
-                      {isDownloadingPiper ? `${tts.installProgress}%...` : t('voiceDownloadBtn')}
-                    </span>
-                  </button>
-                )
-              ) : (
-                <>
-                  {piperInstalled && (
-                    <button
-                      type="button"
-                      data-testid="settings-remove-piper-pack"
-                      onClick={() => void handleRemovePack(PIPER_PACK_ID, piperPackDef.title)}
-                      aria-label={t('voiceRemoveBtn')}
-                      className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl border border-rv-border bg-rv-elevated text-xs font-medium text-rv-muted hover:text-rv-danger hover:bg-rv-danger-soft/60 active:scale-95 transition-transform cursor-pointer whitespace-nowrap"
-                    >
-                      <Trash2 className="w-4 h-4" aria-hidden="true" />
-                      <span>{t('voiceRemoveBtn')}</span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    data-testid="settings-download-piper-pack"
-                    onClick={handleRequestPiperDownload}
-                    className="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl border border-rv-accent/45 bg-rv-accent-soft text-rv-accent hover:bg-rv-accent/20 text-xs font-semibold active:scale-95 transition-transform cursor-pointer whitespace-nowrap"
-                  >
-                    <Lock className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    <span>{t('planUnlockBasicBtn')}</span>
-                  </button>
-                </>
-              )}
-            </div>
-          </div>
-
-          {isDownloadingPiper &&
-            renderProgressBar(PIPER_PACK_ID, tts.installProgress, tts.installStatusLabel)}
-        </article>
-
-        {/* ── CARD 3: Pacote Adicional Plus (Kokoro — Dora & Alex) ── */}
-        <article
-          data-testid="voice-card-kokoro"
-          className={`p-4 rounded-2xl border space-y-3 transition-colors ${
-            plusVoiceAccess.allowed && (isDoraActive || isAlexActive)
-              ? 'border-rv-accent bg-rv-accent-soft/25'
-              : 'border-rv-border bg-rv-surface'
-          }`}
-        >
-          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-            <div className="min-w-0 space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <h4 className="text-sm font-semibold text-rv-text">{t('voicePlusTitle')}</h4>
-                <span
-                  data-testid="plus-voice-preview-badge"
-                  className="inline-flex items-center gap-1 text-[11px] font-semibold rv-brand-text-gradient"
-                >
-                  {plusVoiceAccess.allowed ? (
-                    <Sparkles className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" aria-hidden="true" />
-                  ) : (
-                    <Lock className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" aria-hidden="true" />
-                  )}
-                  <span>
-                    {plusVoiceAccess.allowed ? plusVoiceAccess.badgeLabel : t('plusLockedBadge')}
-                  </span>
-                </span>
-                {plusVoiceAccess.allowed && kokoroInstalled && (
-                  <CheckCircle2 className="w-4 h-4 text-rv-accent shrink-0" aria-hidden="true" />
-                )}
-              </div>
-              <p className="text-[11px] font-medium text-rv-accent tabular-nums">
-                {t('voicePlusBadge')}
-                {plusVoiceAccess.allowed && kokoroInstalled
-                  ? ` · ${formatBytesPt(kokoroInstalled.sizeBytes)}`
-                  : ''}
-              </p>
-              <p className="text-xs text-rv-muted leading-relaxed">{t('voicePlusDesc')}</p>
-              {(!kokoroInstalled || !plusVoiceAccess.allowed) && (
-                <p className="text-xs text-rv-text font-medium pt-0.5">
-                  <span className="text-rv-accent">Dora &amp; Alex (Plus)</span>
-                </p>
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              {plusVoiceAccess.allowed ? (
-                kokoroInstalled ? (
-                  <button
-                    type="button"
-                    data-testid="settings-remove-kokoro-pack"
-                    onClick={() => void handleRemovePack(KOKORO_PACK_ID, t('voicePlusTitle'))}
-                    aria-label={t('voiceRemoveBtn')}
-                    className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 rounded-xl border border-rv-border bg-rv-elevated text-xs font-medium text-rv-muted hover:text-rv-danger hover:bg-rv-danger-soft/60 active:scale-95 transition-transform cursor-pointer whitespace-nowrap"
-                  >
-                    <Trash2 className="w-4 h-4" aria-hidden="true" />
-                    <span>{t('voiceRemoveBtn')}</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    data-testid="settings-download-kokoro-pack"
-                    disabled={isDownloadingAny}
-                    onClick={handleRequestPlusDownload}
-                    className="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl rv-brand-cta text-xs font-semibold active:scale-95 transition-transform cursor-pointer disabled:opacity-55 whitespace-nowrap"
-                  >
-                    <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    <span>
-                      {isDownloadingKokoro ? `${tts.installProgress}%...` : t('voiceDownloadBtn')}
-                    </span>
-                  </button>
-                )
-              ) : (
-                <>
-                  {kokoroInstalled && (
-                    <button
-                      type="button"
-                      data-testid="settings-remove-kokoro-pack"
-                      onClick={() => void handleRemovePack(KOKORO_PACK_ID, t('voicePlusTitle'))}
-                      aria-label={t('voiceRemoveBtn')}
-                      className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 rounded-xl border border-rv-border bg-rv-elevated text-xs font-medium text-rv-muted hover:text-rv-danger hover:bg-rv-danger-soft/60 active:scale-95 transition-transform cursor-pointer whitespace-nowrap"
-                    >
-                      <Trash2 className="w-4 h-4" aria-hidden="true" />
-                      <span>{t('voiceRemoveBtn')}</span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    data-testid="settings-download-kokoro-pack"
-                    onClick={handleRequestPlusDownload}
-                    className="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl border border-rv-accent/45 bg-rv-accent-soft text-rv-accent hover:bg-rv-accent/20 text-xs font-semibold active:scale-95 transition-transform cursor-pointer whitespace-nowrap"
-                  >
-                    <Lock className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    <span>{t('plusLockedBtn')}</span>
-                  </button>
-                </>
-              )}
-            </div>
-          </div>
-
-          {plusVoiceAccess.allowed &&
-            isDownloadingKokoro &&
-            renderProgressBar(KOKORO_PACK_ID, tts.installProgress, tts.installStatusLabel)}
-          {plusVoiceAccess.allowed && renderPlusConfirmBox()}
-
-          {/* Speaker selector ONLY when Plus is unlocked AND downloaded */}
-          {plusVoiceAccess.allowed && kokoroInstalled && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-rv-border/70">
-              {kokoroPackDef.voices.map((voice) => {
-                const isSelected =
-                  tts.activeVoiceTier === 'kokoro' && tts.activeVoiceSpec?.id === voice.id;
-                const isTestingThis = tts.testingVoiceTargetId === voice.id;
-                return (
-                  <div
-                    key={voice.id}
-                    data-testid={`voice-speaker-${voice.modelVoiceId}`}
-                    className={`p-3 rounded-xl border space-y-2.5 ${
-                      isSelected
-                        ? 'border-rv-accent bg-rv-elevated'
-                        : 'border-rv-border bg-rv-elevated/60'
-                    }`}
-                  >
-                    <div className="space-y-0.5">
-                      <p className="text-xs font-semibold text-rv-text">{voice.displayName}</p>
-                      <p className="text-[11px] text-rv-muted leading-snug">{voice.description}</p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        disabled={tts.isTestingVoice}
-                        onClick={() => void tts.testVoice(voice.id)}
-                        className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 rounded-xl border border-rv-border bg-rv-surface hover:bg-rv-hover text-xs font-semibold text-rv-text active:scale-95 transition-transform cursor-pointer disabled:opacity-50"
+                    ) : !allowed ? (
+                      <span
+                        data-testid="piper-locked-badge"
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-rv-accent"
                       >
-                        <Volume2 className="w-3.5 h-3.5 text-rv-accent" aria-hidden="true" />
-                        <span>{isTestingThis ? t('voiceTestingBtn') : t('voicePreviewBtn')}</span>
-                      </button>
-                      <button
-                        type="button"
-                        aria-pressed={isSelected}
-                        onClick={() => tts.selectOfflineVoice(voice.id)}
-                        className={`flex-1 min-h-[40px] px-3 rounded-xl text-xs font-semibold active:scale-95 transition-transform cursor-pointer ${
-                          isSelected
-                            ? 'rv-brand-cta'
-                            : 'border border-rv-border bg-rv-surface text-rv-text hover:bg-rv-hover'
-                        }`}
+                        <Lock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>{t('planBasicOrPlusBadge')}</span>
+                      </span>
+                    ) : null}
+
+                    {allowed && installed && (
+                      <span
+                        data-testid={`voice-downloaded-badge-${spec.canonicalId}`}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-rv-accent"
                       >
-                        {isSelected ? t('voiceActiveBtn') : t('voiceUseBtn')}
-                      </button>
-                    </div>
+                        <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                        <span>Baixado</span>
+                      </span>
+                    )}
                   </div>
-                );
-              })}
-            </div>
-          )}
-        </article>
+
+                  <p className="text-[11px] font-medium text-rv-accent tabular-nums">
+                    {spec.engine === 'piper' ? 'Motor local Piper' : 'Motor local Kokoro'} ·{' '}
+                    {spec.sizeLabel}
+                    {installed ? ` · ${formatBytesPt(installed.sizeBytes)} verificados` : ''}
+                  </p>
+                  <p className="text-xs text-rv-muted leading-relaxed">{spec.description}</p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {allowed ? (
+                    installed ? (
+                      <>
+                        <button
+                          type="button"
+                          data-testid={`settings-test-voice-${spec.canonicalId}`}
+                          disabled={tts.isTestingVoice}
+                          onClick={() => void tts.testVoice(spec.id)}
+                          className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 rounded-xl border border-rv-border bg-rv-elevated hover:bg-rv-hover text-xs font-semibold text-rv-text active:scale-95 transition-transform cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                        >
+                          <Volume2 className="w-4 h-4 text-rv-accent" aria-hidden="true" />
+                          <span>
+                            {tts.testingVoiceTargetId === spec.id
+                              ? t('voiceTestingBtn')
+                              : t('voicePreviewBtn')}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          data-testid={`settings-use-voice-${spec.canonicalId}`}
+                          aria-pressed={active}
+                          onClick={() => tts.selectOfflineVoice(spec.id)}
+                          className={`min-h-[44px] px-4 rounded-xl text-xs font-semibold active:scale-95 transition-transform cursor-pointer whitespace-nowrap ${
+                            active
+                              ? 'rv-brand-cta shadow-sm'
+                              : 'border border-rv-border bg-rv-elevated text-rv-text hover:bg-rv-hover'
+                          }`}
+                        >
+                          {active ? t('voiceActiveBtn') : t('voiceUseBtn')}
+                        </button>
+
+                        <button
+                          type="button"
+                          data-testid={`settings-remove-voice-${spec.canonicalId}`}
+                          onClick={() => void handleRemoveVoice(spec)}
+                          aria-label={t('voiceRemoveBtn')}
+                          className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl border border-rv-border bg-rv-elevated text-xs font-medium text-rv-muted hover:text-rv-danger hover:bg-rv-danger-soft/60 active:scale-95 transition-transform cursor-pointer whitespace-nowrap"
+                        >
+                          <Trash2 className="w-4 h-4" aria-hidden="true" />
+                          <span>{t('voiceRemoveBtn')}</span>
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        data-testid={`settings-download-voice-${spec.canonicalId}`}
+                        disabled={isDownloadingAny}
+                        onClick={() => handleRequestVoiceDownload(spec, hasErrorForThis)}
+                        className="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl rv-brand-cta text-xs font-semibold active:scale-95 transition-transform cursor-pointer disabled:opacity-55 whitespace-nowrap"
+                      >
+                        {hasErrorForThis ? (
+                          <RotateCcw className="w-4 h-4 shrink-0" aria-hidden="true" />
+                        ) : (
+                          <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
+                        )}
+                        <span>
+                          {isDownloadingThis
+                            ? `${tts.installProgress}%...`
+                            : hasErrorForThis
+                              ? 'Tentar novamente'
+                              : t('voiceDownloadBtn')}
+                        </span>
+                      </button>
+                    )
+                  ) : (
+                    <>
+                      {installed && (
+                        <button
+                          type="button"
+                          data-testid={`settings-remove-voice-${spec.canonicalId}`}
+                          onClick={() => void handleRemoveVoice(spec)}
+                          aria-label={t('voiceRemoveBtn')}
+                          className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl border border-rv-border bg-rv-elevated text-xs font-medium text-rv-muted hover:text-rv-danger hover:bg-rv-danger-soft/60 active:scale-95 transition-transform cursor-pointer whitespace-nowrap"
+                        >
+                          <Trash2 className="w-4 h-4" aria-hidden="true" />
+                          <span>{t('voiceRemoveBtn')}</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        data-testid={`settings-download-voice-${spec.canonicalId}`}
+                        onClick={() => handleRequestVoiceDownload(spec)}
+                        className="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl border border-rv-accent/45 bg-rv-accent-soft text-rv-accent hover:bg-rv-accent/20 text-xs font-semibold active:scale-95 transition-transform cursor-pointer whitespace-nowrap"
+                      >
+                        <Lock className="w-4 h-4 shrink-0" aria-hidden="true" />
+                        <span>{isPlus ? t('plusLockedBtn') : t('planUnlockBasicBtn')}</span>
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {allowed &&
+                isDownloadingThis &&
+                renderProgressBar(
+                  spec.canonicalId,
+                  tts.installProgress,
+                  tts.installStatusLabel
+                )}
+              {allowed && renderPlusConfirmBox(spec)}
+            </article>
+          );
+        })}
       </div>
     </section>
   );

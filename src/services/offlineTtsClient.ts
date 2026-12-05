@@ -6,6 +6,8 @@ export interface OfflineTtsProgressEvent {
 }
 
 type PendingRequest = {
+  kind: 'download' | 'remove' | 'synthesize';
+  utteranceId?: number;
   resolve: (value: unknown) => void;
   reject: (err: Error) => void;
   onProgress?: (ev: OfflineTtsProgressEvent) => void;
@@ -13,6 +15,7 @@ type PendingRequest = {
 };
 
 let workerInstance: Worker | null = null;
+let minAcceptedUtteranceId = 0;
 const pendingRequests = new Map<string, PendingRequest>();
 
 function rejectAllPending(reason: string): void {
@@ -39,8 +42,14 @@ function getOrCreateOfflineTtsWorker(): Worker {
       | { type: 'PROGRESS'; requestId: string; progress: number; statusLabel?: string }
       | { type: 'PACK_DOWNLOADED'; requestId: string; packId: OfflineVoicePackId; sizeBytes: number }
       | { type: 'PACK_REMOVED'; requestId: string; packId: OfflineVoicePackId }
-      | { type: 'AUDIO'; requestId: string; wavBuffer: ArrayBuffer; mimeType: string }
-      | { type: 'ERROR'; requestId: string; code?: string; message?: string };
+      | {
+          type: 'AUDIO';
+          requestId: string;
+          utteranceId?: number;
+          wavBuffer: ArrayBuffer;
+          mimeType: string;
+        }
+      | { type: 'ERROR'; requestId: string; utteranceId?: number; code?: string; message?: string };
 
     if (!data || !('requestId' in data)) return;
     const pending = pendingRequests.get(data.requestId);
@@ -62,7 +71,18 @@ function getOrCreateOfflineTtsWorker(): Worker {
     } else if (data.type === 'PACK_REMOVED') {
       pending.resolve(undefined);
     } else if (data.type === 'AUDIO') {
-      pending.resolve(new Blob([data.wavBuffer], { type: data.mimeType || 'audio/wav' }));
+      const returnedUtteranceId =
+        typeof data.utteranceId === 'number' ? data.utteranceId : pending.utteranceId ?? 0;
+      if (returnedUtteranceId < minAcceptedUtteranceId) {
+        const staleErr = new Error('Áudio descartado por troca de frase ou pausa.');
+        (staleErr as Error & { code?: string }).code = 'STALE_UTTERANCE';
+        pending.reject(staleErr);
+        return;
+      }
+      pending.resolve({
+        blob: new Blob([data.wavBuffer], { type: data.mimeType || 'audio/wav' }),
+        utteranceId: returnedUtteranceId,
+      });
     } else if (data.type === 'ERROR') {
       const err = new Error(data.message || 'Não foi possível usar esta voz agora.');
       (err as Error & { code?: string }).code = data.code;
@@ -84,7 +104,36 @@ function makeRequestId(prefix: string): string {
 }
 
 /**
- * Downloads and persists an official offline voice pack (Piper or Kokoro) in the background worker.
+ * Cancels all pending synthesis requests in the client queue and signals the worker
+ * to discard any in-flight batch whose `utteranceId < minValidUtteranceId`.
+ */
+export function cancelPendingWorkerSynthesis(minValidUtteranceId: number): void {
+  minAcceptedUtteranceId = Math.max(minAcceptedUtteranceId, minValidUtteranceId);
+
+  for (const [reqId, pending] of pendingRequests.entries()) {
+    if (pending.kind === 'synthesize') {
+      if (pending.timeoutId) clearTimeout(pending.timeoutId);
+      const cancelErr = new Error('Síntese cancelada.');
+      (cancelErr as Error & { code?: string }).code = 'CANCELLED';
+      pending.reject(cancelErr);
+      pendingRequests.delete(reqId);
+    }
+  }
+
+  if (workerInstance) {
+    try {
+      workerInstance.postMessage({
+        type: 'CANCEL_BATCH',
+        minValidUtteranceId: minAcceptedUtteranceId,
+      });
+    } catch {
+      // Ignore worker postMessage errors if already closing
+    }
+  }
+}
+
+/**
+ * Downloads and warms an official offline voice pack (`faber`, `dora`, `alex`) in the background worker.
  */
 export async function downloadPackInWorker(
   packId: OfflineVoicePackId,
@@ -95,6 +144,7 @@ export async function downloadPackInWorker(
 
   return new Promise<number>((resolve, reject) => {
     pendingRequests.set(requestId, {
+      kind: 'download',
       resolve: (val) => resolve(typeof val === 'number' ? val : 0),
       reject,
       onProgress,
@@ -108,7 +158,7 @@ export async function downloadPackInWorker(
 }
 
 /**
- * Purges a downloaded pack from OPFS / Cache Storage inside the background worker.
+ * Purges a downloaded voice pack from OPFS / Cache Storage inside the background worker.
  */
 export async function removePackInWorker(packId: OfflineVoicePackId): Promise<void> {
   const worker = getOrCreateOfflineTtsWorker();
@@ -121,6 +171,7 @@ export async function removePackInWorker(packId: OfflineVoicePackId): Promise<vo
     }, 10000);
 
     pendingRequests.set(requestId, {
+      kind: 'remove',
       resolve: () => resolve(),
       reject,
       timeoutId,
@@ -135,27 +186,36 @@ export async function removePackInWorker(packId: OfflineVoicePackId): Promise<vo
 }
 
 /**
- * Synthesizes a single sentence to a WAV Blob in the background worker with a safety timeout.
+ * Synthesizes a single sentence to a WAV Blob in the background worker, tagged with a monotonic `utteranceId`.
  */
 export async function synthesizeSentenceInWorker(params: {
   engine: OfflineVoiceEngine;
   modelVoiceId: string;
   text: string;
+  utteranceId: number;
   speed?: number;
   timeoutMs?: number;
-}): Promise<Blob> {
+}): Promise<{ blob: Blob; utteranceId: number }> {
+  if (params.utteranceId < minAcceptedUtteranceId) {
+    const staleErr = new Error('Solicitação de áudio obsoleta descartada.');
+    (staleErr as Error & { code?: string }).code = 'STALE_UTTERANCE';
+    throw staleErr;
+  }
+
   const worker = getOrCreateOfflineTtsWorker();
   const requestId = makeRequestId('syn');
   const timeoutMs = params.timeoutMs ?? 28000;
 
-  return new Promise<Blob>((resolve, reject) => {
+  return new Promise<{ blob: Blob; utteranceId: number }>((resolve, reject) => {
     const timeoutId = setTimeout(() => {
       pendingRequests.delete(requestId);
       reject(new Error('Tempo limite excedido ao gerar a voz offline.'));
     }, timeoutMs);
 
     pendingRequests.set(requestId, {
-      resolve: (val) => resolve(val as Blob),
+      kind: 'synthesize',
+      utteranceId: params.utteranceId,
+      resolve: (val) => resolve(val as { blob: Blob; utteranceId: number }),
       reject,
       timeoutId,
     });
@@ -163,6 +223,7 @@ export async function synthesizeSentenceInWorker(params: {
     worker.postMessage({
       type: 'SYNTHESIZE',
       requestId,
+      utteranceId: params.utteranceId,
       engine: params.engine,
       modelVoiceId: params.modelVoiceId,
       text: params.text,

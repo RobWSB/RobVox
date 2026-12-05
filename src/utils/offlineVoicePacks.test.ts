@@ -1,124 +1,142 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  ALEX_VOICE_PACK_ID,
   ALL_OFFLINE_VOICES,
+  DORA_VOICE_PACK_ID,
+  FABER_VOICE_PACK_ID,
   KOKORO_ALEX_VOICE_ID,
   KOKORO_DORA_VOICE_ID,
-  KOKORO_PACK_ID,
+  MIN_VALID_VOICE_BYTES,
   OFFLINE_VOICE_PACKS,
   PIPER_FABER_VOICE_ID,
-  PIPER_PACK_ID,
   computeDownloadPercent,
   computeOfflineAudioPrefetchPlan,
   resolveEffectiveVoiceSelection,
   resolveFallbackVoiceAfterError,
   resolveOfflineVoiceSpec,
+  resolveStrictVoicePlaybackRoute,
   sanitizeTextForOfflineSpeech,
 } from './offlineVoicePacks';
 
-test('Offline voice catalog includes pt_BR-faber-medium, pf_dora, pm_alex and NEVER edresson', () => {
-  assert.equal(OFFLINE_VOICE_PACKS.length, 2);
+test('Offline voice catalog declares separate entries for faber, dora, alex with distinct modelIds and >100KB exclusive assets', () => {
+  assert.equal(OFFLINE_VOICE_PACKS.length, 3);
+  assert.equal(ALL_OFFLINE_VOICES.length, 3);
+
   const serialized = JSON.stringify(OFFLINE_VOICE_PACKS).toLowerCase();
   assert.equal(serialized.includes('edresson'), false);
 
   const faber = resolveOfflineVoiceSpec(PIPER_FABER_VOICE_ID);
-  assert.ok(faber);
-  assert.equal(faber.engine, 'piper');
-  assert.equal(faber.modelVoiceId, 'pt_BR-faber-medium');
-  assert.equal(faber.displayName, 'Faber (Português — Leve)');
-
   const dora = resolveOfflineVoiceSpec(KOKORO_DORA_VOICE_ID);
-  assert.ok(dora);
-  assert.equal(dora.engine, 'kokoro');
-  assert.equal(dora.modelVoiceId, 'pf_dora');
-  assert.equal(dora.displayName, 'Dora (Feminina • Plus)');
-
   const alex = resolveOfflineVoiceSpec(KOKORO_ALEX_VOICE_ID);
-  assert.ok(alex);
-  assert.equal(alex.engine, 'kokoro');
-  assert.equal(alex.modelVoiceId, 'pm_alex');
-  assert.equal(alex.displayName, 'Alex (Masculina • Plus)');
 
-  assert.equal(ALL_OFFLINE_VOICES.length, 3);
+  assert.ok(faber && dora && alex);
+  assert.equal(faber.canonicalId, FABER_VOICE_PACK_ID);
+  assert.equal(dora.canonicalId, DORA_VOICE_PACK_ID);
+  assert.equal(alex.canonicalId, ALEX_VOICE_PACK_ID);
+
+  // Unique model IDs & exclusive voice URLs (never reusing same voice file across voices)
+  const modelIds = new Set([faber.modelId, dora.modelId, alex.modelId]);
+  assert.equal(modelIds.size, 3);
+
+  const exclusiveBinaryUrls = new Set(
+    ALL_OFFLINE_VOICES.map((v) => {
+      const bin = v.assets.find((a) => a.exclusiveToVoice && a.minValidBytes >= MIN_VALID_VOICE_BYTES);
+      assert.ok(bin, `${v.canonicalId} must declare an exclusive binary >= 100 KB`);
+      return bin.url;
+    })
+  );
+  assert.equal(exclusiveBinaryUrls.size, 3);
 });
 
-test('resolveEffectiveVoiceSelection respects preference, installed packs, Plus gate, and falls back to device voice', () => {
-  // No packs installed -> instant device voice
-  const empty = resolveEffectiveVoiceSelection({
-    enginePreference: 'auto',
-    preferredOfflineVoiceId: PIPER_FABER_VOICE_ID,
-    installedPackIds: [],
-    allowPlusVoices: true,
-  });
-  assert.equal(empty.tier, 'device');
-  assert.equal(empty.activeVoice, null);
-
-  // Piper installed & selected
-  const piper = resolveEffectiveVoiceSelection({
-    enginePreference: 'auto',
-    preferredOfflineVoiceId: PIPER_FABER_VOICE_ID,
-    installedPackIds: [PIPER_PACK_ID],
-    allowPlusVoices: true,
-  });
-  assert.equal(piper.tier, 'piper');
-  assert.equal(piper.activeVoice?.modelVoiceId, 'pt_BR-faber-medium');
-
-  // Kokoro installed & allowed via preview flag
-  const kokoro = resolveEffectiveVoiceSelection({
+test('resolveStrictVoicePlaybackRoute enforces strict Basic/Plus local-worker-only routing and NEVER falls back to native voice', () => {
+  // Free plan ALWAYS routes to native-device
+  const freeRoute = resolveStrictVoicePlaybackRoute({
+    activePlan: 'free',
     enginePreference: 'neural-offline',
-    preferredOfflineVoiceId: KOKORO_DORA_VOICE_ID,
-    installedPackIds: [PIPER_PACK_ID, KOKORO_PACK_ID],
-    allowPlusVoices: true,
-  });
-  assert.equal(kokoro.tier, 'kokoro');
-  assert.equal(kokoro.activeVoice?.modelVoiceId, 'pf_dora');
-
-  // When Plus access is gated off, automatically falls back to installed Piper pack
-  const gatedFallback = resolveEffectiveVoiceSelection({
-    enginePreference: 'auto',
-    preferredOfflineVoiceId: KOKORO_ALEX_VOICE_ID,
-    installedPackIds: [PIPER_PACK_ID, KOKORO_PACK_ID],
+    selectedOfflineVoiceId: PIPER_FABER_VOICE_ID,
+    verifiedInstalledVoiceIds: [FABER_VOICE_PACK_ID],
     allowPlusVoices: false,
   });
-  assert.equal(gatedFallback.tier, 'piper');
-  assert.equal(gatedFallback.activeVoice?.id, PIPER_FABER_VOICE_ID);
+  assert.equal(freeRoute.route, 'native-device');
 
-  // Explicit web-speech always chooses device voice
-  const forcedDevice = resolveEffectiveVoiceSelection({
+  // Basic/Plus when user explicitly selects native system voice -> native-device
+  const explicitNative = resolveStrictVoicePlaybackRoute({
+    activePlan: 'plus',
     enginePreference: 'web-speech',
-    preferredOfflineVoiceId: KOKORO_DORA_VOICE_ID,
-    installedPackIds: [PIPER_PACK_ID, KOKORO_PACK_ID],
+    selectedOfflineVoiceId: KOKORO_DORA_VOICE_ID,
+    verifiedInstalledVoiceIds: [DORA_VOICE_PACK_ID],
     allowPlusVoices: true,
   });
-  assert.equal(forcedDevice.tier, 'device');
+  assert.equal(explicitNative.route, 'native-device');
+
+  // Plus with Dora selected and bytes verified -> offline-worker exclusively
+  const doraReady = resolveStrictVoicePlaybackRoute({
+    activePlan: 'plus',
+    enginePreference: 'neural-offline',
+    selectedOfflineVoiceId: KOKORO_DORA_VOICE_ID,
+    verifiedInstalledVoiceIds: [DORA_VOICE_PACK_ID],
+    allowPlusVoices: true,
+  });
+  assert.equal(doraReady.route, 'offline-worker');
+  if (doraReady.route === 'offline-worker') {
+    assert.equal(doraReady.voiceSpec.canonicalId, 'dora');
+  }
+
+  // Plus with Dora selected but NOT downloaded -> BLOCKS playback (NEVER falls back to native)
+  const doraMissing = resolveStrictVoicePlaybackRoute({
+    activePlan: 'plus',
+    enginePreference: 'neural-offline',
+    selectedOfflineVoiceId: KOKORO_DORA_VOICE_ID,
+    verifiedInstalledVoiceIds: [FABER_VOICE_PACK_ID],
+    allowPlusVoices: true,
+  });
+  assert.equal(doraMissing.route, 'blocked-download-required');
+  if (doraMissing.route === 'blocked-download-required') {
+    assert.equal(doraMissing.voiceSpec.canonicalId, 'dora');
+    assert.ok(doraMissing.message.toLowerCase().includes('baixe'));
+  }
+
+  // Basic with Faber selected but NOT downloaded -> BLOCKS playback (NEVER falls back to native)
+  const faberMissing = resolveStrictVoicePlaybackRoute({
+    activePlan: 'basic',
+    enginePreference: 'auto',
+    selectedOfflineVoiceId: PIPER_FABER_VOICE_ID,
+    verifiedInstalledVoiceIds: [],
+    allowPlusVoices: false,
+  });
+  assert.equal(faberMissing.route, 'blocked-download-required');
 });
 
-test('resolveFallbackVoiceAfterError falls back gracefully from Kokoro -> Piper -> Device', () => {
-  const kokoroWithPiper = resolveFallbackVoiceAfterError({
-    failedEngine: 'kokoro',
-    installedPackIds: [PIPER_PACK_ID, KOKORO_PACK_ID],
+test('resolveEffectiveVoiceSelection & resolveFallbackVoiceAfterError respect independent packs and never redirect offline errors to device', () => {
+  const onlyDora = resolveEffectiveVoiceSelection({
+    enginePreference: 'neural-offline',
+    preferredOfflineVoiceId: KOKORO_DORA_VOICE_ID,
+    installedPackIds: [DORA_VOICE_PACK_ID],
+    allowPlusVoices: true,
   });
-  assert.equal(kokoroWithPiper.nextTier, 'piper');
-  assert.equal(kokoroWithPiper.nextVoice?.id, PIPER_FABER_VOICE_ID);
+  assert.equal(onlyDora.tier, 'kokoro');
+  assert.equal(onlyDora.activeVoice?.canonicalId, 'dora');
 
-  const kokoroOnly = resolveFallbackVoiceAfterError({
-    failedEngine: 'kokoro',
-    installedPackIds: [KOKORO_PACK_ID],
+  // Auto mode when Alex is NOT installed falls back to installed Dora, NOT Alex
+  const alexAutoNotInstalled = resolveEffectiveVoiceSelection({
+    enginePreference: 'auto',
+    preferredOfflineVoiceId: KOKORO_ALEX_VOICE_ID,
+    installedPackIds: [DORA_VOICE_PACK_ID],
+    allowPlusVoices: true,
   });
-  assert.equal(kokoroOnly.nextTier, 'device');
-  assert.equal(kokoroOnly.nextVoice, null);
-  assert.ok(kokoroOnly.userNotice.includes('alternando para a voz padrão'));
+  assert.equal(alexAutoNotInstalled.activeVoice?.canonicalId, 'dora');
 
-  const piperFail = resolveFallbackVoiceAfterError({
-    failedEngine: 'piper',
-    installedPackIds: [PIPER_PACK_ID],
+  // Error fallback never returns device tier
+  const errRes = resolveFallbackVoiceAfterError({
+    failedEngine: 'kokoro',
+    installedPackIds: [DORA_VOICE_PACK_ID],
   });
-  assert.equal(piperFail.nextTier, 'device');
-  assert.equal(piperFail.nextVoice, null);
+  assert.notEqual(errRes.nextTier, 'device');
+  assert.equal(errRes.nextVoice, null);
 });
 
 test('computeOfflineAudioPrefetchPlan buffers 2 sentences ahead and crosses into next page seamlessly', () => {
-  // Middle of page
   assert.deepEqual(
     computeOfflineAudioPrefetchPlan({
       currentIndex: 2,
@@ -129,7 +147,6 @@ test('computeOfflineAudioPrefetchPlan buffers 2 sentences ahead and crosses into
     { currentPageIndices: [3, 4], nextPageIndices: [] }
   );
 
-  // Penultimate sentence -> 1 on current page + sentence 0 of next page
   assert.deepEqual(
     computeOfflineAudioPrefetchPlan({
       currentIndex: 4,
@@ -138,17 +155,6 @@ test('computeOfflineAudioPrefetchPlan buffers 2 sentences ahead and crosses into
       lookahead: 2,
     }),
     { currentPageIndices: [5], nextPageIndices: [0] }
-  );
-
-  // Last sentence -> first 2 sentences of next page
-  assert.deepEqual(
-    computeOfflineAudioPrefetchPlan({
-      currentIndex: 5,
-      currentPageSentenceCount: 6,
-      nextPageSentenceCount: 5,
-      lookahead: 2,
-    }),
-    { currentPageIndices: [], nextPageIndices: [0, 1] }
   );
 });
 

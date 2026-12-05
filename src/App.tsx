@@ -34,6 +34,7 @@ const LazyCameraReaderModal = lazy(() =>
   import('./components/CameraReaderModal').then((m) => ({ default: m.CameraReaderModal }))
 );
 import { AppInstallProvider, useAppInstall } from './contexts/AppInstallContext';
+import { usePagePaper } from './hooks/usePagePaper';
 import { I18nProvider, useI18n } from './contexts/I18nContext';
 import { TranslationProvider } from './contexts/TranslationContext';
 import { TTSProvider, useTTS } from './contexts/TTSContext';
@@ -237,6 +238,13 @@ function RobVoxShell({
 
   // Automatic Cross-Device Sync when an online license is active and Shelf opens / reconnects
   const activeOnlineLicenseKey = appInstall.onlineLicense?.licenseKey ?? null;
+
+  // Sync sheet-only paper preference on app startup & visibilitychange (online licenses only; no Realtime)
+  usePagePaper({
+    onlineLicense: appInstall.onlineLicense,
+    syncOnMount: true,
+    syncOnVisibilityChange: true,
+  });
   useEffect(() => {
     if (loadingLibrary || activeReader || !activeOnlineLicenseKey || !appInstall.isOnline) return;
     const pullSignature = `${activeOnlineLicenseKey}:${appInstall.isOnline ? '1' : '0'}`;
