@@ -65,6 +65,7 @@ import { useI18n } from '../contexts/I18nContext';
 import { useTTS } from '../contexts/TTSContext';
 import { useTranslation } from '../contexts/TranslationContext';
 import { buildSegmentId } from '../services/textSegmenter';
+import { isAndroidTtsAvailable, stopUnifiedDeviceSpeech } from '../services/unifiedTts';
 import { extractAllPagesRawLines, loadPdfDocument } from '../services/pdfEngine';
 import {
   deleteAnnotation,
@@ -408,6 +409,10 @@ export function ReaderView({
         return;
       }
 
+      if (source !== 'tts-auto' && isAndroidTtsAvailable()) {
+        stopUnifiedDeviceSpeech();
+      }
+
       const isForward = clamped > currentPage;
       const variant: 'next' | 'prev' | 'h-next' | 'h-prev' =
         source === 'horizontal-gesture'
@@ -680,6 +685,18 @@ export function ReaderView({
     handlePersistSentencePosition,
     handleDubbedSentenceReady,
   ]);
+
+  // Stop native AndroidTTS cleanly whenever the reader closes/unmounts
+  const ttsStopRef = useRef(tts.stop);
+  ttsStopRef.current = tts.stop;
+  useEffect(() => {
+    return () => {
+      if (isAndroidTtsAvailable()) {
+        stopUnifiedDeviceSpeech();
+        ttsStopRef.current();
+      }
+    };
+  }, []);
 
   // Auto-start narration when launched via the "Continuar de onde parou" round Play button
   useEffect(() => {

@@ -5,6 +5,7 @@
  * Copyright (c) 2026 Robert Wagner Santos Barbosa. Todos os direitos reservados.
  */
 
+import { useState } from 'react';
 import {
   Check,
   Crown,
@@ -39,6 +40,9 @@ interface PlusLimitModalProps {
   customBannerText?: string | null;
   onOpenBetaActivation?: () => void;
   onOpenSubscriberLogin?: () => void;
+  onActivateCode?: (
+    rawCode: string
+  ) => Promise<{ ok: boolean; status: 'activated' | 'confirm-required' | 'error'; message: string }>;
 }
 
 const FEATURE_REASON_KEY: Record<CommercialFeatureId, keyof TranslationDictionary> = {
@@ -63,8 +67,33 @@ export function PlusLimitModal({
   customBannerText = null,
   onOpenBetaActivation,
   onOpenSubscriberLogin,
+  onActivateCode,
 }: PlusLimitModalProps) {
   const { t } = useI18n();
+  const [codeInput, setCodeInput] = useState('');
+  const [activatingCode, setActivatingCode] = useState(false);
+  const [codeFeedback, setCodeFeedback] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
+
+  const handleSubmitCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onActivateCode || !codeInput.trim() || activatingCode) return;
+    setActivatingCode(true);
+    setCodeFeedback(null);
+    const res = await onActivateCode(codeInput);
+    setActivatingCode(false);
+    if (res.ok && res.status === 'activated') {
+      setCodeInput('');
+      setCodeFeedback({ type: 'success', message: res.message });
+    } else if (res.ok && res.status === 'confirm-required') {
+      setCodeFeedback(null);
+    } else {
+      setCodeFeedback({ type: 'error', message: res.message });
+    }
+  };
+
   const recommendedPlan = highlightedFeature
     ? getRequiredPlanForFeature(highlightedFeature)
     : 'plus';
@@ -291,6 +320,59 @@ export function PlusLimitModal({
                 {t('plansDesktopWebDesc')}
               </p>
             </div>
+          </div>
+        )}
+
+        {/* Inline License / Code Activation ("Ativar Licença / Código") */}
+        {onActivateCode && (
+          <div
+            data-testid="plans-activate-code-section"
+            className="p-3.5 rounded-2xl bg-rv-surface border border-rv-border space-y-2.5"
+          >
+            <div className="flex items-center gap-2">
+              <KeyRound className="w-4 h-4 text-[#38BDF8] shrink-0" aria-hidden="true" />
+              <p className="text-xs font-semibold text-rv-text">Ativar Licença / Código</p>
+            </div>
+            <form
+              onSubmit={(e) => void handleSubmitCode(e)}
+              className="flex items-center gap-2"
+              data-testid="plans-activate-code-form"
+            >
+              <input
+                type="text"
+                value={codeInput}
+                onChange={(e) => {
+                  setCodeInput(e.target.value.toUpperCase());
+                  setCodeFeedback(null);
+                }}
+                placeholder="RVX-BAS-... / RVX-PLS-... / Código Beta"
+                autoComplete="off"
+                spellCheck={false}
+                data-testid="plans-activate-code-input"
+                className="flex-1 min-w-0 min-h-[42px] px-3.5 rounded-xl bg-rv-elevated border border-rv-border text-xs font-mono tracking-wider text-rv-text placeholder:text-rv-muted focus:border-rv-accent focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={activatingCode || !codeInput.trim()}
+                data-testid="plans-activate-code-submit"
+                className="min-h-[42px] px-4 rounded-xl rv-brand-cta text-xs font-semibold active:scale-95 transition-transform cursor-pointer disabled:opacity-50 shrink-0"
+              >
+                {activatingCode ? 'Validando...' : 'Ativar'}
+              </button>
+            </form>
+            {codeFeedback && (
+              <p
+                role={codeFeedback.type === 'error' ? 'alert' : 'status'}
+                data-testid="plans-activate-code-feedback"
+                className={`text-xs px-3 py-2 rounded-xl border ${
+                  codeFeedback.type === 'success'
+                    ? 'bg-rv-accent-soft/70 text-rv-text border-rv-accent/40'
+                    : 'bg-rv-danger-soft text-rv-danger border-rv-danger/30'
+                }`}
+              >
+                {codeFeedback.message}
+              </p>
+            )}
           </div>
         )}
 

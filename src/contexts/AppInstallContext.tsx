@@ -15,7 +15,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { Download, MoreVertical, PlusSquare, Share } from 'lucide-react';
+import { Download, Laptop, MoreVertical, PlusSquare, Share, ShieldAlert, Smartphone, Tablet } from 'lucide-react';
 import {
   clearCapturedInstallPrompt,
   getCapturedInstallPrompt,
@@ -89,7 +89,6 @@ import {
   type OwnerAuthRecord,
 } from '../services/ownerAuth';
 import {
-  generateAppSerialNumber,
   getDeviceProfile,
   type DeviceIdentityRecord,
   type UserRegistrationRecord,
@@ -139,6 +138,28 @@ import { OfficialAppInstalledModal } from '../components/OfficialAppInstalledMod
 import { RobVoxLogo } from '../components/RobVoxLogo';
 import { useI18n } from './I18nContext';
 import type { AppBundleEdition } from '../utils/appEdition';
+import {
+  bindDeviceSlotPermanently,
+  clearSavedOnlineLicenseState,
+  detectCurrentDevicePlatformSlot,
+  getCurrentDeviceFriendlyName,
+  loadSavedOnlineLicense,
+  lookupOnlineLicense,
+  refreshOnlineLicenseFromCloud,
+  resolvePersistentDeviceSerial,
+  saveOnlineLicenseState,
+} from '../services/licenseService';
+import {
+  SLOT_BINDING_CONFIRMATION_MESSAGE,
+  detectActivationCodeKind,
+  evaluateLicenseSlot,
+  getPlatformSlotLabel,
+  normalizeActivationCode,
+  validateOfflineBetaCode,
+  type ActiveOnlineLicenseState,
+  type DevicePlatformSlot,
+  type LicenseRecordRow,
+} from '../utils/licenseLogic';
 
 const BANNER_DISMISS_STORAGE_KEY = 'robvox_install_banner_dismissed_until';
 
@@ -156,6 +177,8 @@ interface AppInstallContextValue {
   ownerModeActive: boolean;
   ownerAuthRecord: OwnerAuthRecord | null;
   serialNumber: string;
+  devicePlatformSlot: DevicePlatformSlot;
+  onlineLicense: ActiveOnlineLicenseState | null;
   userRegistration: UserRegistrationRecord | null;
   betaAccess: ActiveBetaAccessRecord | null;
   isBetaActive: boolean;
@@ -212,6 +235,11 @@ interface AppInstallContextValue {
   consumeTranslatedPage: (pageKey: string) => QuotaConsumptionResult;
   triggerInstall: () => Promise<boolean>;
   dismissBanner: () => void;
+  activateUnifiedCode: (
+    rawCode: string
+  ) => Promise<{ ok: boolean; status: 'activated' | 'confirm-required' | 'error'; message: string }>;
+  refreshOnlineLicenseStatus: () => Promise<void>;
+  deactivateOnlineLicenseLocal: () => void;
 }
 
 const AppInstallContext = createContext<AppInstallContextValue | null>(null);
@@ -276,8 +304,17 @@ export function AppInstallProvider({
     readPersistedImportCount(INSTALLED_IMPORTS_STORAGE_KEY)
   );
 
-  // Encrypted vault state for Identity, Registration, Beta Access, Owner Mode & Monthly Usage
+  // Encrypted vault state for Identity, Registration, Beta Access, Online 3-Device License, Owner Mode & Monthly Usage
   const [deviceIdentity, setDeviceIdentity] = useState<DeviceIdentityRecord | null>(null);
+  const [onlineLicense, setOnlineLicense] = useState<ActiveOnlineLicenseState | null>(() =>
+    loadSavedOnlineLicense()
+  );
+  const [pendingSlotBinding, setPendingSlotBinding] = useState<{
+    row: LicenseRecordRow;
+    platform: DevicePlatformSlot;
+    busy: boolean;
+    error: string | null;
+  } | null>(null);
   const [userRegistration, setUserRegistration] = useState<UserRegistrationRecord | null>(null);
   const [betaAccess, setBetaAccess] = useState<ActiveBetaAccessRecord | null>(null);
   const [betaExpiredNoticeOpen, setBetaExpiredNoticeOpen] = useState(false);
@@ -293,6 +330,7 @@ export function AppInstallProvider({
   const monthlyUsageRef = useRef<MonthlyPlanUsageState>(monthlyUsage);
   const shelfBookIdsRef = useRef<string[]>([]);
 
+  const devicePlatformSlot = useMemo<DevicePlatformSlot>(() => detectCurrentDevicePlatformSlot(), []);
   const serialNumber = deviceIdentity?.serialNumber ?? '';
   const realPlan: CommercialPlanId = PLAN_CONFIG.defaultUserPlan;
   const ownerModeActive = Boolean(ownerAuthRecord?.ownerModeEnabled);
@@ -301,7 +339,12 @@ export function AppInstallProvider({
     [betaAccess, serialNumber]
   );
 
-  const effectiveRealPlan: CommercialPlanId = isBetaActive ? 'plus' : realPlan;
+  const effectiveRealPlan: CommercialPlanId =
+    onlineLicense?.plan === 'plus' || isBetaActive
+      ? 'plus'
+      : onlineLicense?.plan === 'basic'
+        ? 'basic'
+        : realPlan;
   const activePlan = useMemo<CommercialPlanId>(
     () =>
       getEffectivePlan({
@@ -400,12 +443,13 @@ export function AppInstallProvider({
         ]) => {
           if (!active) return;
 
-          // Ensure permanent device Serial Number exists silently (zero form friction)
+          // Ensure permanent device Serial Number exists silently (reads AndroidDevice.getDeviceId() first on APK)
+          const persistentSerial = resolvePersistentDeviceSerial(savedIdentity?.serialNumber);
           let resolvedIdentity = savedIdentity;
-          if (!resolvedIdentity || !resolvedIdentity.serialNumber) {
+          if (!resolvedIdentity || resolvedIdentity.serialNumber !== persistentSerial) {
             resolvedIdentity = {
-              serialNumber: generateAppSerialNumber(),
-              installedAt: Date.now(),
+              serialNumber: persistentSerial,
+              installedAt: resolvedIdentity?.installedAt ?? Date.now(),
             };
             void saveDeviceIdentityRecord(resolvedIdentity).catch(() => undefined);
           }
@@ -452,7 +496,7 @@ export function AppInstallProvider({
         // Ensure a valid in-memory serial even on restricted private-mode storage
         if (active) {
           setDeviceIdentity((prev) =>
-            prev ?? { serialNumber: generateAppSerialNumber(), installedAt: Date.now() }
+            prev ?? { serialNumber: resolvePersistentDeviceSerial(), installedAt: Date.now() }
           );
         }
       });
@@ -460,6 +504,28 @@ export function AppInstallProvider({
       active = false;
     };
   }, []);
+
+  // Refresh active online 3-device license slot statuses in background when online
+  useEffect(() => {
+    if (!onlineLicense || !isOnline) return;
+    let active = true;
+    void refreshOnlineLicenseFromCloud(onlineLicense).then((refreshed) => {
+      if (!active) return;
+      if (!refreshed) {
+        setOnlineLicense(null);
+      } else if (
+        refreshed.slots.phone_device_id !== onlineLicense.slots.phone_device_id ||
+        refreshed.slots.tablet_device_id !== onlineLicense.slots.tablet_device_id ||
+        refreshed.slots.desktop_device_id !== onlineLicense.slots.desktop_device_id ||
+        refreshed.plan !== onlineLicense.plan
+      ) {
+        setOnlineLicense(refreshed);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [isOnline, onlineLicense?.licenseKey]);
 
   // Pre-configured Play Store official app detection (Mobile Web only — suppressed on desktop/laptop)
   useEffect(() => {
@@ -648,6 +714,197 @@ export function AppInstallProvider({
     },
     [openMiniRegistrationModal, serialNumber, t, userRegistration]
   );
+
+  // Unified License / Code Activation: handles Online Supabase 3-Device keys (RVX-BAS-... / RVX-PLS-...)
+  // AND Offline Beta Mathematical codes (RVX-B15, RVX-B30, RVX-VIP, RVX-DEV) + Legacy HMAC Beta keys.
+  const activateUnifiedCode = useCallback(
+    async (
+      rawCode: string
+    ): Promise<{ ok: boolean; status: 'activated' | 'confirm-required' | 'error'; message: string }> => {
+      const code = normalizeActivationCode(rawCode);
+      if (!code) {
+        return { ok: false, status: 'error', message: 'Digite uma licença ou código de ativação.' };
+      }
+
+      const activeSerial = serialNumber || resolvePersistentDeviceSerial();
+      const kind = detectActivationCodeKind(code);
+
+      // 1. Offline Beta Mathematical Codes (`RVX-B15-XXXX`, `RVX-B30-XXXX`, `RVX-VIP-XXXX`, `RVX-DEV-XXXX`)
+      if (
+        kind === 'offline-beta-15' ||
+        kind === 'offline-beta-30' ||
+        kind === 'offline-beta-vip' ||
+        kind === 'offline-beta-dev'
+      ) {
+        const res = validateOfflineBetaCode(code, activeSerial, Date.now());
+        if (!res.valid || !res.expiresAt) {
+          if (res.reason === 'wrong-device') {
+            return {
+              ok: false,
+              status: 'error',
+              message: `Este código (${code}) está vinculado exclusivamente a outro número de série.`,
+            };
+          }
+          return {
+            ok: false,
+            status: 'error',
+            message: 'Código Beta inválido. Confira os caracteres e tente novamente.',
+          };
+        }
+
+        const betaRecord: ActiveBetaAccessRecord = {
+          betaKey: code,
+          serialNumber: activeSerial,
+          tier: 'plus',
+          activatedAt: Date.now(),
+          expiresAt: res.expiresAt,
+        };
+        await saveActiveBetaAccessRecord(betaRecord);
+        setBetaAccess(betaRecord);
+        return {
+          ok: true,
+          status: 'activated',
+          message: `${res.label ?? 'Código Beta'} ativado com sucesso! Recursos Plus liberados.`,
+        };
+      }
+
+      // 2. Legacy HMAC Beta keys (`RVXB-...`)
+      if (kind === 'legacy-hmac-beta') {
+        const legacyRes = await handleSubmitBetaKey(code);
+        if (legacyRes.ok) {
+          return {
+            ok: true,
+            status: 'activated',
+            message: 'Chave Beta ativada com sucesso! Recursos Plus liberados.',
+          };
+        }
+        if (legacyRes.status === 'registration-required') {
+          return {
+            ok: true,
+            status: 'confirm-required',
+            message: 'Complete o cadastro rápido para concluir a ativação.',
+          };
+        }
+        return {
+          ok: false,
+          status: 'error',
+          message:
+            legacyRes.status === 'wrong-device'
+              ? 'Esta chave Beta pertence a outro aparelho.'
+              : legacyRes.status === 'expired'
+                ? 'Esta chave Beta expirou.'
+                : 'Chave Beta inválida.',
+        };
+      }
+
+      // 3. Online Supabase 3-Device License (`RVX-BAS-...` / `RVX-PLS-...`)
+      if (kind === 'online-basic' || kind === 'online-plus') {
+        const lookup = await lookupOnlineLicense(code);
+        if (!lookup.ok || !lookup.row) {
+          return {
+            ok: false,
+            status: 'error',
+            message: lookup.error || 'Licença não encontrada.',
+          };
+        }
+
+        const evaluation = evaluateLicenseSlot(lookup.row, devicePlatformSlot, activeSerial);
+        if (evaluation.status === 'inactive' || evaluation.status === 'occupied-by-other') {
+          return {
+            ok: false,
+            status: 'error',
+            message: evaluation.message,
+          };
+        }
+
+        if (evaluation.status === 'already-bound-here') {
+          const activeState: ActiveOnlineLicenseState = {
+            licenseKey: lookup.row.license_key,
+            plan: lookup.row.plan,
+            boundPlatform: devicePlatformSlot,
+            deviceId: activeSerial,
+            activatedAt: Date.now(),
+            lastSyncedAt: Date.now(),
+            slots: {
+              phone_device_id: lookup.row.phone_device_id ?? null,
+              tablet_device_id: lookup.row.tablet_device_id ?? null,
+              desktop_device_id: lookup.row.desktop_device_id ?? null,
+              phone_device_name: lookup.row.phone_device_name ?? null,
+              tablet_device_name: lookup.row.tablet_device_name ?? null,
+              desktop_device_name: lookup.row.desktop_device_name ?? null,
+            },
+          };
+          saveOnlineLicenseState(activeState);
+          setOnlineLicense(activeState);
+          return {
+            ok: true,
+            status: 'activated',
+            message: `Licença ${lookup.row.plan === 'plus' ? 'Plus' : 'Básico'} reconhecida neste aparelho!`,
+          };
+        }
+
+        // Empty slot: open mandatory permanent-lock confirmation modal
+        setPendingSlotBinding({
+          row: lookup.row,
+          platform: devicePlatformSlot,
+          busy: false,
+          error: null,
+        });
+        return {
+          ok: true,
+          status: 'confirm-required',
+          message: 'Confirme a vinculação permanente deste aparelho.',
+        };
+      }
+
+      return {
+        ok: false,
+        status: 'error',
+        message: 'Formato não reconhecido. Use RVX-BAS-..., RVX-PLS-... ou um código Beta (RVX-B15/B30/VIP/DEV).',
+      };
+    },
+    [devicePlatformSlot, handleSubmitBetaKey, serialNumber]
+  );
+
+  const handleConfirmPendingSlotBinding = useCallback(async () => {
+    if (!pendingSlotBinding) return;
+    setPendingSlotBinding((prev) => (prev ? { ...prev, busy: true, error: null } : null));
+
+    const activeSerial = serialNumber || resolvePersistentDeviceSerial();
+    const res = await bindDeviceSlotPermanently({
+      licenseKey: pendingSlotBinding.row.license_key,
+      platform: pendingSlotBinding.platform,
+      deviceId: activeSerial,
+      deviceName: getCurrentDeviceFriendlyName(),
+    });
+
+    if (!res.ok || !res.activeState) {
+      setPendingSlotBinding((prev) =>
+        prev
+          ? {
+              ...prev,
+              busy: false,
+              error: res.error || 'Não foi possível vincular este aparelho.',
+            }
+          : null
+      );
+      return;
+    }
+
+    setOnlineLicense(res.activeState);
+    setPendingSlotBinding(null);
+  }, [pendingSlotBinding, serialNumber]);
+
+  const refreshOnlineLicenseStatus = useCallback(async () => {
+    if (!onlineLicense) return;
+    const refreshed = await refreshOnlineLicenseFromCloud(onlineLicense);
+    setOnlineLicense(refreshed);
+  }, [onlineLicense]);
+
+  const deactivateOnlineLicenseLocal = useCallback(() => {
+    clearSavedOnlineLicenseState();
+    setOnlineLicense(null);
+  }, []);
 
   const handleOwnerGenerateBetaKey = useCallback(
     async (params: {
@@ -1231,6 +1488,8 @@ export function AppInstallProvider({
       ownerModeActive,
       ownerAuthRecord,
       serialNumber,
+      devicePlatformSlot,
+      onlineLicense,
       userRegistration,
       betaAccess,
       isBetaActive,
@@ -1274,8 +1533,12 @@ export function AppInstallProvider({
       consumeTranslatedPage,
       triggerInstall,
       dismissBanner,
+      activateUnifiedCode,
+      refreshOnlineLicenseStatus,
+      deactivateOnlineLicenseLocal,
     }),
     [
+      activateUnifiedCode,
       activePlan,
       basicSlotInfo,
       betaAccess,
@@ -1293,8 +1556,10 @@ export function AppInstallProvider({
       consumeFreeNarrationPage,
       consumeOfflineNarrationPage,
       consumeTranslatedPage,
+      deactivateOnlineLicenseLocal,
       deferredPrompt,
       detectedEnvironmentLabel,
+      devicePlatformSlot,
       dismissBanner,
       distributionChannel,
       freeUsage,
@@ -1308,6 +1573,7 @@ export function AppInstallProvider({
       isOnline,
       isPrompting,
       monthlyUsage,
+      onlineLicense,
       openBetaActivationModal,
       openBrowserTrialSlotNotice,
       openInstallGate,
@@ -1325,6 +1591,7 @@ export function AppInstallProvider({
       realPlan,
       recordDeletedBook,
       recordSuccessfulImport,
+      refreshOnlineLicenseStatus,
       serialNumber,
       shouldShowBanner,
       syncShelfBooksToSlots,
@@ -1401,6 +1668,7 @@ export function AppInstallProvider({
         }
         onOpenBetaActivation={openBetaActivationModal}
         onOpenSubscriberLogin={openSubscriberLoginModal}
+        onActivateCode={activateUnifiedCode}
       />
 
       {/* Secret Owner Mode Modal (zero visible hints anywhere in UI) */}
@@ -1578,6 +1846,80 @@ export function AppInstallProvider({
             {t('commonUnderstood')}
           </button>
         </div>
+      </BottomSheet>
+
+      {/* Mandatory Permanent 3-Device Slot Lock Confirmation Modal */}
+      <BottomSheet
+        open={pendingSlotBinding !== null}
+        onClose={() => {
+          if (!pendingSlotBinding?.busy) setPendingSlotBinding(null);
+        }}
+        title="Confirmar Vinculação Permanente"
+        subtitle={
+          pendingSlotBinding
+            ? `Licença ${pendingSlotBinding.row.plan === 'plus' ? 'Plus' : 'Básico'} • Vaga: ${getPlatformSlotLabel(pendingSlotBinding.platform)}`
+            : ''
+        }
+        maxWidthClass="md:max-w-md"
+        zIndexClass="z-[84]"
+      >
+        {pendingSlotBinding && (
+          <div className="space-y-4" data-testid="license-slot-confirm-modal">
+            <div className="p-4 rounded-2xl bg-rv-surface border border-rv-accent/40 space-y-3">
+              <div className="flex items-start gap-3">
+                <span className="w-10 h-10 rounded-xl bg-rv-accent-soft text-rv-accent flex items-center justify-center shrink-0">
+                  {pendingSlotBinding.platform === 'phone' ? (
+                    <Smartphone className="w-5 h-5" aria-hidden="true" />
+                  ) : pendingSlotBinding.platform === 'tablet' ? (
+                    <Tablet className="w-5 h-5" aria-hidden="true" />
+                  ) : (
+                    <Laptop className="w-5 h-5" aria-hidden="true" />
+                  )}
+                </span>
+                <p className="text-xs text-rv-text leading-relaxed">
+                  {SLOT_BINDING_CONFIRMATION_MESSAGE}
+                </p>
+              </div>
+              <div className="pt-2 border-t border-rv-border/70 flex items-center justify-between text-[11px] text-rv-muted">
+                <span>Vaga selecionada:</span>
+                <strong className="text-rv-accent">
+                  {getPlatformSlotLabel(pendingSlotBinding.platform)} ({serialNumber})
+                </strong>
+              </div>
+            </div>
+
+            {pendingSlotBinding.error && (
+              <div
+                role="alert"
+                className="flex items-start gap-2 p-3 rounded-xl bg-rv-danger-soft text-rv-danger border border-rv-danger/30 text-xs"
+              >
+                <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                <span>{pendingSlotBinding.error}</span>
+              </div>
+            )}
+
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+              <button
+                type="button"
+                disabled={pendingSlotBinding.busy}
+                onClick={() => setPendingSlotBinding(null)}
+                data-testid="license-slot-confirm-cancel"
+                className="flex-1 min-h-[46px] rounded-2xl border border-rv-border bg-rv-surface text-sm font-semibold text-rv-text hover:bg-rv-hover active:scale-[0.98] transition-transform cursor-pointer disabled:opacity-50"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={pendingSlotBinding.busy}
+                onClick={() => void handleConfirmPendingSlotBinding()}
+                data-testid="license-slot-confirm-accept"
+                className="flex-1 min-h-[46px] rounded-2xl rv-brand-cta text-sm font-semibold active:scale-[0.98] transition-transform cursor-pointer disabled:opacity-50"
+              >
+                {pendingSlotBinding.busy ? 'Vinculando...' : 'Vincular Agora'}
+              </button>
+            </div>
+          </div>
+        )}
       </BottomSheet>
     </AppInstallContext.Provider>
   );

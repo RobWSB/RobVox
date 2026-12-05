@@ -58,6 +58,12 @@ import {
   savePreferences,
   updateBook,
 } from './services/storage';
+import {
+  DebouncedCloudProgressSync,
+  deleteBookFromCloud,
+  pullCloudLibraryForLicense,
+  uploadBookToCloudIfEligible,
+} from './services/cloudSyncService';
 import { inspectPdfForImport } from './services/pdfEngine';
 import {
   consumeSharedPdfsFromCache,
@@ -146,6 +152,7 @@ interface RobVoxShellProps {
   onClearSelectiveCache: (
     target: 'translations' | 'translationPacks' | 'voicePacks' | 'glossary'
   ) => Promise<void>;
+  onReplaceBooks: (nextBooks: BookRecord[]) => void;
 }
 
 function RobVoxShell({
@@ -181,11 +188,19 @@ function RobVoxShell({
   onExportBackup,
   onImportBackupFile,
   onClearSelectiveCache,
+  onReplaceBooks,
 }: RobVoxShellProps) {
   const tts = useTTS();
   const appInstall = useAppInstall();
   const { t } = useI18n();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const cloudProgressSyncRef = useRef<DebouncedCloudProgressSync | null>(null);
+  if (!cloudProgressSyncRef.current) {
+    cloudProgressSyncRef.current = new DebouncedCloudProgressSync(2000);
+  }
+  const booksRef = useRef<BookRecord[]>(books);
+  booksRef.current = books;
+  const lastCloudPullKeyRef = useRef<string>('');
   const [profileOpen, setProfileOpen] = useState(false);
   const [cameraReaderOpen, setCameraReaderOpen] = useState(false);
   const [cameraConsentAcknowledged, setCameraConsentAcknowledged] = useState(false);
@@ -211,6 +226,49 @@ function RobVoxShell({
       appInstall.syncShelfBooksToSlots(books.map((b) => b.id));
     }
   }, [books, loadingLibrary, appInstall.syncShelfBooksToSlots]);
+
+  // Cancel any pending debounced cloud sync timers on unmount
+  useEffect(() => {
+    const syncer = cloudProgressSyncRef.current;
+    return () => {
+      syncer?.cancelAll();
+    };
+  }, []);
+
+  // Automatic Cross-Device Sync when an online license is active and Shelf opens / reconnects
+  const activeOnlineLicenseKey = appInstall.onlineLicense?.licenseKey ?? null;
+  useEffect(() => {
+    if (loadingLibrary || activeReader || !activeOnlineLicenseKey || !appInstall.isOnline) return;
+    const pullSignature = `${activeOnlineLicenseKey}:${appInstall.isOnline ? '1' : '0'}`;
+    if (lastCloudPullKeyRef.current === pullSignature) return;
+    lastCloudPullKeyRef.current = pullSignature;
+
+    let active = true;
+    void pullCloudLibraryForLicense(activeOnlineLicenseKey, booksRef.current).then((res) => {
+      if (!active) return;
+      if (res.downloadedCount > 0 || res.mergedCount > 0) {
+        onReplaceBooks(res.updatedBooks);
+        void onRefreshStorage();
+        if (res.downloadedCount > 0) {
+          onShowToast(
+            'success',
+            `${res.downloadedCount} livro(s) sincronizado(s) da nuvem.`
+          );
+        }
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [
+    activeOnlineLicenseKey,
+    activeReader,
+    appInstall.isOnline,
+    loadingLibrary,
+    onRefreshStorage,
+    onReplaceBooks,
+    onShowToast,
+  ]);
 
   const handleRequestOpenCamera = useCallback(() => {
     const camAccess = appInstall.canAccessFeature('camera-reading');
@@ -322,6 +380,20 @@ function RobVoxShell({
     const importedCount = importedIds.length;
     if (importedCount > 0) {
       appInstall.recordSuccessfulImport(importedCount, importedIds);
+
+      // Auto-upload imported PDFs <= 25 MB to Supabase Storage when online license is active
+      if (activeOnlineLicenseKey && appInstall.isOnline) {
+        void (async () => {
+          const allLocal = await getAllBooks();
+          for (const id of importedIds) {
+            const book = allLocal.find((b) => b.id === id);
+            if (!book) continue;
+            const blob = await getBookBlob(id);
+            if (!blob) continue;
+            await uploadBookToCloudIfEligible(activeOnlineLicenseKey, book, blob);
+          }
+        })();
+      }
     }
     if (access.gateAfterBatch !== 'none' && importedCount > 0) {
       openGateForReason(access.gateAfterBatch);
@@ -379,8 +451,40 @@ function RobVoxShell({
     }
     appInstall.recordDeletedBook(bookId);
     await onDeleteBook(bookId);
+    if (activeOnlineLicenseKey && appInstall.isOnline) {
+      void deleteBookFromCloud(activeOnlineLicenseKey, bookId);
+    }
     onShowToast('info', 'PDF removido da estante.');
   };
+
+  const handleUpdateBookWithSync = useCallback(
+    async (updated: BookRecord) => {
+      await onUpdateBook(updated);
+      if (activeOnlineLicenseKey && appInstall.isOnline) {
+        cloudProgressSyncRef.current?.schedule(activeOnlineLicenseKey, {
+          ...updated,
+          lastReadAt: Date.now(),
+        });
+      }
+    },
+    [activeOnlineLicenseKey, appInstall.isOnline, onUpdateBook]
+  );
+
+  const handleReaderProgressWithSync = useCallback(
+    (page: number, totalPages: number, hasTextLayer: boolean, sentenceIndex?: number) => {
+      onReaderProgressChange(page, totalPages, hasTextLayer, sentenceIndex);
+      if (activeOnlineLicenseKey && appInstall.isOnline && activeReader) {
+        cloudProgressSyncRef.current?.schedule(activeOnlineLicenseKey, {
+          ...activeReader.book,
+          currentPage: page,
+          totalPages,
+          progressPercent: calculateProgressPercent(page, totalPages),
+          lastReadAt: Date.now(),
+        });
+      }
+    },
+    [activeOnlineLicenseKey, activeReader, appInstall.isOnline, onReaderProgressChange]
+  );
 
   return (
     <div
@@ -412,7 +516,7 @@ function RobVoxShell({
           preferences={preferences}
           tutorialOpen={tutorialOpen}
           onBack={onCloseReader}
-          onProgressChange={onReaderProgressChange}
+          onProgressChange={handleReaderProgressWithSync}
           onUpdateBookMeta={onReaderBookMetaUpdate}
           onUpdatePreferences={onUpdatePreferences}
           onOpenSettings={onOpenSettings}
@@ -430,7 +534,7 @@ function RobVoxShell({
             onTriggerImport={handleGuardedTriggerImport}
             onImportFiles={(files) => void handleGuardedImportFiles(files)}
             onOpenBook={(book, opts) => void onOpenBook(book, opts)}
-            onUpdateBook={(book) => void onUpdateBook(book)}
+            onUpdateBook={(book) => void handleUpdateBookWithSync(book)}
             onDeleteBook={(bookId) => void handleDeleteWithSessionCleanup(bookId)}
             onChangeTheme={(theme) => onUpdatePreferences({ theme })}
             onToggleSepia={() =>
@@ -1178,6 +1282,7 @@ export default function App() {
               onExportBackup={handleExportBackup}
               onImportBackupFile={handleImportBackupFile}
               onClearSelectiveCache={handleClearSelectiveCache}
+              onReplaceBooks={setBooks}
             />
 
             {/* Step 1 of Launch Flow: Animated Splash Screen with dynamic time-of-day shimmer greeting */}

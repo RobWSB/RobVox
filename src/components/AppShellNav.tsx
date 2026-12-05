@@ -9,7 +9,6 @@ import {
   Headphones,
   GraduationCap,
   Lock,
-  LifeBuoy,
   User,
 } from 'lucide-react';
 import { RobVoxLogo } from './RobVoxLogo';
@@ -46,7 +45,6 @@ export function AppShellNav({
   onTriggerImport,
   onChangeTheme,
   onToggleSepia,
-  onOpenSupport,
 }: AppShellNavProps) {
   const { t } = useI18n();
   const { canAccessFeature, openPlusLimitModal } = useAppInstall();
@@ -54,11 +52,11 @@ export function AppShellNav({
   const [themePopoverOpen, setThemePopoverOpen] = useState(false);
   const popoverRef = useRef<HTMLDivElement | null>(null);
 
+  // Left Sidebar Rail main list strictly shows Estante, Leitor, and Perfil (Settings gear lives in footer above Theme)
   const desktopNavItems: Array<{ id: AppNavTab; label: string; Icon: typeof Library }> = [
     { id: 'shelf', label: t('navShelf'), Icon: Library },
     { id: 'reader', label: t('navReader'), Icon: BookOpen },
     { id: 'profile', label: t('navProfile'), Icon: User },
-    { id: 'settings', label: t('navSettings'), Icon: Settings },
   ];
 
   // Mobile Bottom Bar strictly excludes "Ajustes" (moved to top-right gear icon)
@@ -171,20 +169,23 @@ export function AppShellNav({
           </nav>
         </div>
 
-        {/* Bottom Quick Actions: Support + Theme Popover */}
+        {/* Bottom Quick Actions: Settings Gear directly above Theme Popover (identical size, style & alignment) */}
         <div className="flex flex-col items-center gap-2">
-          {onOpenSupport && (
-            <button
-              type="button"
-              onClick={onOpenSupport}
-              aria-label={t('settingsSupportReportBtn')}
-              title={t('settingsSupportReportBtn')}
-              data-testid="rail-support-button"
-              className="w-12 h-12 rounded-2xl flex items-center justify-center text-rv-muted hover:text-rv-text hover:bg-rv-surface active:scale-95 transition-transform cursor-pointer"
-            >
-              <LifeBuoy className="w-5 h-5" aria-hidden="true" />
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => onSelectTab('settings')}
+            aria-current={activeTab === 'settings' ? 'page' : undefined}
+            aria-label={t('navSettings')}
+            title={t('navSettings')}
+            data-testid="rail-settings-button"
+            className={`w-12 h-12 rounded-2xl flex items-center justify-center active:scale-95 transition-transform cursor-pointer ${
+              activeTab === 'settings'
+                ? 'bg-rv-accent-soft text-rv-accent'
+                : 'text-rv-muted hover:text-rv-text hover:bg-rv-surface'
+            }`}
+          >
+            <Settings className="w-5 h-5" aria-hidden="true" />
+          </button>
           <div className="relative" ref={popoverRef}>
           <button
             type="button"

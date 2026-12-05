@@ -50,6 +50,7 @@ import {
   formatLastReadPt,
 } from '../utils/libraryFilters';
 import { getLanguageShortLabel } from '../utils/languageDetector';
+import { isBookLocalOnlyDueToSize } from '../utils/licenseLogic';
 import { sanitizePlainLabel } from '../utils/security';
 import {
   clampFloatingMenuPosition,
@@ -1061,6 +1062,16 @@ export function LibraryView({
                             >
                               {getBookLanguageBadge(book)}
                             </span>
+
+                            {/* Discreet Local (>25MB) Badge for PDFs exceeding cloud upload limit */}
+                            {isBookLocalOnlyDueToSize(book.fileSizeBytes) && (
+                              <span
+                                data-testid="book-local-only-badge"
+                                className="absolute bottom-2 left-2 px-1.5 py-0.5 rounded-md bg-black/70 backdrop-blur-xs border border-white/15 text-[10px] font-medium text-white/90 tracking-tight"
+                              >
+                                Local (&gt;25MB)
+                              </span>
+                            )}
                           </div>
 
                           {/* Clean Card Base: EXCLUSIVELY Title (<=2 lines), Page count, Reading % & thin progress bar */}
@@ -1170,13 +1181,23 @@ export function LibraryView({
                           <h3 className="text-sm sm:text-base font-semibold text-rv-text leading-snug line-clamp-2">
                             {book.title}
                           </h3>
-                          <p className="text-xs text-rv-muted tabular-nums truncate">
-                            {book.totalPages}{' '}
-                            {book.totalPages === 1
-                              ? t('shelfPageShortOne')
-                              : t('shelfPageShortMany')}
-                            <span aria-hidden="true"> · </span>
-                            {book.progressPercent}%
+                          <p className="text-xs text-rv-muted tabular-nums truncate flex items-center gap-1.5">
+                            <span>
+                              {book.totalPages}{' '}
+                              {book.totalPages === 1
+                                ? t('shelfPageShortOne')
+                                : t('shelfPageShortMany')}
+                              <span aria-hidden="true"> · </span>
+                              {book.progressPercent}%
+                            </span>
+                            {isBookLocalOnlyDueToSize(book.fileSizeBytes) && (
+                              <span
+                                data-testid="book-local-only-badge"
+                                className="px-1.5 py-0.5 rounded-md bg-rv-surface border border-rv-border text-[10px] font-medium text-rv-muted shrink-0"
+                              >
+                                Local (&gt;25MB)
+                              </span>
+                            )}
                           </p>
                           <div className="w-full max-w-xs h-1.5 rounded-full bg-rv-surface overflow-hidden">
                             <div
