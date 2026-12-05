@@ -1,4 +1,15 @@
-import type { OfflineVoiceEngine, OfflineVoicePackId } from '../utils/offlineVoicePacks';
+import type {
+  OfflineVoiceEngine,
+  OfflineVoicePackId,
+  VoiceFailureStage,
+} from '../utils/offlineVoicePacks';
+
+export interface OfflineTtsWorkerError extends Error {
+  code?: string;
+  stage?: VoiceFailureStage;
+  url?: string;
+  httpStatus?: number;
+}
 
 export interface OfflineTtsProgressEvent {
   progress: number;
@@ -49,7 +60,16 @@ function getOrCreateOfflineTtsWorker(): Worker {
           wavBuffer: ArrayBuffer;
           mimeType: string;
         }
-      | { type: 'ERROR'; requestId: string; utteranceId?: number; code?: string; message?: string };
+      | {
+          type: 'ERROR';
+          requestId: string;
+          utteranceId?: number;
+          code?: string;
+          stage?: VoiceFailureStage;
+          url?: string;
+          httpStatus?: number;
+          message?: string;
+        };
 
     if (!data || !('requestId' in data)) return;
     const pending = pendingRequests.get(data.requestId);
@@ -75,7 +95,7 @@ function getOrCreateOfflineTtsWorker(): Worker {
         typeof data.utteranceId === 'number' ? data.utteranceId : pending.utteranceId ?? 0;
       if (returnedUtteranceId < minAcceptedUtteranceId) {
         const staleErr = new Error('Áudio descartado por troca de frase ou pausa.');
-        (staleErr as Error & { code?: string }).code = 'STALE_UTTERANCE';
+        (staleErr as OfflineTtsWorkerError).code = 'STALE_UTTERANCE';
         pending.reject(staleErr);
         return;
       }
@@ -84,8 +104,13 @@ function getOrCreateOfflineTtsWorker(): Worker {
         utteranceId: returnedUtteranceId,
       });
     } else if (data.type === 'ERROR') {
-      const err = new Error(data.message || 'Não foi possível usar esta voz agora.');
-      (err as Error & { code?: string }).code = data.code;
+      const err = new Error(
+        data.message || 'Não foi possível usar esta voz agora.'
+      ) as OfflineTtsWorkerError;
+      err.code = data.code;
+      err.stage = data.stage;
+      err.url = data.url;
+      err.httpStatus = data.httpStatus;
       pending.reject(err);
     }
   };

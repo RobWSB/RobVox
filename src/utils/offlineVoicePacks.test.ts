@@ -7,24 +7,33 @@ import {
   FABER_VOICE_PACK_ID,
   KOKORO_ALEX_VOICE_ID,
   KOKORO_DORA_VOICE_ID,
+  LOCAL_ONNX_WASM_PATH,
   MIN_VALID_VOICE_BYTES,
   OFFLINE_VOICE_PACKS,
+  PIPER_FABER_DIRECT_CONFIG_URL,
+  PIPER_FABER_DIRECT_MODEL_URL,
   PIPER_FABER_VOICE_ID,
   computeDownloadPercent,
   computeOfflineAudioPrefetchPlan,
+  extractHttpStatusFromErrorText,
+  extractUrlFromErrorText,
+  formatVoiceFailureDiagnostic,
   resolveEffectiveVoiceSelection,
   resolveFallbackVoiceAfterError,
+  resolveLocalOnnxWasmBase,
   resolveOfflineVoiceSpec,
   resolveStrictVoicePlaybackRoute,
   sanitizeTextForOfflineSpeech,
 } from './offlineVoicePacks';
 
-test('Offline voice catalog declares separate entries for faber, dora, alex with distinct modelIds and >100KB exclusive assets', () => {
+test('Offline voice catalog preserves Basic=Piper faber and Plus=Kokoro dora/alex (never cadu or jeff) with stage tags and direct Piper URLs', () => {
   assert.equal(OFFLINE_VOICE_PACKS.length, 3);
   assert.equal(ALL_OFFLINE_VOICES.length, 3);
 
   const serialized = JSON.stringify(OFFLINE_VOICE_PACKS).toLowerCase();
   assert.equal(serialized.includes('edresson'), false);
+  assert.equal(serialized.includes('cadu'), false);
+  assert.equal(serialized.includes('jeff'), false);
 
   const faber = resolveOfflineVoiceSpec(PIPER_FABER_VOICE_ID);
   const dora = resolveOfflineVoiceSpec(KOKORO_DORA_VOICE_ID);
@@ -32,8 +41,34 @@ test('Offline voice catalog declares separate entries for faber, dora, alex with
 
   assert.ok(faber && dora && alex);
   assert.equal(faber.canonicalId, FABER_VOICE_PACK_ID);
+  assert.equal(faber.engine, 'piper');
+  assert.equal(faber.modelVoiceId, 'pt_BR-faber-medium');
+  assert.equal(faber.requiredPlan, 'basic');
+
   assert.equal(dora.canonicalId, DORA_VOICE_PACK_ID);
+  assert.equal(dora.engine, 'kokoro');
+  assert.equal(dora.modelVoiceId, 'pf_dora');
+  assert.equal(dora.requiredPlan, 'plus');
+
   assert.equal(alex.canonicalId, ALEX_VOICE_PACK_ID);
+  assert.equal(alex.engine, 'kokoro');
+  assert.equal(alex.modelVoiceId, 'pm_alex');
+  assert.equal(alex.requiredPlan, 'plus');
+
+  // Direct HuggingFace Piper URLs
+  assert.equal(
+    PIPER_FABER_DIRECT_MODEL_URL,
+    'https://huggingface.co/rhasspy/piper-voices/resolve/main/pt/pt_BR/faber/medium/pt_BR-faber-medium.onnx'
+  );
+  assert.equal(
+    PIPER_FABER_DIRECT_CONFIG_URL,
+    'https://huggingface.co/rhasspy/piper-voices/resolve/main/pt/pt_BR/faber/medium/pt_BR-faber-medium.onnx.json'
+  );
+  assert.ok(faber.assets.every((a) => a.stage === 'piper-model'));
+  assert.equal(dora.assets.find((a) => a.id === 'dora-embedding')?.stage, 'kokoro-voice');
+  assert.equal(dora.assets.find((a) => a.id === 'dora-onnx')?.stage, 'kokoro-model');
+  assert.equal(alex.assets.find((a) => a.id === 'alex-embedding')?.stage, 'kokoro-voice');
+  assert.equal(alex.assets.find((a) => a.id === 'alex-onnx')?.stage, 'kokoro-model');
 
   // Unique model IDs & exclusive voice URLs (never reusing same voice file across voices)
   const modelIds = new Set([faber.modelId, dora.modelId, alex.modelId]);
@@ -47,6 +82,38 @@ test('Offline voice catalog declares separate entries for faber, dora, alex with
     })
   );
   assert.equal(exclusiveBinaryUrls.size, 3);
+});
+
+test('Diagnostic formatter and local ./onnx/ resolver produce exact stage, URL, and HTTP status', () => {
+  const formatted = formatVoiceFailureDiagnostic({
+    stage: 'piper-wasm',
+    url: 'http://localhost:3000/onnx/ort-wasm-simd-threaded.mjs',
+    httpStatus: 404,
+    detail: 'Runtime ONNX local indisponível.',
+  });
+  assert.ok(formatted.includes('[piper-wasm]'));
+  assert.ok(formatted.includes('HTTP 404'));
+  assert.ok(formatted.includes('http://localhost:3000/onnx/ort-wasm-simd-threaded.mjs'));
+
+  assert.equal(LOCAL_ONNX_WASM_PATH, './onnx/');
+  assert.equal(resolveLocalOnnxWasmBase(), './onnx/');
+  assert.equal(
+    resolveLocalOnnxWasmBase('http://localhost:3000/src/workers/offlineTts.worker.ts'),
+    'http://localhost:3000/onnx/'
+  );
+  assert.equal(
+    resolveLocalOnnxWasmBase('https://robvox.app/assets/offlineTts.worker-abc123.js'),
+    'https://robvox.app/onnx/'
+  );
+
+  assert.equal(
+    extractHttpStatusFromErrorText('Failed to fetch https://huggingface.co/test.onnx (HTTP 503)'),
+    503
+  );
+  assert.equal(
+    extractUrlFromErrorText('Failed to fetch https://huggingface.co/test.onnx (HTTP 503)'),
+    'https://huggingface.co/test.onnx'
+  );
 });
 
 test('resolveStrictVoicePlaybackRoute enforces strict Basic/Plus local-worker-only routing and NEVER falls back to native voice', () => {

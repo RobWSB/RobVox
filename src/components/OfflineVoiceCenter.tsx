@@ -194,15 +194,24 @@ export function OfflineVoiceCenter({
       >
         <div className="flex items-start justify-between gap-2">
           <div className="space-y-1 flex-1 min-w-0">
-            <p className="leading-relaxed font-medium">{message}</p>
-            {structuredErr?.httpStatus ? (
-              <p
-                data-testid="voice-download-error-status"
-                className="text-[11px] font-mono opacity-90"
-              >
-                Status HTTP: {structuredErr.httpStatus}
-              </p>
-            ) : null}
+            <p className="leading-relaxed font-medium break-words">{message}</p>
+            <div className="space-y-0.5 text-[11px] font-mono opacity-90">
+              {structuredErr?.stage ? (
+                <p data-testid="voice-download-error-stage">
+                  Etapa: {structuredErr.stage}
+                </p>
+              ) : null}
+              {structuredErr?.httpStatus ? (
+                <p data-testid="voice-download-error-status">
+                  Status HTTP: {structuredErr.httpStatus}
+                </p>
+              ) : null}
+              {structuredErr?.url ? (
+                <p data-testid="voice-download-error-url" className="break-all">
+                  URL: {structuredErr.url}
+                </p>
+              ) : null}
+            </div>
           </div>
           <button
             type="button"

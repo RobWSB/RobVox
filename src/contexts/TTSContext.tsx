@@ -65,6 +65,7 @@ import {
   type DownloadableVoiceId,
   type OfflineVoicePackId,
   type OfflineVoiceSpec,
+  type VoiceFailureStage,
   type VoiceTierId,
 } from '../utils/offlineVoicePacks';
 import {
@@ -129,6 +130,8 @@ interface TTSContextValue {
     userMessage: string;
     technicalDetails: string;
     httpStatus?: number;
+    stage?: VoiceFailureStage;
+    url?: string;
   } | null;
   clearVoicePackError: () => void;
   cancelVoicePackDownload: (packId: OfflineVoicePackId) => void;
@@ -275,6 +278,8 @@ export function TTSProvider({
     userMessage: string;
     technicalDetails: string;
     httpStatus?: number;
+    stage?: VoiceFailureStage;
+    url?: string;
   } | null>(null);
   const [testingVoiceTargetId, setTestingVoiceTargetId] = useState<string | null>(null);
 
@@ -2350,6 +2355,8 @@ export function TTSProvider({
             userMessage: err.userMessage,
             technicalDetails: err.technicalDetails,
             httpStatus: err.httpStatus,
+            stage: err.stage,
+            url: err.url,
           });
           setStatusNotice(err.userMessage);
         } else {
@@ -2357,11 +2364,11 @@ export function TTSProvider({
           setVoicePackError({
             packId: canonical,
             userMessage:
-              'Falha ao baixar o pacote de voz. Verifique sua conexão e tente novamente.',
+              msg || 'Falha ao baixar o pacote de voz. Verifique sua conexão e tente novamente.',
             technicalDetails: msg,
           });
           setStatusNotice(
-            'Falha ao baixar o pacote de voz. Verifique sua conexão e tente novamente.'
+            msg || 'Falha ao baixar o pacote de voz. Verifique sua conexão e tente novamente.'
           );
         }
         throw err;

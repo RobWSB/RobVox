@@ -4,11 +4,57 @@ import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
 
+function syncOnnxRuntimeAssets(sourceDir: string, targetDir: string): void {
+  if (!fs.existsSync(sourceDir)) {
+    return;
+  }
+  fs.mkdirSync(targetDir, {recursive: true});
+  const entries = fs.readdirSync(sourceDir);
+  for (const fileName of entries) {
+    if (!/^ort-wasm.*\.(wasm|mjs)$/.test(fileName)) {
+      continue;
+    }
+    const srcPath = path.join(sourceDir, fileName);
+    const dstPath = path.join(targetDir, fileName);
+    if (fs.existsSync(dstPath)) {
+      const srcStat = fs.statSync(srcPath);
+      const dstStat = fs.statSync(dstPath);
+      if (srcStat.size === dstStat.size) {
+        continue;
+      }
+    }
+    fs.copyFileSync(srcPath, dstPath);
+  }
+}
+
 export default defineConfig(() => {
+  const onnxDistDir = path.resolve(__dirname, 'node_modules/onnxruntime-web/dist');
+  const publicOnnxDir = path.resolve(__dirname, 'public/onnx');
+
   return {
     plugins: [
       react(),
       tailwindcss(),
+      // Copies ONNX Runtime .wasm and .mjs files into public/onnx/ (and dist/onnx/ on build)
+      // so Piper and Kokoro load WASM runtime locally from ./onnx/ instead of relying only on CDN.
+      {
+        name: 'copy-onnx-wasm-assets',
+        configResolved(): void {
+          syncOnnxRuntimeAssets(onnxDistDir, publicOnnxDir);
+        },
+        buildStart(): void {
+          syncOnnxRuntimeAssets(onnxDistDir, publicOnnxDir);
+        },
+        closeBundle(error?: Error): void {
+          if (error) {
+            return;
+          }
+          const distOnnxDir = path.resolve(__dirname, 'dist/onnx');
+          if (fs.existsSync(path.resolve(__dirname, 'dist'))) {
+            syncOnnxRuntimeAssets(onnxDistDir, distOnnxDir);
+          }
+        },
+      },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.

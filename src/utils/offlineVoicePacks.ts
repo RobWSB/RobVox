@@ -10,6 +10,15 @@ export type OfflineVoiceEngine = 'piper' | 'kokoro';
 export type VoiceTierId = 'device' | 'piper' | 'kokoro';
 
 /**
+ * Exact diagnostic stages for offline voice download and runtime initialization failures.
+ */
+export type VoiceFailureStage =
+  | 'piper-model'
+  | 'piper-wasm'
+  | 'kokoro-model'
+  | 'kokoro-voice';
+
+/**
  * Canonical per-voice downloadable package IDs.
  * Legacy aggregate IDs (`piper-faber-ptbr`, `kokoro-plus-ptbr`) are mapped transparently.
  */
@@ -19,9 +28,78 @@ export type OfflineVoicePackId = DownloadableVoiceId | 'piper-faber-ptbr' | 'kok
 
 export const MIN_VALID_VOICE_BYTES = 100 * 1024; // 100 KB minimum real binary validation
 
+/**
+ * Local ONNX Runtime WASM directory copied to `public/onnx/` during build.
+ */
+export const LOCAL_ONNX_WASM_PATH = './onnx/' as const;
+export const ONNX_WASM_PROBE_FILE = 'ort-wasm-simd-threaded.mjs' as const;
+export const ONNX_WASM_BINARY_FILE = 'ort-wasm-simd-threaded.wasm' as const;
+
+/**
+ * Direct HuggingFace fallback URLs for Piper `pt_BR-faber-medium`.
+ */
+export const PIPER_FABER_DIRECT_MODEL_URL =
+  'https://huggingface.co/rhasspy/piper-voices/resolve/main/pt/pt_BR/faber/medium/pt_BR-faber-medium.onnx' as const;
+export const PIPER_FABER_DIRECT_CONFIG_URL =
+  'https://huggingface.co/rhasspy/piper-voices/resolve/main/pt/pt_BR/faber/medium/pt_BR-faber-medium.onnx.json' as const;
+
+export interface VoiceFailureDiagnostic {
+  stage: VoiceFailureStage;
+  url?: string;
+  httpStatus?: number;
+  detail?: string;
+}
+
+/**
+ * Resolves `./onnx/` cleanly for both main thread and Web Worker contexts.
+ * Inside a Worker (whose URL may be `/src/workers/...` or `/assets/...`), anchors `./onnx/`
+ * against the app origin root so ONNX `.wasm` and `.mjs` files always load from `/onnx/`.
+ */
+export function resolveLocalOnnxWasmBase(locationHref?: string): string {
+  if (!locationHref) {
+    return LOCAL_ONNX_WASM_PATH;
+  }
+  try {
+    const parsed = new URL(locationHref);
+    if (parsed.origin && parsed.origin !== 'null') {
+      return new URL(LOCAL_ONNX_WASM_PATH, `${parsed.origin}/`).href;
+    }
+  } catch {
+    // Fallback to canonical relative path
+  }
+  return LOCAL_ONNX_WASM_PATH;
+}
+
+/**
+ * Formats a clear diagnostic error message containing the failed stage, exact URL, and HTTP status.
+ */
+export function formatVoiceFailureDiagnostic(params: VoiceFailureDiagnostic): string {
+  const statusLabel =
+    typeof params.httpStatus === 'number' && params.httpStatus > 0
+      ? `HTTP ${params.httpStatus}`
+      : 'HTTP N/A';
+  const urlPart = params.url ? ` | URL: ${params.url}` : '';
+  const detailPart = params.detail ? ` — ${params.detail}` : '';
+  return `[${params.stage}] (${statusLabel})${urlPart}${detailPart}`;
+}
+
+export function extractHttpStatusFromErrorText(text: string): number | undefined {
+  const match = text.match(/\b(?:http\s*[:/]?\s*|status\s*(?:code)?\s*[:=]?\s*)([45]\d{2})\b/i)
+    ?? text.match(/\b([45]\d{2})\b/);
+  if (!match) return undefined;
+  const code = Number.parseInt(match[1], 10);
+  return Number.isFinite(code) && code >= 400 && code <= 599 ? code : undefined;
+}
+
+export function extractUrlFromErrorText(text: string): string | undefined {
+  const match = text.match(/https?:\/\/[^\s"'<>)\]]+/i);
+  return match ? match[0].replace(/[.,;:]+$/, '') : undefined;
+}
+
 export interface VoiceAssetSpec {
   id: string;
   label: string;
+  stage: VoiceFailureStage;
   url: string;
   fallbackUrls?: readonly string[];
   contentType: string;
@@ -110,7 +188,8 @@ export const ALL_OFFLINE_VOICES: readonly OfflineVoiceSpec[] = [
       {
         id: 'faber-config',
         label: 'Configuração Faber (.onnx.json)',
-        url: 'https://huggingface.co/rhasspy/piper-voices/resolve/main/pt/pt_BR/faber/medium/pt_BR-faber-medium.onnx.json',
+        stage: 'piper-model',
+        url: PIPER_FABER_DIRECT_CONFIG_URL,
         contentType: 'application/json',
         estimatedBytes: 12 * 1024,
         minValidBytes: 64,
@@ -119,7 +198,8 @@ export const ALL_OFFLINE_VOICES: readonly OfflineVoiceSpec[] = [
       {
         id: 'faber-model',
         label: 'Modelo Neural Faber (.onnx)',
-        url: 'https://huggingface.co/rhasspy/piper-voices/resolve/main/pt/pt_BR/faber/medium/pt_BR-faber-medium.onnx',
+        stage: 'piper-model',
+        url: PIPER_FABER_DIRECT_MODEL_URL,
         contentType: 'application/octet-stream',
         estimatedBytes: 63 * 1024 * 1024,
         minValidBytes: MIN_VALID_VOICE_BYTES,
@@ -148,6 +228,7 @@ export const ALL_OFFLINE_VOICES: readonly OfflineVoiceSpec[] = [
       {
         id: 'dora-config',
         label: 'Configuração Dora (config.json)',
+        stage: 'kokoro-model',
         url: `https://huggingface.co/${KOKORO_MODEL_ID}/resolve/main/config.json`,
         contentType: 'application/json',
         estimatedBytes: 8 * 1024,
@@ -157,6 +238,7 @@ export const ALL_OFFLINE_VOICES: readonly OfflineVoiceSpec[] = [
       {
         id: 'dora-embedding',
         label: 'Perfil Acústico Dora (pf_dora.bin)',
+        stage: 'kokoro-voice',
         url: `https://huggingface.co/${KOKORO_MODEL_ID}/resolve/main/voices/pf_dora.bin`,
         contentType: 'application/octet-stream',
         estimatedBytes: 524 * 1024,
@@ -166,6 +248,7 @@ export const ALL_OFFLINE_VOICES: readonly OfflineVoiceSpec[] = [
       {
         id: 'dora-onnx',
         label: 'Motor Neural Expressivo (.onnx)',
+        stage: 'kokoro-model',
         url: `https://huggingface.co/${KOKORO_MODEL_ID}/resolve/main/onnx/model_quantized.onnx`,
         fallbackUrls: [
           `https://huggingface.co/${KOKORO_MODEL_ID}/resolve/main/onnx/model_q8f16.onnx`,
@@ -199,6 +282,7 @@ export const ALL_OFFLINE_VOICES: readonly OfflineVoiceSpec[] = [
       {
         id: 'alex-config',
         label: 'Configuração Alex (config.json)',
+        stage: 'kokoro-model',
         url: `https://huggingface.co/${KOKORO_MODEL_ID}/resolve/main/config.json`,
         contentType: 'application/json',
         estimatedBytes: 8 * 1024,
@@ -208,6 +292,7 @@ export const ALL_OFFLINE_VOICES: readonly OfflineVoiceSpec[] = [
       {
         id: 'alex-embedding',
         label: 'Perfil Acústico Alex (pm_alex.bin)',
+        stage: 'kokoro-voice',
         url: `https://huggingface.co/${KOKORO_MODEL_ID}/resolve/main/voices/pm_alex.bin`,
         contentType: 'application/octet-stream',
         estimatedBytes: 524 * 1024,
@@ -217,6 +302,7 @@ export const ALL_OFFLINE_VOICES: readonly OfflineVoiceSpec[] = [
       {
         id: 'alex-onnx',
         label: 'Motor Neural Expressivo (.onnx)',
+        stage: 'kokoro-model',
         url: `https://huggingface.co/${KOKORO_MODEL_ID}/resolve/main/onnx/model_quantized.onnx`,
         fallbackUrls: [
           `https://huggingface.co/${KOKORO_MODEL_ID}/resolve/main/onnx/model_q8f16.onnx`,
