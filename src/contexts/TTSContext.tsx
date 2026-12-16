@@ -970,9 +970,9 @@ export function TTSProvider({
         // Ignore bridge warmup errors
       }
     }
-    // Pre-warm Faber / offline voice worker silently when an installed offline pack is active
+    // Pre-warm Faber / offline voice worker & weights silently when an installed offline pack is active
     if (effectiveVoice.tier !== 'device') {
-      prewarmOfflineVoiceWorker();
+      prewarmOfflineVoiceWorker(effectiveVoice.tier === 'piper' ? 'piper' : 'kokoro');
     }
     if (!prewarmedRef.current) {
       prewarmedRef.current = true;

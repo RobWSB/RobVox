@@ -522,13 +522,30 @@ export function ReaderView({
           const rawGeom = await extractRawPageGeometry(pdfPage, pageNum);
           rawCache.set(pageNum, rawGeom);
 
-          const parsed = await parsePageGeometryInWorker(rawGeom, {
-            fileHash: pdfHash,
-            forceSingleColumn,
-            stripHeadersFooters: preferences.stripHeadersFooters,
-            cleanReadingEnabled,
-            neighborBands,
-          });
+          // Early scanned/image-only detection: skip Web Worker dispatch when page has zero selectable text
+          const hasSelectableText = rawGeom.items.some((it) => it.str.trim().length > 0);
+          const parsed: StructuredPageData = hasSelectableText
+            ? await parsePageGeometryInWorker(rawGeom, {
+                fileHash: pdfHash,
+                forceSingleColumn,
+                stripHeadersFooters: preferences.stripHeadersFooters,
+                cleanReadingEnabled,
+                neighborBands,
+              })
+            : {
+                fileHash: pdfHash,
+                parserVersion: '2.0.0',
+                pageNumber: pageNum,
+                forceSingleColumn,
+                detectedColumns: 1,
+                strippedHeaderFooterCount: 0,
+                isScannedEmpty: true,
+                blocks: [],
+                sections: [],
+                captions: [],
+                bandFingerprint: { topTexts: [], bottomTexts: [] },
+                updatedAt: Date.now(),
+              };
           if (cancelled) return;
 
           loadedMap[pageNum] = parsed;

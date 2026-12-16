@@ -45,6 +45,10 @@ type WorkerRequest =
       minValidUtteranceId: number;
     }
   | {
+      type: 'PREWARM';
+      engine: OfflineVoiceEngine;
+    }
+  | {
       type: 'DISPOSE';
     };
 
@@ -1118,6 +1122,20 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
 
   if (msg.type === 'CANCEL_BATCH') {
     minValidUtteranceId = Math.max(minValidUtteranceId, msg.minValidUtteranceId);
+    return;
+  }
+
+  if (msg.type === 'PREWARM') {
+    try {
+      if (msg.engine === 'piper') {
+        const opfsStatus = await validatePiperOpfsFiles();
+        if (opfsStatus.valid) {
+          await ensurePiperSession();
+        }
+      }
+    } catch {
+      // Silent best-effort prewarm; never surface background warmup errors
+    }
     return;
   }
 

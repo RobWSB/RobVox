@@ -258,13 +258,14 @@ export async function synthesizeSentenceInWorker(params: {
 }
 
 /**
- * Silently spawns the offline TTS Web Worker in the background when a PDF opens
- * (e.g. when Faber is selected and installed), avoiding cold-start latency on first Play tap.
+ * Silently spawns the offline TTS Web Worker and preloads locally installed Faber weights
+ * in the background when a PDF opens, avoiding cold-start latency on first Play tap.
  */
-export function prewarmOfflineVoiceWorker(): boolean {
+export function prewarmOfflineVoiceWorker(engine: OfflineVoiceEngine = 'piper'): boolean {
   if (typeof Worker === 'undefined') return false;
   try {
-    getOrCreateOfflineTtsWorker();
+    const worker = getOrCreateOfflineTtsWorker();
+    worker.postMessage({ type: 'PREWARM', engine });
     return true;
   } catch {
     return false;
