@@ -26,6 +26,8 @@ import {
   formatRemainingTimePt,
 } from '../utils/sentenceSplitter';
 import { getLanguageLabel, getLanguageShortLabel } from '../utils/languageDetector';
+import { TTS_FINE_SPEED_PRESETS } from '../tts/ttsQueueController';
+import { canOpenNativeAndroidTtsSettings } from '../storage/platformRuntime';
 import type {
   BookRecord,
   NarrationLanguageMode,
@@ -43,7 +45,7 @@ interface TtsPlayerBarProps {
   onOpenVoiceSettings: () => void;
 }
 
-const SPEED_PRESETS = [0.75, 1, 1.25, 1.5, 1.75, 2, 2.5] as const;
+const SPEED_PRESETS = TTS_FINE_SPEED_PRESETS;
 
 export function TtsPlayerBar({
   book,
@@ -60,6 +62,13 @@ export function TtsPlayerBar({
   const { canAccessFeature, openPlusLimitModal } = useAppInstall();
   const translationAllowed = canAccessFeature('translation').allowed;
   const [audioSheetOpen, setAudioSheetOpen] = useState(false);
+  const [playTapFeedback, setPlayTapFeedback] = useState(false);
+
+  const handlePlayToggle = () => {
+    setPlayTapFeedback(true);
+    window.setTimeout(() => setPlayTapFeedback(false), 260);
+    tts.togglePlayPause();
+  };
 
   const sleepOptions: Array<{ id: SleepTimerMode; label: string }> = [
     { id: 'off', label: t('sleepTimerOff') },
@@ -74,13 +83,16 @@ export function TtsPlayerBar({
   const isStudyTheme = theme === 'study';
 
   const cycleSpeed = () => {
-    const idx = SPEED_PRESETS.findIndex((s) => Math.abs(s - tts.rate) < 0.05);
+    const idx = SPEED_PRESETS.findIndex((s) => Math.abs(s - tts.rate) < 0.025);
     const next = SPEED_PRESETS[(idx + 1) % SPEED_PRESETS.length];
     tts.setRate(next);
   };
 
-  const formatRate = (rate: number) =>
-    `${Number.isInteger(rate) ? rate.toFixed(1) : rate.toString().replace('.', ',')}x`;
+  const formatRate = (rate: number) => {
+    if (Number.isInteger(rate)) return `${rate.toFixed(1).replace('.', ',')}x`;
+    const fixed = Math.round(rate * 100) % 10 === 0 ? rate.toFixed(1) : rate.toFixed(2);
+    return `${fixed.replace('.', ',')}x`;
+  };
 
   const engineLabel = tts.activeVoiceLabel;
 
@@ -115,6 +127,28 @@ export function TtsPlayerBar({
               : 'bg-rv-bg/94 backdrop-blur-xl pl-[max(0.625rem,env(safe-area-inset-left))] pr-[max(0.625rem,env(safe-area-inset-right))] sm:pl-[max(1rem,env(safe-area-inset-left))] sm:pr-[max(1rem,env(safe-area-inset-right))] py-2'
         }`}
       >
+        {/* Discreet Android missing local PT-BR TTS voice notice with direct settings shortcut (APK only) */}
+        {canOpenNativeAndroidTtsSettings() &&
+          tts.missingLocalPtBrAndroidVoice &&
+          tts.activeVoiceTier === 'device' && (
+          <div
+            role="status"
+            data-testid="android-tts-settings-banner"
+            className="max-w-5xl mx-auto mb-2 px-3 py-1.5 rounded-xl bg-rv-elevated/95 border border-rv-border text-[11px] text-rv-muted flex items-center justify-between gap-2"
+          >
+            <span className="truncate">
+              Nenhuma voz local em Português encontrada no Android.
+            </span>
+            <button
+              type="button"
+              onClick={() => tts.openNativeTtsSettings()}
+              className="shrink-0 min-h-[30px] px-2.5 rounded-lg bg-rv-accent text-rv-accent-contrast font-semibold cursor-pointer"
+            >
+              Abrir TTS do Android
+            </button>
+          </div>
+        )}
+
         {/* Discreet Offline Continuity Tag ("Sem internet • Narrando normalmente") */}
         {tts.offlineContinuityTag && (
           <div
@@ -283,18 +317,21 @@ export function TtsPlayerBar({
 
               <button
                 type="button"
-                onClick={tts.togglePlayPause}
+                onClick={handlePlayToggle}
                 disabled={tts.totalSentencesInPage === 0}
                 aria-label={tts.isPlaying ? 'Pausar narração' : 'Ouvir narração'}
                 title={tts.isPlaying ? 'Pausar' : 'Ouvir'}
                 data-testid="tts-play-button"
+                data-tap-feedback={playTapFeedback ? 'true' : 'false'}
                 className={`min-h-[44px] flex items-center justify-center gap-2 font-semibold active:scale-95 transition-transform cursor-pointer disabled:opacity-40 rv-brand-cta ${
+                  playTapFeedback ? 'scale-95 ring-2 ring-[#38BDF8]/60' : ''
+                } ${
                   isPodcastTheme
                     ? 'min-w-[48px] sm:min-w-[52px] px-4 sm:px-5 rounded-full shadow-md'
                     : 'min-w-[44px] px-4 rounded-2xl text-xs shadow-sm'
                 }`}
               >
-                {tts.isBuffering ? (
+                {tts.isBuffering || (playTapFeedback && !tts.isPlaying) ? (
                   <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
                 ) : tts.isPlaying ? (
                   <Pause className="w-4 h-4 fill-current" aria-hidden="true" />
@@ -409,7 +446,7 @@ export function TtsPlayerBar({
           />
           <div className="flex flex-wrap gap-1.5">
             {SPEED_PRESETS.map((preset) => {
-              const active = Math.abs(tts.rate - preset) < 0.04;
+              const active = Math.abs(tts.rate - preset) < 0.02;
               return (
                 <button
                   key={preset}

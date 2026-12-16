@@ -21,6 +21,7 @@ function isPreservedOfflineModelCache(cacheKey) {
   const lower = cacheKey.toLowerCase();
   return (
     lower === VOICE_MODELS_CACHE ||
+    lower === 'robvox-v2-binary-disk-cache' ||
     lower === 'kokoro-voices' ||
     lower.includes('transformers') ||
     lower.includes('piper') ||

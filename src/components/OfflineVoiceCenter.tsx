@@ -26,6 +26,7 @@ import {
 } from '../utils/offlineVoicePacks';
 import type { AppEdition, FullEditionModuleId } from '../utils/appEdition';
 import { requiresBasicEditionModuleAuthorization } from '../utils/appEdition';
+import { canOpenNativeAndroidTtsSettings } from '../storage/platformRuntime';
 
 interface OfflineVoiceCenterProps {
   variant: 'settings' | 'player';
@@ -33,6 +34,11 @@ interface OfflineVoiceCenterProps {
   onAuthorizeBasicModule?: (moduleId: FullEditionModuleId, onAuthorized: () => void) => void;
   onOpenSettings?: () => void;
 }
+
+// Keep Kokoro (Dora and Alex) hidden in UI while preserving Faber offline and AndroidTTS
+const VISIBLE_OFFLINE_VOICES: OfflineVoiceSpec[] = ALL_OFFLINE_VOICES.filter(
+  (spec) => spec.engine !== 'kokoro'
+);
 
 export function OfflineVoiceCenter({
   variant,
@@ -136,46 +142,56 @@ export function OfflineVoiceCenter({
     packId: DownloadableVoiceId,
     percent: number,
     statusLabel: string
-  ) => (
-    <div
-      className="space-y-2 p-3 rounded-xl bg-rv-elevated border border-rv-accent/35"
-      role="status"
-      aria-live="polite"
-      data-testid={`voice-download-progress-${packId}`}
-    >
-      <div className="flex items-center justify-between gap-2 text-xs">
-        <span className="inline-flex items-center gap-1.5 font-medium text-rv-text truncate">
-          <Loader2 className="w-3.5 h-3.5 text-rv-accent animate-spin shrink-0" aria-hidden="true" />
-          <span className="truncate">{statusLabel || 'Baixando...'}</span>
-        </span>
-        <div className="flex items-center gap-2 shrink-0">
-          <span className="font-semibold text-rv-accent tabular-nums">{percent}%</span>
-          <button
-            type="button"
-            data-testid={`cancel-voice-download-${packId}`}
-            onClick={() => tts.cancelVoicePackDownload(packId)}
-            className="inline-flex items-center gap-1 min-h-[28px] px-2 rounded-lg border border-rv-border bg-rv-surface text-[11px] font-semibold text-rv-muted hover:text-rv-danger hover:border-rv-danger/40 cursor-pointer active:scale-95 transition-transform"
-          >
-            <X className="w-3 h-3" aria-hidden="true" />
-            <span>{t('commonCancel')}</span>
-          </button>
+  ) => {
+    const hasByteTotals = tts.installTotalBytes > 0 && tts.installDownloadedBytes >= 0;
+    const bytesSummary = hasByteTotals
+      ? `${formatBytesPt(tts.installDownloadedBytes)} / ${formatBytesPt(tts.installTotalBytes)}`
+      : null;
+
+    return (
+      <div
+        className="space-y-2 p-3 rounded-xl bg-rv-elevated border border-rv-accent/35"
+        role="status"
+        aria-live="polite"
+        data-testid={`voice-download-progress-${packId}`}
+      >
+        <div className="flex items-center justify-between gap-2 text-xs">
+          <span className="inline-flex items-center gap-1.5 font-medium text-rv-text truncate">
+            <Loader2 className="w-3.5 h-3.5 text-rv-accent animate-spin shrink-0" aria-hidden="true" />
+            <span className="truncate">{statusLabel || 'Baixando...'}</span>
+          </span>
+          <div className="flex items-center gap-2 shrink-0">
+            {bytesSummary && (
+              <span className="text-[11px] text-rv-muted tabular-nums">{bytesSummary}</span>
+            )}
+            <span className="font-semibold text-rv-accent tabular-nums">{percent}%</span>
+            <button
+              type="button"
+              data-testid={`cancel-voice-download-${packId}`}
+              onClick={() => tts.cancelVoicePackDownload(packId)}
+              className="inline-flex items-center gap-1 min-h-[28px] px-2 rounded-lg border border-rv-border bg-rv-surface text-[11px] font-semibold text-rv-muted hover:text-rv-danger hover:border-rv-danger/40 cursor-pointer active:scale-95 transition-transform"
+            >
+              <X className="w-3 h-3" aria-hidden="true" />
+              <span>{t('commonCancel')}</span>
+            </button>
+          </div>
+        </div>
+        <div
+          className="w-full h-2 rounded-full bg-rv-border overflow-hidden"
+          role="progressbar"
+          aria-valuenow={percent}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-label="Progresso do download da voz"
+        >
+          <div
+            className="h-full rounded-full rv-brand-progress transition-[width] duration-200"
+            style={{ width: `${Math.max(4, percent)}%` }}
+          />
         </div>
       </div>
-      <div
-        className="w-full h-2 rounded-full bg-rv-border overflow-hidden"
-        role="progressbar"
-        aria-valuenow={percent}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-label="Progresso do download da voz"
-      >
-        <div
-          className="h-full rounded-full rv-brand-progress transition-[width] duration-200"
-          style={{ width: `${Math.max(4, percent)}%` }}
-        />
-      </div>
-    </div>
-  );
+    );
+  };
 
   const renderDownloadErrorBox = () => {
     const structuredErr = tts.voicePackError;
@@ -424,8 +440,8 @@ export function OfflineVoiceCenter({
             )}
           </div>
 
-          {/* 2..N Independent Downloadable Voices (Faber, Dora, Alex) */}
-          {ALL_OFFLINE_VOICES.map((spec) => {
+          {/* Downloadable Offline Voices (Faber active; Kokoro Dora/Alex hidden) */}
+          {VISIBLE_OFFLINE_VOICES.map((spec) => {
             const allowed = isVoiceAllowedByPlan(spec);
             const installed = getInstalledRecord(spec.canonicalId);
             const active = allowed && isVoiceActive(spec);
@@ -676,10 +692,24 @@ export function OfflineVoiceCenter({
               </select>
             </div>
           )}
+          {canOpenNativeAndroidTtsSettings() && tts.missingLocalPtBrAndroidVoice && (
+            <div className="pt-2 border-t border-rv-border/70 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="text-rv-muted">
+                Nenhuma voz local em Português detectada no Android.
+              </span>
+              <button
+                type="button"
+                onClick={() => tts.openNativeTtsSettings()}
+                className="min-h-[36px] px-3 rounded-xl border border-rv-accent/40 bg-rv-accent-soft text-rv-accent font-semibold cursor-pointer"
+              >
+                Abrir TTS do Android
+              </button>
+            </div>
+          )}
         </article>
 
-        {/* ── CARDS 2..4: Independent Downloadable Voices (Faber, Dora, Alex) ── */}
-        {ALL_OFFLINE_VOICES.map((spec) => {
+        {/* ── Downloadable Offline Voices (Faber active; Kokoro Dora/Alex hidden) ── */}
+        {VISIBLE_OFFLINE_VOICES.map((spec) => {
           const allowed = isVoiceAllowedByPlan(spec);
           const installed = getInstalledRecord(spec.canonicalId);
           const active = allowed && isVoiceActive(spec);

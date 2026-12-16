@@ -13,6 +13,7 @@
  * 2) Falls back seamlessly to `window.speechSynthesis` (waiting for `onvoiceschanged`) on Desktop/Web.
  */
 
+import { canOpenNativeAndroidTtsSettings } from '../storage/platformRuntime';
 import {
   buildAndroidTtsSpeakArgs,
   parseAndroidTtsVoicesJson,
@@ -31,6 +32,8 @@ export interface AndroidTTSBridge {
     voiceName: string
   ) => void;
   stop: () => void;
+  openTtsSettings?: () => void;
+  warmUp?: () => void;
 }
 
 export interface AndroidDeviceBridge {
@@ -42,11 +45,17 @@ export interface AndroidNetworkBridge {
   getNetworkState?: () => string | Record<string, unknown>;
 }
 
+export interface AndroidShareBridge {
+  consumePendingPdfUri?: () => string | null;
+  openTtsSettings?: () => void;
+}
+
 declare global {
   interface Window {
     AndroidTTS?: AndroidTTSBridge;
     AndroidDevice?: AndroidDeviceBridge;
     AndroidNetwork?: AndroidNetworkBridge;
+    AndroidShare?: AndroidShareBridge;
   }
 }
 
@@ -209,3 +218,25 @@ export function speakViaAndroidTts(options: AndroidSpeakOptions): () => void {
     }
   };
 }
+
+/**
+ * Opens Android's native `com.android.settings.TTS_SETTINGS` screen via native bridge when exposed.
+ * Returns `true` if a native bridge handled the intent, `false` otherwise.
+ */
+export function openAndroidTtsSettings(): boolean {
+  if (!canOpenNativeAndroidTtsSettings()) return false;
+  try {
+    if (typeof window.AndroidTTS?.openTtsSettings === 'function') {
+      window.AndroidTTS.openTtsSettings();
+      return true;
+    }
+    if (typeof window.AndroidShare?.openTtsSettings === 'function') {
+      window.AndroidShare.openTtsSettings();
+      return true;
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+

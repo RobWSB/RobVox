@@ -25,6 +25,8 @@ import {
   BookMarked,
   HelpCircle,
   StickyNote,
+  Image as ImageIcon,
+  Table2,
 } from 'lucide-react';
 import { PdfOriginalCanvas } from './PdfOriginalCanvas';
 import {
@@ -43,6 +45,9 @@ import { TranslationControlsSheet } from './TranslationControlsSheet';
 import { PdfTranslationPanel } from './PdfTranslationPanel';
 import { SelectionTranslateMenu } from './SelectionTranslateMenu';
 import { GlossarySheet } from './GlossarySheet';
+import { Reader3DQuickBar } from '../reader3d/Reader3DQuickBar';
+import { SectionIndexSheet } from '../reader3d/SectionIndexSheet';
+import { FigureViewerModal } from '../reader3d/FigureViewerModal';
 import {
   useReaderPageGestures,
   type PageTurnSource,
@@ -73,7 +78,26 @@ import {
 } from '../utils/pagePaper';
 import { buildSegmentId } from '../services/textSegmenter';
 import { stopUnifiedDeviceSpeech } from '../services/unifiedTts';
-import { extractAllPagesRawLines, loadPdfDocument } from '../services/pdfEngine';
+import { extractRawPageGeometry, loadPdfDocument } from '../services/pdfEngine';
+import { parsePageGeometryInWorker } from '../parser/pdfLayoutWorkerClient';
+import { stitchCrossPageParagraph } from '../parser/geometricLayout';
+import type {
+  DetectedFigureCaption,
+  DetectedSection,
+  PageBandFingerprint,
+  StructuredPageData,
+} from '../parser/types';
+import {
+  RamSlidingWindow,
+  computeSlidingWindowPages,
+} from '../storage/ramSlidingWindow';
+import {
+  getIndexedSectionsForBook,
+  getStructuredPageFromDb,
+  saveStructuredPageToDb,
+} from '../storage/structuredPageDb';
+import { nativeCacheRepo } from '../storage/nativeCacheRepo';
+import { getOrGenerateFigureCrop } from '../storage/figureCropService';
 import {
   deleteAnnotation,
   deleteGlossaryEntry,
@@ -84,12 +108,7 @@ import {
   saveGlossaryEntry,
 } from '../services/storage';
 import type { PdfAnnotationRecord, PdfHighlightRect } from '../utils/pdfHighlights';
-import {
-  cleanAndReflowDocument,
-  isImageOnlyDocument,
-  type RawPageLines,
-} from '../utils/textReflow';
-import { buildPageNarrationUnits } from '../utils/sentenceSplitter';
+import { buildStructuredPageNarrationUnits } from '../utils/sentenceSplitter';
 import {
   detectLanguageLocally,
   getLanguageShortLabel,
@@ -224,10 +243,31 @@ export function ReaderView({
   const [mobileControlsOpen, setMobileControlsOpen] = useState(false);
   const [mobilePagesOpen, setMobilePagesOpen] = useState(false);
 
-  // Extracted text state for Reflow & TTS narration
-  const [rawPages, setRawPages] = useState<RawPageLines[] | null>(null);
+  // v2.0 Layer 1 RAM Sliding Window ([currentPage - 1, currentPage, currentPage + 1]) + Structured Page state
+  const ramWindowRef = useRef<RamSlidingWindow>(new RamSlidingWindow(book.totalPages || 1, book.currentPage || 1));
+  const [windowPages, setWindowPages] = useState<Record<number, StructuredPageData>>({});
   const [extractingText, setExtractingText] = useState(false);
   const [detectedImageOnly, setDetectedImageOnly] = useState(!book.hasTextLayer);
+  const [forceSingleColumn, setForceSingleColumn] = useState(false);
+  const [sectionsOpen, setSectionsOpen] = useState(false);
+  const [discoveredSections, setDiscoveredSections] = useState<DetectedSection[]>([]);
+  const [figureViewer, setFigureViewer] = useState<{
+    open: boolean;
+    loading: boolean;
+    error: string | null;
+    caption: DetectedFigureCaption | null;
+    imageUri: string | null;
+    fromCache: boolean;
+  }>({
+    open: false,
+    loading: false,
+    error: null,
+    caption: null,
+    imageUri: null,
+    fromCache: false,
+  });
+
+  const cleanReadingEnabled = preferences.cleanReadingEnabled ?? true;
 
   // Etapa 3: Language detection, Translation & Glossary state
   const [detectedLanguage, setDetectedLanguage] = useState<LanguageCode>(
@@ -337,7 +377,9 @@ export function ReaderView({
     async function initPdf() {
       setLoadingDoc(true);
       setDocError(null);
-      setRawPages(null);
+      ramWindowRef.current.clearAll();
+      setWindowPages({});
+      setDiscoveredSections([]);
       setPageTranslations({});
       setTranslationViewMode('original');
       setPdfTranslationPanelOpen(false);
@@ -346,14 +388,15 @@ export function ReaderView({
         const buffer = await blob.arrayBuffer();
         if (!active) return;
 
-        // Compute deterministic PDF hash for IndexedDB translation cache
+        // Compute deterministic PDF hash for IndexedDB structured page & translation caches
+        let resolvedHash = book.pdfHash || book.id;
         if (book.pdfHash) {
           setPdfHash(book.pdfHash);
         } else {
-          const hash = await computeSha256Hex(buffer);
+          resolvedHash = await computeSha256Hex(buffer);
           if (active) {
-            setPdfHash(hash);
-            onUpdateBookMeta({ pdfHash: hash });
+            setPdfHash(resolvedHash);
+            onUpdateBookMeta({ pdfHash: resolvedHash });
           }
         }
 
@@ -366,10 +409,24 @@ export function ReaderView({
 
         const safeTotal = handle.doc.numPages;
         const safePage = Math.min(safeTotal, Math.max(1, book.currentPage || 1));
+        ramWindowRef.current.setDocumentBounds(safeTotal, safePage);
         setPdfDoc(handle.doc);
         setTotalPages(safeTotal);
         setCurrentPage(safePage);
         setLoadingDoc(false);
+
+        // Silently pre-warm TTS engine & enforce 200 MB disk LRU cache limit without blocking render
+        try {
+          tts.prewarmEngine();
+          void nativeCacheRepo.enforceLruCap(resolvedHash);
+          void getIndexedSectionsForBook(resolvedHash).then((savedSections) => {
+            if (active && savedSections.length > 0) {
+              setDiscoveredSections(savedSections);
+            }
+          });
+        } catch {
+          // Non-fatal warmup/cache side effects must never mark a valid PDF as corrupted
+        }
       } catch {
         if (!active) return;
         setDocError(
@@ -384,31 +441,155 @@ export function ReaderView({
     return () => {
       active = false;
       fullDocAbortRef.current?.abort();
+      ramWindowRef.current.clearAll();
       if (destroyHandle) {
         void destroyHandle();
       }
     };
   }, [blob, book.id]);
 
-  // Extract text in background as soon as PDF loads so narration & reflow are immediately available
+  // v2.0 3-Layer Sliding Window Loader: parses ONLY [currentPage - 1, currentPage, currentPage + 1]
+  // Layer 1 (RAM Sliding Window) -> Layer 2 (IndexedDB) -> Web Worker geometric parser + page.cleanup()
   useEffect(() => {
-    if (!pdfDoc || rawPages !== null) return;
+    if (!pdfDoc || !pdfHash) return;
     let cancelled = false;
 
-    async function extractText() {
-      setExtractingText(true);
-      try {
-        const extracted = await extractAllPagesRawLines(pdfDoc!);
-        if (cancelled) return;
-        const imageOnly = isImageOnlyDocument(extracted);
-        setRawPages(extracted);
-        setDetectedImageOnly(imageOnly);
-        if (imageOnly !== !book.hasTextLayer) {
-          onProgressChange(currentPage, totalPages, !imageOnly, book.currentSentenceIndex);
+    const allowedPages = computeSlidingWindowPages(currentPage, totalPages);
+    ramWindowRef.current.setDocumentBounds(totalPages, currentPage);
+
+    // Immediately evict pages outside the [p-1, p, p+1] window from React state
+    setWindowPages((prev) => {
+      const next: Record<number, StructuredPageData> = {};
+      let changed = false;
+      for (const [k, v] of Object.entries(prev)) {
+        const pNum = Number(k);
+        if (allowedPages.includes(pNum)) {
+          next[pNum] = v;
+        } else {
+          changed = true;
         }
-      } catch {
-        if (!cancelled) {
-          setRawPages([]);
+      }
+      return changed ? next : prev;
+    });
+
+    async function loadSlidingWindow() {
+      const existingCurrent = ramWindowRef.current.getStructuredPage(currentPage);
+      const needsCurrentRecompute =
+        !existingCurrent ||
+        existingCurrent.forceSingleColumn !== forceSingleColumn;
+
+      if (needsCurrentRecompute) {
+        setExtractingText(true);
+      }
+
+      try {
+        const rawCache = new Map<number, Awaited<ReturnType<typeof extractRawPageGeometry>>>();
+        const neighborBands: PageBandFingerprint[] = [];
+
+        // Prioritize currentPage first, then neighbors (currentPage + 1, currentPage - 1)
+        const orderedTargets = [
+          currentPage,
+          ...allowedPages.filter((p) => p !== currentPage),
+        ];
+
+        const loadedMap: Record<number, StructuredPageData> = {};
+
+        for (const pageNum of orderedTargets) {
+          if (cancelled) return;
+
+          // Check Layer 2 IndexedDB cache first
+          const cached = await getStructuredPageFromDb({
+            fileHash: pdfHash,
+            pageNumber: pageNum,
+            forceSingleColumn,
+            cleanReadingEnabled,
+          });
+
+          if (cached && cached.forceSingleColumn === forceSingleColumn) {
+            loadedMap[pageNum] = cached;
+            neighborBands.push(cached.bandFingerprint);
+            ramWindowRef.current.setStructuredPage(pageNum, cached);
+            continue;
+          }
+
+          // Extract raw coordinates on demand & immediately clean up PDF.js page resources
+          const pdfPage = await pdfDoc!.getPage(pageNum);
+          if (cancelled) {
+            pdfPage.cleanup();
+            return;
+          }
+          ramWindowRef.current.setPdfPage(pageNum, pdfPage);
+          const rawGeom = await extractRawPageGeometry(pdfPage, pageNum);
+          rawCache.set(pageNum, rawGeom);
+
+          const parsed = await parsePageGeometryInWorker(rawGeom, {
+            fileHash: pdfHash,
+            forceSingleColumn,
+            stripHeadersFooters: preferences.stripHeadersFooters,
+            cleanReadingEnabled,
+            neighborBands,
+          });
+          if (cancelled) return;
+
+          loadedMap[pageNum] = parsed;
+          neighborBands.push(parsed.bandFingerprint);
+          ramWindowRef.current.setStructuredPage(pageNum, parsed);
+          void saveStructuredPageToDb(parsed, cleanReadingEnabled);
+        }
+
+        // Cross-page paragraph stitching when previous page ends mid-sentence
+        const prevPageData = loadedMap[currentPage - 1];
+        const currPageData = loadedMap[currentPage];
+        if (prevPageData && currPageData) {
+          const stitched = stitchCrossPageParagraph(prevPageData, currPageData);
+          loadedMap[currentPage - 1] = stitched.prevPage;
+          loadedMap[currentPage] = stitched.nextPage;
+        }
+
+        if (cancelled) return;
+
+        setWindowPages((prev) => {
+          const next: Record<number, StructuredPageData> = {};
+          for (const pNum of allowedPages) {
+            if (loadedMap[pNum]) {
+              next[pNum] = loadedMap[pNum];
+            } else if (prev[pNum]) {
+              next[pNum] = prev[pNum];
+            }
+          }
+          return next;
+        });
+
+        // Early scanned/image-only PDF detection from active page
+        const activeLoaded = loadedMap[currentPage];
+        if (activeLoaded) {
+          const isEmpty = activeLoaded.isScannedEmpty;
+          setDetectedImageOnly(isEmpty);
+          if (isEmpty && book.hasTextLayer && currentPage === 1) {
+            onProgressChange(currentPage, totalPages, false, book.currentSentenceIndex);
+          } else if (!isEmpty && !book.hasTextLayer) {
+            onProgressChange(currentPage, totalPages, true, book.currentSentenceIndex);
+          }
+        }
+
+        // Merge any newly discovered structural headings into the Section Index
+        const newSections = Object.values(loadedMap).flatMap((p) => p.sections);
+        if (newSections.length > 0) {
+          setDiscoveredSections((prev) => {
+            const seen = new Set(prev.map((s) => `${s.pageNumber}:${s.title.toLowerCase()}`));
+            const merged = [...prev];
+            let added = false;
+            for (const sec of newSections) {
+              const key = `${sec.pageNumber}:${sec.title.toLowerCase()}`;
+              if (!seen.has(key)) {
+                seen.add(key);
+                merged.push(sec);
+                added = true;
+              }
+            }
+            if (!added) return prev;
+            return merged.sort((a, b) => a.pageNumber - b.pageNumber || a.blockIndex - b.blockIndex);
+          });
         }
       } finally {
         if (!cancelled) {
@@ -417,11 +598,23 @@ export function ReaderView({
       }
     }
 
-    extractText();
+    void loadSlidingWindow();
+
     return () => {
       cancelled = true;
     };
-  }, [pdfDoc, rawPages, book.hasTextLayer, book.currentSentenceIndex, currentPage, totalPages, onProgressChange]);
+  }, [
+    pdfDoc,
+    pdfHash,
+    currentPage,
+    totalPages,
+    forceSingleColumn,
+    cleanReadingEnabled,
+    preferences.stripHeadersFooters,
+    book.hasTextLayer,
+    book.currentSentenceIndex,
+    onProgressChange,
+  ]);
 
   // Persist reading progress whenever page changes (buttons, keyboard, jump, TTS, or gestures)
   const goToPage = useCallback(
@@ -561,46 +754,96 @@ export function ReaderView({
             ? 'rv-page-enter-h-prev'
             : '';
 
-  const reflowPages = useMemo(() => {
-    if (!rawPages) return [];
-    return cleanAndReflowDocument(rawPages, {
-      stripHeadersFooters: preferences.stripHeadersFooters,
-    });
-  }, [rawPages, preferences.stripHeadersFooters]);
-
-  const activeReflowPage = useMemo(
-    () => reflowPages.find((p) => p.pageNumber === currentPage) ?? null,
-    [reflowPages, currentPage]
-  );
+  const activeStructuredPage = windowPages[currentPage] ?? null;
 
   const { blocksWithSentences, sentences } = useMemo(() => {
-    if (!activeReflowPage) {
+    if (!activeStructuredPage) {
       return { blocksWithSentences: [], sentences: [] };
     }
-    return buildPageNarrationUnits(currentPage, activeReflowPage.blocks);
-  }, [activeReflowPage, currentPage]);
+    return buildStructuredPageNarrationUnits(
+      currentPage,
+      activeStructuredPage.blocks,
+      cleanReadingEnabled
+    );
+  }, [activeStructuredPage, currentPage, cleanReadingEnabled]);
 
   // Next page sentences fed to TTSProvider so Dubbed Mode pre-translates page N+1 before page N finishes
   const nextPageSentences = useMemo(() => {
     if (currentPage >= totalPages) return [];
-    const nextReflowPage = reflowPages.find((p) => p.pageNumber === currentPage + 1);
-    if (!nextReflowPage) return [];
-    return buildPageNarrationUnits(currentPage + 1, nextReflowPage.blocks).sentences;
-  }, [reflowPages, currentPage, totalPages]);
+    const nextPageData = windowPages[currentPage + 1];
+    if (!nextPageData) return [];
+    return buildStructuredPageNarrationUnits(
+      currentPage + 1,
+      nextPageData.blocks,
+      cleanReadingEnabled
+    ).sentences;
+  }, [windowPages, currentPage, totalPages, cleanReadingEnabled]);
 
-  // Run local language detection once text is extracted
+  // Lookup map of detected figure/table captions inside the active sliding window
+  const captionById = useMemo(() => {
+    const map = new Map<string, DetectedFigureCaption>();
+    for (const page of Object.values(windowPages)) {
+      for (const cap of page.captions) {
+        map.set(cap.id, cap);
+      }
+    }
+    return map;
+  }, [windowPages]);
+
+  const handleOpenFigureCaption = useCallback(
+    async (caption: DetectedFigureCaption) => {
+      if (!pdfDoc) return;
+      setFigureViewer({
+        open: true,
+        loading: true,
+        error: null,
+        caption,
+        imageUri: null,
+        fromCache: false,
+      });
+      try {
+        const cropped = await getOrGenerateFigureCrop({
+          pdfDoc,
+          fileHash: pdfHash,
+          caption,
+        });
+        setFigureViewer({
+          open: true,
+          loading: false,
+          error: null,
+          caption,
+          imageUri: cropped.uri,
+          fromCache: cropped.fromCache,
+        });
+      } catch (err) {
+        setFigureViewer({
+          open: true,
+          loading: false,
+          error:
+            err instanceof Error
+              ? err.message
+              : 'Não foi possível gerar o recorte visual desta página.',
+          caption,
+          imageUri: null,
+          fromCache: false,
+        });
+      }
+    },
+    [pdfDoc, pdfHash]
+  );
+
+  // Run local language detection once active page text is available (without parsing the entire PDF)
+  const langDetectedForBookRef = useRef<string | null>(null);
   useEffect(() => {
-    if (reflowPages.length === 0) return;
-    let active = true;
-
-    const sampleText = reflowPages
-      .slice(0, 3)
-      .flatMap((p) => p.blocks.map((b) => b.text))
+    if (!activeStructuredPage || langDetectedForBookRef.current === book.id) return;
+    const sampleText = activeStructuredPage.blocks
+      .map((b) => b.displayText)
       .join(' ')
-      .slice(0, 4000);
+      .slice(0, 3500);
+    if (sampleText.trim().length < 16) return;
 
-    if (sampleText.trim().length < 12) return;
-
+    langDetectedForBookRef.current = book.id;
+    let active = true;
     void detectLanguageLocally(sampleText).then((result) => {
       if (!active) return;
       setDetectedLanguage(result.language);
@@ -613,11 +856,12 @@ export function ReaderView({
     return () => {
       active = false;
     };
-  }, [reflowPages, book.detectedLanguage, onUpdateBookMeta]);
+  }, [activeStructuredPage, book.id, book.detectedLanguage, onUpdateBookMeta]);
 
-  // Hydrate any cached translations from IndexedDB for current PDF hash + language pair
+  // Hydrate any cached translations from IndexedDB for pages inside the active sliding window
   useEffect(() => {
-    if (!pdfHash || reflowPages.length === 0 || effectiveSourceLang === targetLang) return;
+    const pagesInWindow = Object.values(windowPages);
+    if (!pdfHash || pagesInWindow.length === 0 || effectiveSourceLang === targetLang) return;
     let active = true;
 
     void getTranslationsByPdfHash(pdfHash).then((records) => {
@@ -625,8 +869,12 @@ export function ReaderView({
       const byKey = new Map(records.map((r) => [r.cacheKey, r.translatedText]));
       const hydrated: Record<number, Record<number, string>> = {};
 
-      for (const page of reflowPages) {
-        const units = buildPageNarrationUnits(page.pageNumber, page.blocks);
+      for (const page of pagesInWindow) {
+        const units = buildStructuredPageNarrationUnits(
+          page.pageNumber,
+          page.blocks,
+          cleanReadingEnabled
+        );
         const pageMap: Record<number, string> = {};
         let foundInPage = false;
         for (const s of units.sentences) {
@@ -643,14 +891,14 @@ export function ReaderView({
       }
 
       if (Object.keys(hydrated).length > 0) {
-        setPageTranslations(hydrated);
+        setPageTranslations((prev) => ({ ...prev, ...hydrated }));
       }
     });
 
     return () => {
       active = false;
     };
-  }, [pdfHash, reflowPages, effectiveSourceLang, targetLang]);
+  }, [pdfHash, windowPages, effectiveSourceLang, targetLang, cleanReadingEnabled]);
 
   const currentPageTranslations = pageTranslations[currentPage] ?? {};
   const hasCurrentPageTranslation = Object.keys(currentPageTranslations).length > 0;
@@ -1055,16 +1303,45 @@ export function ReaderView({
   ]);
 
   const handleTranslateFullDocument = useCallback(async () => {
-    if (reflowPages.length === 0 || effectiveSourceLang === targetLang) return;
+    if (!pdfDoc || effectiveSourceLang === targetLang) return;
     const abortCtrl = new AbortController();
     fullDocAbortRef.current = abortCtrl;
 
+    // Stream page-by-page with immediate page.cleanup() so RAM stays flat even on large PDFs
     const allTasks: Array<{ pageNumber: number; index: number; text: string }> = [];
-    for (const page of reflowPages) {
-      const units = buildPageNarrationUnits(page.pageNumber, page.blocks);
+    for (let pageNumber = 1; pageNumber <= totalPages; pageNumber += 1) {
+      if (abortCtrl.signal.aborted) break;
+      let structured =
+        windowPages[pageNumber] ??
+        (await getStructuredPageFromDb({
+          fileHash: pdfHash,
+          pageNumber,
+          forceSingleColumn,
+          cleanReadingEnabled,
+        }));
+      if (!structured) {
+        const page = await pdfDoc.getPage(pageNumber);
+        try {
+          const rawGeom = await extractRawPageGeometry(page, pageNumber);
+          structured = await parsePageGeometryInWorker(rawGeom, {
+            fileHash: pdfHash,
+            forceSingleColumn,
+            stripHeadersFooters: preferences.stripHeadersFooters,
+            cleanReadingEnabled,
+          });
+          void saveStructuredPageToDb(structured, cleanReadingEnabled);
+        } finally {
+          page.cleanup();
+        }
+      }
+      const units = buildStructuredPageNarrationUnits(
+        pageNumber,
+        structured.blocks,
+        cleanReadingEnabled
+      );
       for (const s of units.sentences) {
         allTasks.push({
-          pageNumber: page.pageNumber,
+          pageNumber,
           index: s.sentenceIndexInPage,
           text: s.text,
         });
@@ -1119,7 +1396,20 @@ export function ReaderView({
       fullDocAbortRef.current = null;
       setFullDocProgress(null);
     }
-  }, [effectiveSourceLang, mode, onShowToast, pdfHash, reflowPages, targetLang, translation]);
+  }, [
+    cleanReadingEnabled,
+    effectiveSourceLang,
+    forceSingleColumn,
+    mode,
+    onShowToast,
+    pdfDoc,
+    pdfHash,
+    preferences.stripHeadersFooters,
+    targetLang,
+    totalPages,
+    translation,
+    windowPages,
+  ]);
 
   const handleCancelFullDocument = useCallback(() => {
     fullDocAbortRef.current?.abort();
@@ -1894,16 +2184,21 @@ export function ReaderView({
               renderPage={(pageNum, isOverlaySnapshot) => {
                 const pageData =
                   pageNum === currentPage
-                    ? activeReflowPage
-                    : reflowPages.find((p) => p.pageNumber === pageNum) ?? null;
+                    ? activeStructuredPage
+                    : windowPages[pageNum] ?? null;
                 const pageBlocks =
                   pageNum === currentPage
                     ? blocksWithSentences
                     : pageData
-                      ? buildPageNarrationUnits(pageNum, pageData.blocks).blocksWithSentences
+                      ? buildStructuredPageNarrationUnits(
+                          pageNum,
+                          pageData.blocks,
+                          cleanReadingEnabled
+                        ).blocksWithSentences
                       : [];
                 const pageMap = pageTranslations[pageNum] ?? {};
                 const pageHasTranslations = Object.keys(pageMap).length > 0;
+                const pageCaptions = pageData?.captions ?? [];
 
                 return (
                   <div
@@ -1925,6 +2220,8 @@ export function ReaderView({
                     <article
                       data-testid={isOverlaySnapshot ? 'reflow-article-overlay' : 'reflow-article'}
                       data-page-paper={pagePaper}
+                      data-clean-reading={cleanReadingEnabled ? 'true' : 'false'}
+                      data-columns={pageData?.detectedColumns ?? 1}
                       className={`mx-auto rv-selectable-content rv-paper-sheet rounded-xl shadow-[0_14px_40px_rgba(0,0,0,0.45)] border border-black/10 py-6 sm:py-9 ${MARGIN_CLASSES[preferences.reflowMargin]}`}
                       style={{
                         backgroundColor:
@@ -1935,7 +2232,7 @@ export function ReaderView({
                         lineHeight: preferences.reflowLineHeight,
                       }}
                     >
-                      {extractingText ? (
+                      {extractingText && pageBlocks.length === 0 ? (
                         <div className="space-y-4 py-8">
                           <div className="h-6 w-2/3 rounded-lg rv-skeleton" />
                           <div className="h-4 w-full rounded rv-skeleton" />
@@ -1947,28 +2244,21 @@ export function ReaderView({
                         </div>
                       ) : pageBlocks.length > 0 ? (
                         <div className="space-y-5">
-                          <div className="font-sans text-xs text-rv-muted pb-3 border-b border-rv-border flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span>
-                                Idioma:{' '}
-                                <strong className="text-rv-text">
-                                  {getLanguageShortLabel(effectiveSourceLang)}
-                                </strong>
-                              </span>
-                              <span aria-hidden="true">·</span>
-                              <span>
-                                Toque em qualquer frase para ouvir ou selecione texto para traduzir.
-                              </span>
-                            </div>
-                            {pageData && pageData.strippedLinesCount > 0 && (
-                              <span>
-                                {pageData.strippedLinesCount}{' '}
-                                {pageData.strippedLinesCount === 1
-                                  ? 'cabeçalho/rodapé ocultado'
-                                  : 'cabeçalhos/rodapés ocultados'}
-                              </span>
-                            )}
-                          </div>
+                          <Reader3DQuickBar
+                            cleanReadingEnabled={cleanReadingEnabled}
+                            onToggleCleanReading={() =>
+                              onUpdatePreferences({ cleanReadingEnabled: !cleanReadingEnabled })
+                            }
+                            forceSingleColumn={forceSingleColumn}
+                            detectedColumns={pageData?.detectedColumns ?? 1}
+                            onToggleForceSingleColumn={() =>
+                              setForceSingleColumn((prev) => !prev)
+                            }
+                            sectionsCount={discoveredSections.length}
+                            onOpenSections={() => setSectionsOpen(true)}
+                            strippedHeaderFooterCount={pageData?.strippedHeaderFooterCount ?? 0}
+                            isOverlaySnapshot={isOverlaySnapshot}
+                          />
 
                           {/* Quick Original / Traduzido / Bilíngue switcher bar when page has translations */}
                           {pageHasTranslations && (
@@ -2184,6 +2474,88 @@ export function ReaderView({
                                 );
                               });
 
+                            const resolveCaptionForChip = (captionId: string): DetectedFigureCaption | null =>
+                              pageCaptions.find((c) => c.id === captionId) ??
+                              captionById.get(captionId) ??
+                              null;
+
+                            const renderFigureChips = () => {
+                              if (isOverlaySnapshot) return null;
+                              const chipCaps: DetectedFigureCaption[] = [];
+                              const seenCapIds = new Set<string>();
+
+                              if (block.captionId) {
+                                const c = resolveCaptionForChip(block.captionId);
+                                if (c && !seenCapIds.has(c.id)) {
+                                  seenCapIds.add(c.id);
+                                  chipCaps.push(c);
+                                }
+                              }
+                              if (block.mentions && block.mentions.length > 0) {
+                                for (const m of block.mentions) {
+                                  const c = resolveCaptionForChip(m.captionId);
+                                  if (c && !seenCapIds.has(c.id)) {
+                                    seenCapIds.add(c.id);
+                                    chipCaps.push(c);
+                                  }
+                                }
+                              }
+
+                              if (chipCaps.length === 0) return null;
+                              return (
+                                <div className="font-sans flex flex-wrap items-center gap-1.5 mt-2">
+                                  {chipCaps.map((cap) => (
+                                    <button
+                                      key={cap.id}
+                                      type="button"
+                                      data-testid={`figure-chip-${cap.id}`}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        void handleOpenFigureCaption(cap);
+                                      }}
+                                      className="inline-flex items-center gap-1.5 min-h-[32px] px-2.5 rounded-lg border border-[#0F766E]/30 bg-[#0F766E]/10 hover:bg-[#0F766E]/18 text-[#0F766E] text-[11px] font-semibold transition-colors cursor-pointer"
+                                    >
+                                      {cap.kind === 'table' ? (
+                                        <Table2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                                      ) : (
+                                        <ImageIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                                      )}
+                                      <span>Ver {cap.label}</span>
+                                    </button>
+                                  ))}
+                                </div>
+                              );
+                            };
+
+                            if (block.excludedFromTts) {
+                              const tableCap = block.captionId
+                                ? resolveCaptionForChip(block.captionId)
+                                : pageCaptions.find((c) => c.kind === 'table') ?? null;
+                              return (
+                                <div
+                                  key={`${pageNum}-tbl-${block.blockIndex}`}
+                                  className="font-sans rounded-xl border border-black/10 bg-black/[0.03] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#475569]"
+                                >
+                                  <span className="inline-flex items-center gap-1.5">
+                                    <Table2 className="w-3.5 h-3.5 text-[#0F766E] shrink-0" aria-hidden="true" />
+                                    <span>Tabela omitida na narração para manter a leitura fluida</span>
+                                  </span>
+                                  {!isOverlaySnapshot && tableCap && (
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        void handleOpenFigureCaption(tableCap);
+                                      }}
+                                      className="inline-flex items-center gap-1 min-h-[30px] px-2.5 rounded-lg bg-[#0F766E] text-white text-[11px] font-semibold cursor-pointer"
+                                    >
+                                      <span>Ver {tableCap.label}</span>
+                                    </button>
+                                  )}
+                                </div>
+                              );
+                            }
+
                             if (block.type === 'heading') {
                               return (
                                 <h2
@@ -2200,18 +2572,25 @@ export function ReaderView({
                             }
                             if (block.type === 'list-item') {
                               return (
-                                <p
-                                  key={`${pageNum}-li-${block.blockIndex}`}
-                                  className="text-rv-text pl-4"
-                                >
-                                  {renderSentences()}
-                                </p>
+                                <div key={`${pageNum}-li-${block.blockIndex}`}>
+                                  <p className="text-rv-text pl-4">{renderSentences()}</p>
+                                  {renderFigureChips()}
+                                </div>
                               );
                             }
                             return (
-                              <p key={`${pageNum}-p-${block.blockIndex}`} className="text-rv-text">
-                                {renderSentences()}
-                              </p>
+                              <div key={`${pageNum}-p-${block.blockIndex}`}>
+                                <p
+                                  className={
+                                    block.structuredType === 'caption'
+                                      ? 'text-[0.9em] text-[#475569] italic'
+                                      : 'text-rv-text'
+                                  }
+                                >
+                                  {renderSentences()}
+                                </p>
+                                {renderFigureChips()}
+                              </div>
                             );
                           })}
                         </div>
@@ -2439,6 +2818,33 @@ export function ReaderView({
       >
         {renderPagesList()}
       </BottomSheet>
+
+      {/* v2.0 Quick Section Index Sheet */}
+      <SectionIndexSheet
+        open={sectionsOpen}
+        onClose={() => setSectionsOpen(false)}
+        sections={discoveredSections}
+        currentPage={currentPage}
+        onSelectSection={(sec) => {
+          goToPage(sec.pageNumber, { source: 'button' });
+        }}
+      />
+
+      {/* v2.0 On-Demand Visual Figure & Table Viewer Modal */}
+      <FigureViewerModal
+        open={figureViewer.open}
+        loading={figureViewer.loading}
+        error={figureViewer.error}
+        caption={figureViewer.caption}
+        imageUri={figureViewer.imageUri}
+        fromCache={figureViewer.fromCache}
+        onClose={() =>
+          setFigureViewer((prev) => ({
+            ...prev,
+            open: false,
+          }))
+        }
+      />
 
       {/* AppSec External HTTPS Link Confirmation Modal */}
       <BottomSheet

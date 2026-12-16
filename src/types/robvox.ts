@@ -52,6 +52,7 @@ export interface UserPreferences {
   reflowLineHeight: number;
   reflowMargin: ReflowMargin;
   stripHeadersFooters: boolean;
+  cleanReadingEnabled?: boolean;
   defaultReaderMode: ReaderMode;
   seededSamples: boolean;
   // Etapa 2: TTS, Background Audio & Wake Lock preferences
@@ -88,6 +89,7 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   reflowLineHeight: 1.75,
   reflowMargin: 'comfortable',
   stripHeadersFooters: true,
+  cleanReadingEnabled: true,
   defaultReaderMode: 'original',
   seededSamples: false,
   ttsEnginePreference: 'auto',

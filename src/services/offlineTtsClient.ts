@@ -257,6 +257,20 @@ export async function synthesizeSentenceInWorker(params: {
   });
 }
 
+/**
+ * Silently spawns the offline TTS Web Worker in the background when a PDF opens
+ * (e.g. when Faber is selected and installed), avoiding cold-start latency on first Play tap.
+ */
+export function prewarmOfflineVoiceWorker(): boolean {
+  if (typeof Worker === 'undefined') return false;
+  try {
+    getOrCreateOfflineTtsWorker();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function disposeOfflineTtsWorker(): void {
   if (!workerInstance) return;
   try {

@@ -12,6 +12,10 @@ import {
   type RawPageLines,
   type RawTextLine,
 } from '../utils/textReflow';
+import type {
+  RawPdfPageGeometry,
+  RawPdfTextItem,
+} from '../parser/types';
 
 // Configure matching local worker bundled by Vite (zero external CDN calls)
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
@@ -229,13 +233,64 @@ export async function inspectPdfForImport(buffer: ArrayBuffer): Promise<{
 }
 
 /**
- * Extracts raw lines from all pages of an open PDFDocumentProxy for Reflow mode.
+ * Extracts single-page raw text items with full geometry (`x`, `y`, `width`, `height`, `fontSize`, `fontName`, `isBold`)
+ * for the v2.0 single-stage geometric Web Worker parser — never loads or scans the entire PDF upfront.
+ */
+export async function extractRawPageGeometry(
+  page: PDFPageProxy,
+  pageNumber: number
+): Promise<RawPdfPageGeometry> {
+  const viewport = page.getViewport({ scale: 1 });
+  const textContent = await page.getTextContent();
+  const styles = (textContent.styles ?? {}) as Record<
+    string,
+    { fontFamily?: string; ascent?: number; descent?: number }
+  >;
+
+  const items: RawPdfTextItem[] = [];
+  for (const rawItem of textContent.items) {
+    if (!isTextItem(rawItem)) continue;
+    if (!rawItem.str && !rawItem.hasEOL) continue;
+
+    const t = rawItem.transform;
+    const fontSize = Math.max(
+      5,
+      Math.round((Math.hypot(t[0], t[1]) || Math.abs(t[3]) || 12) * 10) / 10
+    );
+    const fontName = rawItem.fontName ?? '';
+    const styleFamily = styles[fontName]?.fontFamily ?? '';
+    const isBold = /bold|black|heavy|semibold|demi/i.test(`${fontName} ${styleFamily}`);
+
+    items.push({
+      str: rawItem.str,
+      x: t[4],
+      y: t[5],
+      width: rawItem.width ?? 0,
+      height: rawItem.height || fontSize,
+      fontSize,
+      fontName,
+      isBold,
+      hasEOL: Boolean(rawItem.hasEOL),
+    });
+  }
+
+  return {
+    pageNumber,
+    pageWidth: viewport.width || 595,
+    pageHeight: viewport.height || 842,
+    items,
+  };
+}
+
+/**
+ * Extracts raw lines from all pages of an open PDFDocumentProxy for legacy callers.
  */
 export async function extractAllPagesRawLines(doc: PDFDocumentProxy): Promise<RawPageLines[]> {
   const pages: RawPageLines[] = [];
   for (let p = 1; p <= doc.numPages; p += 1) {
     const page = await doc.getPage(p);
     pages.push(await extractRawLinesFromPage(page, p));
+    page.cleanup();
   }
   return pages;
 }

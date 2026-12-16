@@ -1,11 +1,15 @@
 let activeSentinel: WakeLockSentinel | null = null;
 
 export function isWakeLockSupported(): boolean {
-  return (
-    typeof navigator !== 'undefined' &&
-    'wakeLock' in navigator &&
-    typeof navigator.wakeLock?.request === 'function'
-  );
+  try {
+    return (
+      typeof navigator !== 'undefined' &&
+      'wakeLock' in navigator &&
+      typeof navigator.wakeLock?.request === 'function'
+    );
+  } catch {
+    return false;
+  }
 }
 
 export async function acquireScreenWakeLock(): Promise<boolean> {

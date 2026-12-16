@@ -1,5 +1,7 @@
 import type { ReflowBlock } from './textReflow';
 import { normalizePdfPageText } from '../services/textSegmenter';
+import { buildCleanSpeechText } from '../parser/cleanSpeechFilter';
+import type { FigureMentionChip, StructuredBlock, StructuredBlockType } from '../parser/types';
 
 export interface NarrationSentence {
   id: string;
@@ -7,6 +9,8 @@ export interface NarrationSentence {
   blockIndex: number;
   sentenceIndexInPage: number;
   text: string;
+  /** Speech-optimized text sent to TTS (citations stripped, technical acronyms expanded) */
+  speechText?: string;
   blockType: ReflowBlock['type'];
 }
 
@@ -14,6 +18,11 @@ export interface BlockWithSentences {
   blockIndex: number;
   type: ReflowBlock['type'];
   sentences: NarrationSentence[];
+  structuredType?: StructuredBlockType;
+  excludedFromTts?: boolean;
+  captionId?: string;
+  mentions?: FigureMentionChip[];
+  rawText?: string;
 }
 
 // Common Portuguese abbreviations that should not split a sentence
@@ -219,6 +228,92 @@ export function buildPageNarrationUnits(
       blocksWithSentences.push({
         blockIndex,
         type: block.type,
+        sentences: blockSentences,
+      });
+    }
+  });
+
+  return { blocksWithSentences, sentences };
+}
+
+/**
+ * Converts v2.0 geometric StructuredBlocks into Reader 3D blocks + ordered NarrationSentences.
+ * - Preserves displayText visually while pairing each sentence with clean speechText for TTS.
+ * - Excludes `table-excluded` blocks from TTS narration (preventing robotic row-by-row table speech).
+ */
+export function buildStructuredPageNarrationUnits(
+  pageNumber: number,
+  blocks: StructuredBlock[],
+  cleanReadingEnabled = true
+): {
+  blocksWithSentences: BlockWithSentences[];
+  sentences: NarrationSentence[];
+} {
+  const blocksWithSentences: BlockWithSentences[] = [];
+  const sentences: NarrationSentence[] = [];
+  let idxInPage = 0;
+
+  blocks.forEach((block, blockIndex) => {
+    const mappedType: ReflowBlock['type'] =
+      block.type === 'heading'
+        ? 'heading'
+        : block.type === 'list-item'
+          ? 'list-item'
+          : 'paragraph';
+
+    if (block.type === 'table-excluded') {
+      blocksWithSentences.push({
+        blockIndex,
+        type: 'paragraph',
+        structuredType: 'table-excluded',
+        excludedFromTts: true,
+        captionId: block.captionId,
+        mentions: block.mentions,
+        rawText: block.displayText,
+        sentences: [],
+      });
+      return;
+    }
+
+    const visualSource = cleanReadingEnabled ? block.displayText : block.rawText;
+    const visualParts = splitTextIntoSentences(visualSource);
+    const speechParts = cleanReadingEnabled ? splitTextIntoSentences(block.speechText) : visualParts;
+
+    const blockSentences: NarrationSentence[] = visualParts.map((visualText, partIdx) => {
+      let speechText = visualText;
+      if (cleanReadingEnabled) {
+        if (speechParts.length === visualParts.length && speechParts[partIdx]) {
+          speechText = speechParts[partIdx];
+        } else {
+          speechText = buildCleanSpeechText({
+            textWithoutSuperscripts: visualText,
+            rawText: visualText,
+            cleanReadingEnabled: true,
+          });
+        }
+      }
+
+      const unit: NarrationSentence = {
+        id: `p${pageNumber}-s${idxInPage}`,
+        pageNumber,
+        blockIndex,
+        sentenceIndexInPage: idxInPage,
+        text: visualText,
+        speechText,
+        blockType: mappedType,
+      };
+      idxInPage += 1;
+      sentences.push(unit);
+      return unit;
+    });
+
+    if (blockSentences.length > 0) {
+      blocksWithSentences.push({
+        blockIndex,
+        type: mappedType,
+        structuredType: block.type,
+        captionId: block.captionId,
+        mentions: block.mentions,
         sentences: blockSentences,
       });
     }

@@ -70,6 +70,9 @@ import {
   consumeSharedPdfsFromCache,
   registerRobVoxServiceWorker,
 } from './services/pwa';
+import { subscribeAndroidSharePdf } from './reader3d/androidShareIntent';
+import { clearStructuredPagesForBook } from './storage/structuredPageDb';
+import { nativeCacheRepo } from './storage/nativeCacheRepo';
 import { createStarterSamplePdfs } from './utils/samplePdfGenerator';
 import {
   buildRobVoxBackupPayload,
@@ -952,7 +955,7 @@ export default function App() {
     [preferences.maxPdfSizeMb, refreshStorage, showToast]
   );
 
-  // Register offline-first Service Worker & consume any PDFs shared via Android Share Target
+  // Register offline-first Service Worker & consume any PDFs shared via Android Share Target / Share Intent
   useEffect(() => {
     void registerRobVoxServiceWorker();
     void consumeSharedPdfsFromCache().then((sharedFiles) => {
@@ -960,6 +963,12 @@ export default function App() {
         void handleImportFiles(sharedFiles);
       }
     });
+    const unsubscribeAndroidShare = subscribeAndroidSharePdf((sharedFile) => {
+      void handleImportFiles([sharedFile]);
+    });
+    return () => {
+      unsubscribeAndroidShare();
+    };
   }, [handleImportFiles]);
 
   // Bootstrap preferences, consent record, local library, and first-run starter sample PDFs
@@ -1078,14 +1087,19 @@ export default function App() {
 
   const handleDeleteBook = useCallback(
     async (bookId: string) => {
+      const targetBook = books.find((b) => b.id === bookId);
       await deleteBook(bookId);
+      if (targetBook?.pdfHash) {
+        void clearStructuredPagesForBook(targetBook.pdfHash);
+        void nativeCacheRepo.deleteBookCache(targetBook.pdfHash);
+      }
       setBooks((prev) => prev.filter((b) => b.id !== bookId));
       if (activeReader?.book.id === bookId) {
         setActiveReader(null);
       }
       await refreshStorage();
     },
-    [activeReader, refreshStorage]
+    [activeReader, books, refreshStorage]
   );
 
   const handleReaderProgressChange = useCallback(
