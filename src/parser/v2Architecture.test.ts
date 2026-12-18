@@ -14,7 +14,7 @@ import {
 } from './cleanSpeechFilter';
 import { applyPronunciationDictionary } from './pronunciationDict';
 import { detectCaptionsOnPage, findCaptionMentionsInText } from './captionDetector';
-import { sliceSpeechTextForEngine } from '../tts/sentenceSlicer';
+import { sanitizeForSpeech, sliceSpeechTextForEngine } from '../tts/sentenceSlicer';
 import {
   TtsChainedQueueController,
   enumerateAndroidVoicesWithRetry,
@@ -199,6 +199,15 @@ describe('RobVox v2.0 — Geometric Parser, Clean Speech, TTS Slicer & 3-Layer C
     assert.equal(classified[3].isSuperscriptNumericCitation, false);
     assert.equal(classified[5].isSuperscriptNumericCitation, false);
 
+    // End-to-end geometric display vs speech separation for superscript citation
+    const parsedSup = organizePageGeometry(
+      { pageNumber: 1, pageWidth: 600, pageHeight: 800, items: lineSpans },
+      { fileHash: 'hash-sup', cleanReadingEnabled: true }
+    );
+    assert.ok(parsedSup.blocks[0].displayText.includes('dor.¹˒²'));
+    assert.ok(!parsedSup.blocks[0].speechText.includes('1,2'));
+    assert.ok(!parsedSup.blocks[0].speechText.includes('¹'));
+
     // Bracket citations
     assert.equal(
       stripBracketNumericCitations('A técnica reduziu a fadiga [1–3] em adultos [4].'),
@@ -347,6 +356,16 @@ describe('RobVox v2.0 — Geometric Parser, Clean Speech, TTS Slicer & 3-Layer C
     assert.ok(slices[0].includes('Dr. Silva et al.'));
     assert.ok(slices[0].includes('Fig. 2'));
     assert.ok(slices[0].includes('1.250'));
+
+    // sanitizeForSpeech rejoins hyphenated line breaks and rebuilds split cedillas
+    assert.equal(
+      sanitizeForSpeech('A reabili-\ntação   em  aplica c, ão  e  solu -\n ções   clínicas.'),
+      'A reabilitação em aplica ção e soluções clínicas.'
+    );
+    assert.equal(
+      sanitizeForSpeech('informa c,ão e evolu-\nção'),
+      'informa ção e evolução'
+    );
   });
 
   it('7. Layer 1 RamSlidingWindow strictly retains [currentPage - 1, currentPage, currentPage + 1] and calls page.cleanup() on eviction', () => {

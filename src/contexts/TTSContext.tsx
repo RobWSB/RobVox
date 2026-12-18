@@ -55,7 +55,10 @@ import {
   pickBestUnifiedDeviceVoice,
   type UnifiedDeviceVoice,
 } from '../utils/unifiedTtsHelpers';
-import { DEFAULT_SAFE_TTS_SLICE_MAX } from '../tts/sentenceSlicer';
+import {
+  DEFAULT_SAFE_TTS_SLICE_MAX,
+  sanitizeForSpeech,
+} from '../tts/sentenceSlicer';
 import {
   TtsChainedQueueController,
   enumerateAndroidVoicesWithRetry,
@@ -279,6 +282,7 @@ export function TTSProvider({
   const activeUtteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
   // v2.0 Ref-isolated chained TTS queue controller (immune to React re-renders and auto-scroll)
   const queueControllerRef = useRef<TtsChainedQueueController>(new TtsChainedQueueController());
+  const processQueueRef = useRef<boolean>(false);
   const prewarmedRef = useRef(false);
 
   // UI React states
@@ -953,6 +957,7 @@ export function TTSProvider({
   }, []);
 
   const cancelSpeechOnly = useCallback(() => {
+    processQueueRef.current = false;
     queueControllerRef.current.cancel();
     clearPendingSpeechDelay();
     stopUnifiedDeviceSpeech();
@@ -1045,7 +1050,7 @@ export function TTSProvider({
         const voices = await ensureVoicesReady();
         if (playGenRef.current !== gen || !isPlayingRef.current) return;
 
-        const cleanText = text.trim();
+        const cleanText = sanitizeForSpeech(text);
         if (!cleanText) {
           onAllChunksFinished();
           return;
@@ -1069,11 +1074,28 @@ export function TTSProvider({
 
         const queueSessionId = queueStart.sessionId;
         let startedNotified = false;
+        processQueueRef.current = false;
 
         const dispatchAndroidSlice = (sliceText: string) => {
           if (playGenRef.current !== gen || !isPlayingRef.current) return;
+          if (processQueueRef.current) return;
+          processQueueRef.current = true;
+
+          const cleanedSlice = sanitizeForSpeech(sliceText);
+          if (!cleanedSlice) {
+            processQueueRef.current = false;
+            const step = queueControllerRef.current.advanceOnEnd(queueSessionId);
+            if (!step.valid) return;
+            if (step.paragraphCompleted || !step.nextSlice) {
+              onAllChunksFinished();
+            } else {
+              dispatchAndroidSlice(step.nextSlice);
+            }
+            return;
+          }
+
           speakViaAndroidTts({
-            text: sliceText,
+            text: cleanedSlice,
             lang: targetBcp47 || 'pt-BR',
             rate: rateRef.current,
             pitch: 1.0,
@@ -1086,6 +1108,7 @@ export function TTSProvider({
               }
             },
             onEnd: () => {
+              processQueueRef.current = false;
               if (playGenRef.current !== gen || !isPlayingRef.current) return;
               const step = queueControllerRef.current.advanceOnEnd(queueSessionId);
               if (!step.valid) return;
@@ -1096,6 +1119,7 @@ export function TTSProvider({
               }
             },
             onError: (msg) => {
+              processQueueRef.current = false;
               if (playGenRef.current !== gen || !isPlayingRef.current) return;
               queueControllerRef.current.cancel();
               onFatalError(msg);
@@ -1119,7 +1143,7 @@ export function TTSProvider({
 
       const queueStart = queueControllerRef.current.startParagraph(
         currentSentenceIndexRef.current,
-        text,
+        sanitizeForSpeech(text),
         SAFE_SPEECH_CHUNK_CHARS
       );
       if (!queueStart.firstSlice) {
@@ -1135,11 +1159,28 @@ export function TTSProvider({
 
       const queueSessionId = queueStart.sessionId;
       let startedNotified = false;
+      processQueueRef.current = false;
 
       const speakSlice = (chunkText: string, forceSystemDefaultVoice = false) => {
         if (playGenRef.current !== gen || !isPlayingRef.current) return;
+        if (processQueueRef.current) return;
+        processQueueRef.current = true;
 
-        const utterance = new SpeechSynthesisUtterance(chunkText);
+        const cleaned = sanitizeForSpeech(chunkText);
+        if (!cleaned) {
+          processQueueRef.current = false;
+          const step = queueControllerRef.current.advanceOnEnd(queueSessionId);
+          if (!step.valid) return;
+          if (step.paragraphCompleted || !step.nextSlice) {
+            activeUtteranceRef.current = null;
+            onAllChunksFinished();
+          } else {
+            speakSlice(step.nextSlice, forceSystemDefaultVoice);
+          }
+          return;
+        }
+
+        const utterance = new SpeechSynthesisUtterance(cleaned);
         utterance.lang = targetBcp47;
         if (matchedVoice?.rawVoice && !forceSystemDefaultVoice) {
           utterance.voice = matchedVoice.rawVoice;
@@ -1157,6 +1198,7 @@ export function TTSProvider({
         };
 
         const advanceQueue = () => {
+          processQueueRef.current = false;
           if (playGenRef.current !== gen || !isPlayingRef.current) return;
           const step = queueControllerRef.current.advanceOnEnd(queueSessionId);
           if (!step.valid) return;
@@ -1171,7 +1213,7 @@ export function TTSProvider({
         // Watchdog protects against Chrome Android silently dropping `onend` while screen is locked
         const estimatedMs = Math.max(
           9000,
-          Math.round((chunkText.length * 110) / Math.max(0.75, rateRef.current)) + 6000
+          Math.round((cleaned.length * 110) / Math.max(0.75, rateRef.current)) + 6000
         );
         clearWatchdog();
         speechWatchdogTimerRef.current = window.setTimeout(() => {
@@ -1204,6 +1246,7 @@ export function TTSProvider({
         utterance.onerror = (ev) => {
           if (settled) return;
           settled = true;
+          processQueueRef.current = false;
           clearWatchdog();
           if (activeUtteranceRef.current === utterance) {
             activeUtteranceRef.current = null;
@@ -1215,7 +1258,7 @@ export function TTSProvider({
             stopUnifiedDeviceSpeech();
             speechDelayTimerRef.current = window.setTimeout(() => {
               speechDelayTimerRef.current = null;
-              speakSlice(chunkText, true);
+              speakSlice(cleaned, true);
             }, CHROME_CANCEL_DELAY_MS);
             return;
           }
@@ -1227,25 +1270,32 @@ export function TTSProvider({
           onFatalError('Não foi possível narrar com a voz do aparelho. Toque em "Testar voz" nos ajustes.');
         };
 
-        try {
-          if (window.speechSynthesis.paused) {
-            window.speechSynthesis.resume();
+        // Fluid 10ms cancel + speak dispatch to prevent dry pauses or browser queue lockups
+        clearPendingSpeechDelay();
+        speechDelayTimerRef.current = window.setTimeout(() => {
+          speechDelayTimerRef.current = null;
+          if (settled || playGenRef.current !== gen || !isPlayingRef.current) {
+            processQueueRef.current = false;
+            return;
           }
-          window.speechSynthesis.speak(utterance);
-        } catch {
-          settled = true;
-          clearWatchdog();
-          activeUtteranceRef.current = null;
-          queueControllerRef.current.cancel();
-          onFatalError('Não foi possível iniciar a voz do aparelho.');
-        }
+          try {
+            window.speechSynthesis.cancel();
+            if (window.speechSynthesis.paused) {
+              window.speechSynthesis.resume();
+            }
+            window.speechSynthesis.speak(utterance);
+          } catch {
+            settled = true;
+            processQueueRef.current = false;
+            clearWatchdog();
+            activeUtteranceRef.current = null;
+            queueControllerRef.current.cancel();
+            onFatalError('Não foi possível iniciar a voz do aparelho.');
+          }
+        }, 10);
       };
 
-      const firstSliceText = queueStart.firstSlice;
-      speechDelayTimerRef.current = window.setTimeout(() => {
-        speechDelayTimerRef.current = null;
-        speakSlice(firstSliceText, false);
-      }, CHROME_CANCEL_DELAY_MS);
+      speakSlice(queueStart.firstSlice, false);
     },
     [cancelSpeechOnly, clearPendingSpeechDelay, ensureVoicesReady]
   );

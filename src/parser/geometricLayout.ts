@@ -124,6 +124,33 @@ export function joinWrappedLineText(prev: string, next: string): string {
  * Groups raw PDF text items into horizontal lines within a vertical Y tolerance.
  * Detects multi-column tabular rows (3+ separated short cells on the same Y band) so TTS skips raw table noise.
  */
+const SUPERSCRIPT_CHAR_MAP: Record<string, string> = {
+  '0': '⁰',
+  '1': '¹',
+  '2': '²',
+  '3': '³',
+  '4': '⁴',
+  '5': '⁵',
+  '6': '⁶',
+  '7': '⁷',
+  '8': '⁸',
+  '9': '⁹',
+  ',': '˒',
+  ';': '˒',
+  '-': '⁻',
+  '–': '⁻',
+  '—': '⁻',
+};
+
+function formatSoftSuperscriptDisplay(raw: string): string {
+  const cleaned = raw.replace(/[\[\]()\s]/g, '');
+  let out = '';
+  for (const ch of cleaned) {
+    out += SUPERSCRIPT_CHAR_MAP[ch] ?? '';
+  }
+  return out;
+}
+
 function buildHorizontalLines(
   items: RawPdfTextItem[],
   bodyFontSize: number,
@@ -214,8 +241,8 @@ function buildHorizontalLines(
 
         rawText += s.str;
         if (entry.isSuperscriptNumericCitation) {
-          // Softly format superscript numeric citations in displayText while excluding from speechText
-          displayText += '';
+          // Softly format superscript numeric citations in displayText (e.g. dor.¹˒²) while excluding from speechText
+          displayText += formatSoftSuperscriptDisplay(s.str);
         } else {
           displayText += s.str;
           textWithoutSuperscripts += s.str;

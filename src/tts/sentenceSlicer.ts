@@ -12,6 +12,22 @@
 
 export const DEFAULT_SAFE_TTS_SLICE_MAX = 280 as const;
 
+/**
+ * Cleans raw PDF text before speech synthesis:
+ * - Rejoins words hyphenated across line breaks (including Portuguese accented characters)
+ * - Rebuilds broken cedillas/accents (e.g. `c, ão` -> `ção`, `c, ões` -> `ções`)
+ * - Collapses redundant whitespace into single spaces
+ */
+export function sanitizeForSpeech(text: string): string {
+  return (text || '')
+    .replace(/([\p{L}\p{N}_]+)-\s*\n\s*([\p{L}\p{N}_]+)/gu, '$1$2')
+    .replace(/([\p{L}\p{N}_]+)\s*-+\s*\n\s*([\p{L}\p{N}_]+)/gu, '$1$2')
+    .replace(/c,\s*ão/gi, 'ção')
+    .replace(/c,\s*ões/gi, 'ções')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 const DOT_PLACEHOLDER = '\uE001';
 
 const PROTECTED_ABBREVIATIONS = [
@@ -116,7 +132,7 @@ export function sliceSpeechTextForEngine(
   speechText: string,
   maxChars: number = DEFAULT_SAFE_TTS_SLICE_MAX
 ): string[] {
-  const normalized = (speechText || '').replace(/\s+/g, ' ').trim();
+  const normalized = sanitizeForSpeech(speechText);
   if (!normalized) return [];
 
   const safeCap = Math.max(120, Math.min(300, Math.floor(maxChars)));

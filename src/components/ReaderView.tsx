@@ -66,6 +66,8 @@ import {
   writeSeenFlag,
 } from '../utils/onboardingState';
 import { useAppInstall } from '../contexts/AppInstallContext';
+import { useAppLicense } from '../contexts/LicenseContext';
+import { PlusBadge } from './FeatureUpgradeModal';
 import { useI18n } from '../contexts/I18nContext';
 import { useTTS } from '../contexts/TTSContext';
 import { useTranslation } from '../contexts/TranslationContext';
@@ -176,6 +178,11 @@ export function ReaderView({
   const tts = useTTS();
   const translation = useTranslation();
   const { canAccessFeature, openPlusLimitModal, onlineLicense } = useAppInstall();
+  const { canUse, requestUpgrade } = useAppLicense();
+  const canReading3D = canUse('reading_3d');
+  const canInlineFigures = canUse('inline_figures');
+  const canCustomDictionary = canUse('custom_dictionary');
+  const canMultiBookmarks = canUse('multi_bookmarks');
   const { pagePaper, setPagePaper } = usePagePaper({
     onlineLicense,
     syncOnMount: true,
@@ -191,9 +198,19 @@ export function ReaderView({
 
   const [currentPage, setCurrentPage] = useState<number>(Math.max(1, book.currentPage || 1));
   const [totalPages, setTotalPages] = useState<number>(Math.max(1, book.totalPages || 1));
-  const [mode, setMode] = useState<ReaderMode>(preferences.defaultReaderMode);
+  const [mode, setMode] = useState<ReaderMode>(() =>
+    preferences.defaultReaderMode === 'reflow' && !canReading3D
+      ? 'original'
+      : preferences.defaultReaderMode
+  );
   const [zoom, setZoom] = useState<number>(1);
   const [focusMode, setFocusMode] = useState(false);
+
+  useEffect(() => {
+    if (mode === 'reflow' && !canReading3D) {
+      setMode('original');
+    }
+  }, [canReading3D, mode]);
 
   // Floating page switcher quick-jump & first-open discreet tip
   const [pageJumpOpen, setPageJumpOpen] = useState(false);
@@ -809,6 +826,10 @@ export function ReaderView({
 
   const handleOpenFigureCaption = useCallback(
     async (caption: DetectedFigureCaption) => {
+      if (!canInlineFigures) {
+        requestUpgrade('inline_figures');
+        return;
+      }
       if (!pdfDoc) return;
       setFigureViewer({
         open: true,
@@ -846,7 +867,7 @@ export function ReaderView({
         });
       }
     },
-    [pdfDoc, pdfHash]
+    [canInlineFigures, pdfDoc, pdfHash, requestUpgrade]
   );
 
   // Run local language detection once active page text is available (without parsing the entire PDF)
@@ -1179,6 +1200,10 @@ export function ReaderView({
       rects: PdfHighlightRect[];
       openNoteImmediately: boolean;
     }) => {
+      if (!canMultiBookmarks) {
+        requestUpgrade('multi_bookmarks');
+        return;
+      }
       if (!canAccessFeature('highlights-notes').allowed) {
         openPlusLimitModal('highlights-notes');
         return;
@@ -1448,11 +1473,15 @@ export function ReaderView({
 
   const handleSaveGlossaryEntry = useCallback(
     async (entry: GlossaryEntry) => {
+      if (!canCustomDictionary) {
+        requestUpgrade('custom_dictionary');
+        return;
+      }
       await saveGlossaryEntry(entry);
       setGlossaryEntries((prev) => [entry, ...prev]);
       onShowToast?.('success', 'Trecho salvo no glossário.');
     },
-    [onShowToast]
+    [canCustomDictionary, onShowToast, requestUpgrade]
   );
 
   const handleDeleteGlossaryEntry = useCallback(async (id: string) => {
@@ -1466,6 +1495,11 @@ export function ReaderView({
   }, []);
 
   const handleSwitchMode = (nextMode: ReaderMode) => {
+    if (nextMode === 'reflow' && !canReading3D) {
+      setMobileControlsOpen(false);
+      requestUpgrade('reading_3d');
+      return;
+    }
     setMode(nextMode);
     setPageJumpOpen(false);
     setBookFlip(null);
@@ -1518,7 +1552,7 @@ export function ReaderView({
             type="button"
             aria-pressed={mode === 'reflow'}
             onClick={() => handleSwitchMode('reflow')}
-            className={`min-h-[44px] px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer ${
+            className={`min-h-[44px] px-2.5 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer ${
               mode === 'reflow'
                 ? 'bg-rv-accent text-rv-accent-contrast border-rv-accent'
                 : 'bg-rv-surface text-rv-text border-rv-border hover:bg-rv-hover'
@@ -1526,6 +1560,7 @@ export function ReaderView({
           >
             <AlignLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>Modo Leitura</span>
+            {!canReading3D && <PlusBadge />}
           </button>
         </div>
       </div>
@@ -1681,14 +1716,20 @@ export function ReaderView({
         <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
+            data-testid="reader-glossary-btn"
             onClick={() => {
               setMobileControlsOpen(false);
+              if (!canCustomDictionary) {
+                requestUpgrade('custom_dictionary');
+                return;
+              }
               setGlossaryOpen(true);
             }}
-            className="min-h-[44px] px-3 rounded-xl border border-rv-border bg-rv-surface hover:bg-rv-hover text-xs font-semibold text-rv-text inline-flex items-center justify-center gap-1.5 active:scale-95 transition-transform cursor-pointer"
+            className="min-h-[44px] px-2.5 rounded-xl border border-rv-border bg-rv-surface hover:bg-rv-hover text-xs font-semibold text-rv-text inline-flex items-center justify-center gap-1.5 active:scale-95 transition-transform cursor-pointer"
           >
-            <BookMarked className="w-4 h-4 text-rv-accent" aria-hidden="true" />
+            <BookMarked className="w-4 h-4 text-rv-accent shrink-0" aria-hidden="true" />
             <span>Glossário ({glossaryEntries.length})</span>
+            {!canCustomDictionary && <PlusBadge />}
           </button>
           <button
             type="button"
@@ -1788,14 +1829,14 @@ export function ReaderView({
             : 'translate-y-0 opacity-100'
         }`}
       >
-        <div className="h-14 sm:h-16 px-2 sm:px-4 flex items-center justify-between gap-1.5 sm:gap-2">
+        <div className="h-14 sm:h-16 px-1.5 sm:px-4 flex items-center justify-between gap-1 sm:gap-2">
           {/* Left: Back + Desktop Pages Sidebar + Title */}
-          <div className="flex items-center gap-1 min-w-0 flex-1">
+          <div className="flex items-center gap-1 min-w-0 sm:flex-1">
             <button
               type="button"
               onClick={onBack}
               aria-label="Voltar para a Estante"
-              className="min-h-[42px] min-w-[42px] sm:min-h-[44px] sm:min-w-[44px] flex items-center justify-center rounded-2xl text-rv-text hover:bg-rv-surface active:scale-95 transition-transform cursor-pointer shrink-0"
+              className="min-h-[38px] min-w-[36px] sm:min-h-[44px] sm:min-w-[44px] flex items-center justify-center rounded-xl sm:rounded-2xl text-rv-text hover:bg-rv-surface active:scale-95 transition-transform cursor-pointer shrink-0"
             >
               <ArrowLeft className="w-5 h-5" />
             </button>
@@ -1817,7 +1858,7 @@ export function ReaderView({
               <PanelLeft className="w-5 h-5" aria-hidden="true" />
             </button>
 
-            <div className="flex items-center gap-2.5 min-w-0 pl-0.5 sm:pl-1">
+            <div className="hidden sm:flex items-center gap-2.5 min-w-0 pl-0.5 sm:pl-1">
               <RobVoxLogo size={28} className="hidden sm:block shrink-0" />
               <div className="min-w-0">
                 <h1 className="text-sm sm:text-base font-semibold text-rv-text truncate leading-tight">
@@ -1858,6 +1899,7 @@ export function ReaderView({
             <button
               type="button"
               role="tab"
+              data-testid="reader-mode-3d-tab"
               aria-selected={mode === 'reflow'}
               onClick={() => handleSwitchMode('reflow')}
               className={`inline-flex items-center gap-1.5 min-h-[38px] px-3.5 rounded-xl text-xs font-semibold whitespace-nowrap active:scale-95 transition-transform cursor-pointer ${
@@ -1868,6 +1910,7 @@ export function ReaderView({
             >
               <AlignLeft className="w-3.5 h-3.5" aria-hidden="true" />
               <span>{t('readerModeReading')}</span>
+              {!canReading3D && <PlusBadge />}
             </button>
           </div>
 
@@ -1921,6 +1964,10 @@ export function ReaderView({
                 type="button"
                 data-testid="reader-notes-btn"
                 onClick={() => {
+                  if (!canMultiBookmarks) {
+                    requestUpgrade('multi_bookmarks');
+                    return;
+                  }
                   if (!canAccessFeature('highlights-notes').allowed) {
                     openPlusLimitModal('highlights-notes');
                     return;
@@ -1929,7 +1976,7 @@ export function ReaderView({
                 }}
                 aria-label={t('readerNotes')}
                 title={t('readerNotes')}
-                className={`relative inline-flex items-center justify-center gap-1.5 min-h-[40px] min-w-[40px] sm:min-h-[42px] px-2.5 sm:px-3 rounded-2xl border text-xs font-semibold whitespace-nowrap active:scale-95 transition-transform cursor-pointer ${
+                className={`relative inline-flex items-center justify-center gap-1.5 min-h-[38px] min-w-[36px] sm:min-h-[42px] px-2 sm:px-3 rounded-xl sm:rounded-2xl border text-xs font-semibold whitespace-nowrap active:scale-95 transition-transform cursor-pointer ${
                   notesPanelOpen
                     ? 'bg-rv-accent text-rv-accent-contrast border-rv-accent'
                     : 'bg-rv-surface text-rv-text border-rv-border hover:bg-rv-hover'
@@ -1937,6 +1984,19 @@ export function ReaderView({
               >
                 <StickyNote className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span className="hidden lg:inline">{t('readerNotes')}</span>
+                {!canMultiBookmarks && (
+                  <>
+                    <span className="hidden sm:inline-flex">
+                      <PlusBadge />
+                    </span>
+                    <span
+                      data-testid="plus-feature-badge"
+                      className="sm:hidden absolute -top-1.5 -right-1 px-1 py-[1px] rounded bg-[#0B0E14] border border-[#38BDF8]/50 text-[#38BDF8] text-[7px] font-bold uppercase leading-none pointer-events-none"
+                    >
+                      Plus
+                    </span>
+                  </>
+                )}
                 {annotations.length > 0 && (
                   <span
                     data-testid="reader-notes-badge"
@@ -1960,7 +2020,7 @@ export function ReaderView({
               }}
               aria-label={t('readerTranslate')}
               title={`${t('readerTranslate')} (T)`}
-              className={`inline-flex items-center justify-center gap-1.5 min-h-[40px] min-w-[40px] sm:min-h-[42px] px-2.5 sm:px-3.5 rounded-2xl border text-xs font-semibold whitespace-nowrap active:scale-95 transition-transform cursor-pointer ${
+              className={`inline-flex items-center justify-center gap-1.5 min-h-[38px] min-w-[36px] sm:min-h-[42px] px-2 sm:px-3.5 rounded-xl sm:rounded-2xl border text-xs font-semibold whitespace-nowrap active:scale-95 transition-transform cursor-pointer ${
                 translationViewMode !== 'original' || pdfTranslationPanelOpen
                   ? 'bg-rv-accent text-rv-accent-contrast border-rv-accent'
                   : 'bg-rv-surface text-rv-text border-rv-border hover:bg-rv-hover'
@@ -1972,13 +2032,22 @@ export function ReaderView({
 
             <button
               type="button"
+              data-testid="reader-mode-3d-mobile-btn"
               onClick={() => handleSwitchMode(mode === 'original' ? 'reflow' : 'original')}
               aria-label={
                 mode === 'original' ? t('readerModeReading') : t('readerModePdf')
               }
-              className="sm:hidden min-h-[40px] px-2.5 rounded-2xl bg-rv-surface border border-rv-border text-xs font-semibold text-rv-text whitespace-nowrap active:scale-95 transition-transform cursor-pointer"
+              className="relative sm:hidden inline-flex items-center justify-center min-h-[38px] px-2 rounded-xl bg-rv-surface border border-rv-border text-[11px] font-semibold text-rv-text whitespace-nowrap active:scale-95 transition-transform cursor-pointer"
             >
-              {mode === 'original' ? t('readerModeReadingShort') : t('readerModePdfShort')}
+              <span>{mode === 'original' ? t('readerModeReadingShort') : t('readerModePdfShort')}</span>
+              {mode === 'original' && !canReading3D && (
+                <span
+                  data-testid="plus-feature-badge"
+                  className="absolute -top-1.5 -right-1 px-1 py-[1px] rounded bg-[#0B0E14] border border-[#38BDF8]/50 text-[#38BDF8] text-[7px] font-bold uppercase leading-none pointer-events-none"
+                >
+                  Plus
+                </span>
+              )}
             </button>
 
             <button
@@ -1987,9 +2056,9 @@ export function ReaderView({
               aria-label={t('navHelp')}
               title={t('navHelp')}
               data-testid="reader-help-button"
-              className="min-h-[40px] min-w-[40px] sm:min-h-[42px] sm:min-w-[42px] flex items-center justify-center rounded-2xl text-rv-muted hover:text-rv-text hover:bg-rv-surface active:scale-95 transition-transform cursor-pointer"
+              className="min-h-[38px] min-w-[34px] sm:min-h-[42px] sm:min-w-[42px] flex items-center justify-center rounded-xl sm:rounded-2xl text-rv-muted hover:text-rv-text hover:bg-rv-surface active:scale-95 transition-transform cursor-pointer"
             >
-              <HelpCircle className="w-5 h-5" aria-hidden="true" />
+              <HelpCircle className="w-4.5 h-4.5 sm:w-5 sm:h-5" aria-hidden="true" />
             </button>
 
             <button
@@ -2538,6 +2607,7 @@ export function ReaderView({
                                         <ImageIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                                       )}
                                       <span>Ver {cap.label}</span>
+                                      {!canInlineFigures && <PlusBadge />}
                                     </button>
                                   ))}
                                 </div>
@@ -2564,9 +2634,10 @@ export function ReaderView({
                                         e.stopPropagation();
                                         void handleOpenFigureCaption(tableCap);
                                       }}
-                                      className="inline-flex items-center gap-1 min-h-[30px] px-2.5 rounded-lg bg-[#0F766E] text-white text-[11px] font-semibold cursor-pointer"
+                                      className="inline-flex items-center gap-1.5 min-h-[30px] px-2.5 rounded-lg bg-[#0F766E] text-white text-[11px] font-semibold cursor-pointer"
                                     >
                                       <span>Ver {tableCap.label}</span>
+                                      {!canInlineFigures && <PlusBadge />}
                                     </button>
                                   )}
                                 </div>
@@ -2768,7 +2839,13 @@ export function ReaderView({
         onTranslateFullDocument={() => void handleTranslateFullDocument()}
         onCancelFullDocument={handleCancelFullDocument}
         onCopyTranslatedPage={() => void handleCopyTranslatedPage()}
-        onOpenGlossary={() => setGlossaryOpen(true)}
+        onOpenGlossary={() => {
+          if (!canCustomDictionary) {
+            requestUpgrade('custom_dictionary');
+            return;
+          }
+          setGlossaryOpen(true);
+        }}
         onOpenTranslationSettings={onOpenSettings}
       />
 

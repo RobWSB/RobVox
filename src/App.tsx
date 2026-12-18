@@ -34,6 +34,7 @@ const LazyCameraReaderModal = lazy(() =>
   import('./components/CameraReaderModal').then((m) => ({ default: m.CameraReaderModal }))
 );
 import { AppInstallProvider, useAppInstall } from './contexts/AppInstallContext';
+import { LicenseProvider } from './contexts/LicenseContext';
 import { usePagePaper } from './hooks/usePagePaper';
 import { I18nProvider, useI18n } from './contexts/I18nContext';
 import { TranslationProvider } from './contexts/TranslationContext';
@@ -1261,6 +1262,7 @@ export default function App() {
         hasValidConsent={hasValidConsent}
         onRequestInstallConsent={handleRequestInstallConsent}
       >
+        <LicenseProvider>
         <TranslationProvider
           preferences={preferences}
           onUpdatePreferences={handleUpdatePreferences}
@@ -1319,6 +1321,7 @@ export default function App() {
             />
           </TTSProvider>
         </TranslationProvider>
+        </LicenseProvider>
       </InstallBridge>
     </I18nProvider>
   );

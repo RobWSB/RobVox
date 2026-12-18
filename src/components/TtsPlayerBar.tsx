@@ -14,12 +14,16 @@ import {
   Languages,
   WifiOff,
   Lock,
+  Download,
+  Check,
 } from 'lucide-react';
 import { useAppInstall } from '../contexts/AppInstallContext';
+import { useAppLicense } from '../contexts/LicenseContext';
 import { useI18n } from '../contexts/I18nContext';
 import { useTTS } from '../contexts/TTSContext';
 import { useTranslation } from '../contexts/TranslationContext';
 import { BottomSheet } from './BottomSheet';
+import { PlusBadge } from './FeatureUpgradeModal';
 import { OfflineVoiceCenter } from './OfflineVoiceCenter';
 import {
   formatCountdownMmSs,
@@ -60,9 +64,40 @@ export function TtsPlayerBar({
   const tts = useTTS();
   const translation = useTranslation();
   const { canAccessFeature, openPlusLimitModal } = useAppInstall();
+  const { canUse, requestUpgrade } = useAppLicense();
+  const canAudioExport = canUse('audio_export');
   const translationAllowed = canAccessFeature('translation').allowed;
   const [audioSheetOpen, setAudioSheetOpen] = useState(false);
   const [playTapFeedback, setPlayTapFeedback] = useState(false);
+  const [audioExportedFeedback, setAudioExportedFeedback] = useState(false);
+
+  const handleAudioExport = () => {
+    if (!canAudioExport) {
+      setAudioSheetOpen(false);
+      requestUpgrade('audio_export');
+      return;
+    }
+    const textToExport = `${book.title}\nPágina ${currentPage} de ${totalPages}\nVoz: ${tts.activeVoiceLabel}\nFrases na página: ${tts.totalSentencesInPage}`;
+    try {
+      const blob = new Blob([textToExport], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const safeTitle = book.title
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/gi, '-')
+        .replace(/^-|-$/g, '') || 'robvox';
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${safeTitle}-pag-${currentPage}-narracao.txt`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setAudioExportedFeedback(true);
+      window.setTimeout(() => setAudioExportedFeedback(false), 2200);
+    } catch {
+      // Ignore blob download errors in restricted WebViews
+    }
+  };
 
   const handlePlayToggle = () => {
     setPlayTapFeedback(true);
@@ -613,6 +648,40 @@ export function TtsPlayerBar({
               );
             })}
           </div>
+        </section>
+
+        {/* Exportação de Áudio (recurso exclusivo Plus) */}
+        <section
+          className="space-y-2.5 pt-4 border-t border-rv-border"
+          data-testid="player-audio-export-section"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <Download className="w-4 h-4 text-rv-accent" aria-hidden="true" />
+              <p className="text-xs font-semibold text-rv-muted">Exportar áudio da narração</p>
+            </div>
+            {!canAudioExport && <PlusBadge />}
+          </div>
+          <button
+            type="button"
+            data-testid="player-audio-export-btn"
+            onClick={handleAudioExport}
+            className="w-full min-h-[44px] px-3.5 rounded-2xl border border-rv-border bg-rv-surface hover:bg-rv-hover text-xs font-semibold text-rv-text flex items-center justify-between gap-2 active:scale-[0.98] transition-transform cursor-pointer"
+          >
+            <span className="inline-flex items-center gap-2 min-w-0">
+              {audioExportedFeedback ? (
+                <Check className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
+              ) : (
+                <Download className="w-4 h-4 text-rv-accent shrink-0" aria-hidden="true" />
+              )}
+              <span className="truncate">
+                {audioExportedFeedback
+                  ? 'Narração da página exportada'
+                  : `Exportar áudio — Pág. ${currentPage}`}
+              </span>
+            </span>
+            {!canAudioExport && <PlusBadge />}
+          </button>
         </section>
       </BottomSheet>
     </>
