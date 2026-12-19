@@ -27,6 +27,7 @@ import {
   removerDispositivoUsuario,
   sair,
   salvarLicencaNoCache,
+  sanitizeDeviceName,
   solicitarRedefinicaoSenha,
   validarFormatoCodigoSerie,
   validateAuthCredentials,
@@ -163,10 +164,15 @@ function createMockSupabase(overrides: {
 }
 
 describe('RobVox authService (Email + Password, offline-first cache & Plus 3-device serial)', () => {
-  it('normalizes emails and validates credentials with 6-character minimum password', () => {
+  it('normalizes emails and validates credentials with strict length and character bounds', () => {
     assert.equal(normalizeEmail('  User.Name@Example.COM  '), 'user.name@example.com');
     assert.equal(validateAuthCredentials('invalid-email', '123456').valid, false);
+    assert.equal(validateAuthCredentials(`${'a'.repeat(250)}@example.com`, '123456').valid, false);
+    assert.equal(validateAuthCredentials('user\n@example.com', '123456').valid, false);
     assert.equal(validateAuthCredentials('user@example.com', '12345').valid, false);
+    assert.equal(validateAuthCredentials('user@example.com', '      ').valid, false);
+    assert.equal(validateAuthCredentials('user@example.com', 'x'.repeat(129)).valid, false);
+    assert.equal(validateAuthCredentials('user@example.com', 'abc\u0000123').valid, false);
     const ok = validateAuthCredentials('  USER@Example.com ', 'secret123');
     assert.equal(ok.valid, true);
     assert.equal(ok.email, 'user@example.com');
@@ -277,6 +283,11 @@ describe('RobVox authService (Email + Password, offline-first cache & Plus 3-dev
   it('activates Plus serial code on secondary device up to 3 devices and blocks 4th device', async () => {
     assert.equal(normalizarCodigoSerie(' rvx-pls-ab12-cd34 '), 'RVX-PLS-AB12-CD34');
     assert.equal(validarFormatoCodigoSerie('ab').valid, false);
+    assert.equal(validarFormatoCodigoSerie('RVX-PLS-\n1234').valid, false);
+    assert.equal(validarFormatoCodigoSerie('RVX-PLS-\u00001234').valid, false);
+    assert.equal(sanitizeDeviceName('Meu\u0000\nTablet\tPro'), 'MeuTabletPro');
+    assert.equal(sanitizeDeviceName('A'.repeat(100)).length, 60);
+    assert.equal(sanitizeDeviceName('\u0000\u0007   '), 'Dispositivo');
     assert.ok(derivarCodigoSeriePlus('uid-plus')?.startsWith('RVX-PLS-'));
 
     const tabletStorage = createMemoryStorage();

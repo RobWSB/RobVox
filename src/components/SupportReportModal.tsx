@@ -15,6 +15,7 @@ import {
   type SanitizedAppDiagnostics,
   type SupportIssueCategory,
 } from '../services/supportService';
+import { sanitizeSafeImageSrc } from '../utils/security';
 
 interface SupportReportModalProps {
   open: boolean;
@@ -187,13 +188,15 @@ export function SupportReportModal({
             </div>
 
             <div className="flex items-center gap-3">
-              <img
-                src={screenshotDataUrl}
-                alt={t('supportScreenshotTitle')}
-                className={`w-24 h-16 object-cover rounded-lg border border-rv-border transition-opacity ${
-                  includeScreenshot ? 'opacity-100' : 'opacity-35'
-                }`}
-              />
+              {sanitizeSafeImageSrc(screenshotDataUrl) && (
+                <img
+                  src={sanitizeSafeImageSrc(screenshotDataUrl)!}
+                  alt={t('supportScreenshotTitle')}
+                  className={`w-24 h-16 object-cover rounded-lg border border-rv-border transition-opacity ${
+                    includeScreenshot ? 'opacity-100' : 'opacity-35'
+                  }`}
+                />
+              )}
               <label className="flex items-start gap-2 text-xs text-rv-muted cursor-pointer">
                 <input
                   type="checkbox"

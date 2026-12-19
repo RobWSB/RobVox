@@ -23,7 +23,6 @@ export const MAX_CLOUD_PDF_BYTES = 25 * 1024 * 1024; // 25 MB exact cloud sync c
 export const OFFLINE_BETA_MODULO = 37;
 export const OFFLINE_BETA_TARGET_REMAINDER = 19;
 export const VIP_EXPIRES_AT_MS = Date.UTC(2099, 11, 31, 23, 59, 59);
-export const ADMIN_GENERATOR_PIN = '2026';
 
 export const SLOT_BINDING_CONFIRMATION_MESSAGE =
   'Esta licença vincula permanentemente 1 Celular, 1 Tablet e 1 Computador. Uma vez registrado, o aparelho não poderá ser substituído. Deseja vincular este dispositivo agora?';

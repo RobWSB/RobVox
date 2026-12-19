@@ -4,5 +4,11 @@ dist/
 coverage/
 .DS_Store
 *.log
+
+# Variáveis de ambiente locais (nunca enviar ao GitHub)
+.env
+.env.local
+.env.*.local
 .env*
 !.env.example
+

@@ -6,6 +6,7 @@
  */
 
 import { APP_VERSION } from '../config.js';
+import { logger } from './logger';
 
 export const DEVELOPER_IDENTITY = 'RWSB Ecossistema de Soluções Inteligentes' as const;
 
@@ -37,12 +38,12 @@ let signatureLogged = false;
 
 /**
  * Emits a clean, non-intrusive authorship and ownership signature in the developer console
- * once during application startup.
+ * once during development startup (no-op in production).
  */
 export function logAppAuthorshipSignature(): void {
-  if (signatureLogged || typeof console === 'undefined') return;
+  if (signatureLogged) return;
   signatureLogged = true;
-  console.info(
+  logger.info(
     `%c ${APP_AUTHORSHIP.appName} ${APP_VERSION} %c ${APP_AUTHORSHIP.ecosystem} · ${APP_AUTHORSHIP.producedAt} · ${APP_AUTHORSHIP.copyright}`,
     'background: linear-gradient(135deg, #0F766E, #38BDF8); color: #08121E; font-weight: 700; padding: 2px 8px; border-radius: 6px;',
     'color: #38BDF8; font-weight: 600;'

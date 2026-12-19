@@ -32,6 +32,7 @@ import {
 import { getLanguageLabel, getLanguageShortLabel } from '../utils/languageDetector';
 import { TTS_FINE_SPEED_PRESETS } from '../tts/ttsQueueController';
 import { canOpenNativeAndroidTtsSettings } from '../storage/platformRuntime';
+import { sanitizeSafeImageSrc } from '../utils/security';
 import type {
   BookRecord,
   NarrationLanguageMode,
@@ -261,9 +262,9 @@ export function TtsPlayerBar({
             <div className="flex items-center gap-2.5 min-w-0">
               {isPodcastTheme && (
                 <div className="hidden sm:block w-10 h-12 rounded-xl overflow-hidden border border-rv-border bg-rv-elevated shrink-0">
-                  {book.coverDataUrl ? (
+                  {sanitizeSafeImageSrc(book.coverDataUrl) ? (
                     <img
-                      src={book.coverDataUrl}
+                      src={sanitizeSafeImageSrc(book.coverDataUrl)!}
                       alt={`Miniatura de ${book.title}`}
                       draggable={false}
                       onContextMenu={(e) => e.preventDefault()}

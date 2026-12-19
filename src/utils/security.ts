@@ -1,7 +1,105 @@
 export const PDF_MAGIC_BYTES = [0x25, 0x50, 0x44, 0x46, 0x2d] as const; // %PDF-
 
+export const ALLOWED_PDF_MIME_TYPES = new Set(['application/pdf', 'application/x-pdf']);
+export const ALLOWED_IMAGE_EXTENSIONS = /\.(?:jpe?g|png|webp)$/i;
+export const ALLOWED_BACKUP_MIME_TYPES = new Set([
+  'application/json',
+  'text/json',
+  'text/plain',
+]);
+export const MAX_CAPTURE_IMAGE_BYTES = 15 * 1024 * 1024; // 15 MB ceiling for camera/gallery captures
+
 export const MIN_MAX_SIZE_MB = 5;
 export const MAX_MAX_SIZE_MB = 250;
+
+/**
+ * Validates that an uploaded PDF filename carries the `.pdf` extension.
+ */
+export function validatePdfExtension(
+  rawFileName: string | undefined | null
+): { valid: boolean; reason?: string } {
+  const name = String(rawFileName ?? '').trim();
+  if (!name || !/\.pdf$/i.test(name)) {
+    return {
+      valid: false,
+      reason: 'Extensão não suportada — selecione um arquivo .pdf.',
+    };
+  }
+  return { valid: true };
+}
+
+/**
+ * Validates that an uploaded Study Capture image filename carries `.jpg`, `.jpeg`, `.png`, or `.webp`.
+ */
+export function validateImageExtension(
+  rawFileName: string | undefined | null
+): { valid: boolean; reason?: string } {
+  const name = String(rawFileName ?? '').trim();
+  if (!name || !ALLOWED_IMAGE_EXTENSIONS.test(name)) {
+    return {
+      valid: false,
+      reason: 'Extensão não suportada — use apenas imagens .jpg, .jpeg, .png ou .webp.',
+    };
+  }
+  return { valid: true };
+}
+
+/**
+ * Validates extension, MIME type, and size bounds of a RobVox JSON backup file before reading text.
+ */
+export function validateBackupJsonMeta(params: {
+  fileName: string | undefined | null;
+  mimeType: string | undefined | null;
+  sizeBytes: number;
+  maxBytes: number;
+}): { valid: boolean; reason?: string } {
+  const name = String(params.fileName ?? '').trim();
+  if (!name || !/\.json$/i.test(name)) {
+    return {
+      valid: false,
+      reason: 'Extensão inválida — selecione um arquivo de backup .json.',
+    };
+  }
+  const mime = String(params.mimeType ?? '').trim().toLowerCase();
+  if (mime && !ALLOWED_BACKUP_MIME_TYPES.has(mime)) {
+    return {
+      valid: false,
+      reason: 'Tipo de arquivo inválido — selecione uma cópia de segurança JSON.',
+    };
+  }
+  if (!Number.isFinite(params.sizeBytes) || params.sizeBytes <= 0) {
+    return {
+      valid: false,
+      reason: 'O arquivo de backup está vazio ou corrompido.',
+    };
+  }
+  if (params.sizeBytes > params.maxBytes) {
+    const maxMb = Math.round(params.maxBytes / (1024 * 1024));
+    return {
+      valid: false,
+      reason: `O arquivo escolhido é grande demais para uma cópia de segurança (máx. ${maxMb} MB).`,
+    };
+  }
+  return { valid: true };
+}
+
+/**
+ * Validates the declared MIME type of a PDF upload before reading binary bytes.
+ * Permits empty string (common on Android/mobile pickers) only because binary %PDF- magic bytes
+ * are strictly enforced immediately afterwards. Rejects any explicit non-PDF MIME type.
+ */
+export function validatePdfMimeType(
+  rawMime: string | undefined | null
+): { valid: boolean; reason?: string } {
+  const mime = String(rawMime ?? '').trim().toLowerCase();
+  if (!mime || ALLOWED_PDF_MIME_TYPES.has(mime)) {
+    return { valid: true };
+  }
+  return {
+    valid: false,
+    reason: 'Tipo de arquivo inválido — selecione um documento PDF.',
+  };
+}
 
 /**
  * Strictly validates that the binary header starts with "%PDF-" magic bytes.
@@ -17,6 +115,82 @@ export function validatePdfMagicBytes(bytes: Uint8Array): boolean {
     }
   }
   return true;
+}
+
+/**
+ * Validates Study Capture image size against the maximum ceiling (default 15 MB).
+ */
+export function validateImageFileSize(
+  sizeBytes: number,
+  maxBytes = MAX_CAPTURE_IMAGE_BYTES
+): { valid: boolean; reason?: string } {
+  if (!Number.isFinite(sizeBytes) || sizeBytes <= 0) {
+    return { valid: false, reason: 'A imagem selecionada está vazia ou corrompida.' };
+  }
+  if (sizeBytes > maxBytes) {
+    const actualMb = (sizeBytes / (1024 * 1024)).toFixed(1);
+    const maxMb = Math.round(maxBytes / (1024 * 1024));
+    return {
+      valid: false,
+      reason: `Imagem muito grande (${actualMb} MB). O limite máximo é ${maxMb} MB.`,
+    };
+  }
+  return { valid: true };
+}
+
+/**
+ * Strictly verifies binary image signatures (JPEG, PNG, or WebP).
+ * Rejects SVG, HTML, PDF, or renamed files even when file.type is spoofed.
+ */
+export function validateImageMagicBytes(bytes: Uint8Array): {
+  valid: boolean;
+  detectedMime?: 'image/jpeg' | 'image/png' | 'image/webp';
+  reason?: string;
+} {
+  if (!bytes || bytes.length < 12) {
+    return {
+      valid: false,
+      reason: 'Arquivo de imagem inválido ou corrompido.',
+    };
+  }
+
+  // JPEG: FF D8 FF
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return { valid: true, detectedMime: 'image/jpeg' };
+  }
+
+  // PNG: 89 50 4E 47 0D 0A 1A 0A
+  if (
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47 &&
+    bytes[4] === 0x0d &&
+    bytes[5] === 0x0a &&
+    bytes[6] === 0x1a &&
+    bytes[7] === 0x0a
+  ) {
+    return { valid: true, detectedMime: 'image/png' };
+  }
+
+  // WebP: "RIFF" (0..3) + "WEBP" (8..11)
+  if (
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  ) {
+    return { valid: true, detectedMime: 'image/webp' };
+  }
+
+  return {
+    valid: false,
+    reason: 'Formato binário não suportado. Use apenas imagens JPG, PNG ou WebP válidas.',
+  };
 }
 
 /**
@@ -174,6 +348,83 @@ export function validateTranslationEndpointUrl(rawUrl: string): ExternalUrlValid
   }
 
   return baseCheck;
+}
+
+const SAFE_RASTER_DATA_URI_REGEX =
+  /^data:image\/(?:jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=\s]+$/i;
+
+/**
+ * Strictly validates a dynamic image `src` URI before binding it to `<img src={...}>`.
+ * Allows only:
+ * - `blob:` object URLs
+ * - Raster base64 data URIs (`image/jpeg`, `image/png`, `image/webp`) — NEVER `image/svg+xml` or `text/html`
+ * - Local relative asset paths (`./...` or `/...`, blocking `//` protocol-relative URLs)
+ * - Capacitor native file URIs (`capacitor://localhost/...` or `http://localhost/_capacitor_file_/...`)
+ * - Safe `https://` URLs without embedded credentials
+ */
+export function sanitizeSafeImageSrc(rawSrc: string | null | undefined): string | null {
+  const trimmed = String(rawSrc ?? '').trim();
+  if (!trimmed) return null;
+
+  if (trimmed.startsWith('blob:')) {
+    return trimmed;
+  }
+
+  if (/^data:/i.test(trimmed)) {
+    return SAFE_RASTER_DATA_URI_REGEX.test(trimmed) ? trimmed : null;
+  }
+
+  if (
+    (trimmed.startsWith('./') || trimmed.startsWith('/')) &&
+    !trimmed.startsWith('//') &&
+    !/[\u0000-\u001F\u007F]/.test(trimmed)
+  ) {
+    return trimmed;
+  }
+
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.username || parsed.password) return null;
+    if (parsed.protocol === 'https:') {
+      return parsed.href;
+    }
+    if (parsed.protocol === 'capacitor:' && parsed.hostname === 'localhost') {
+      return parsed.href;
+    }
+    if (
+      parsed.protocol === 'http:' &&
+      parsed.hostname === 'localhost' &&
+      parsed.pathname.startsWith('/_capacitor_file_/')
+    ) {
+      return parsed.href;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Strictly validates navigation targets (external Play Store URLs or official RobVox deep links).
+ * Permits only `https:` (without credentials), `intent:`, or `robvox:` schemes — blocks `javascript:` and `data:`.
+ */
+export function sanitizeAppNavigationUrl(rawUrl: string | null | undefined): string | null {
+  const trimmed = String(rawUrl ?? '').trim();
+  if (!trimmed || /[\u0000-\u001F\u007F]/.test(trimmed)) return null;
+
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:') {
+      if (parsed.username || parsed.password) return null;
+      return parsed.href;
+    }
+    if (parsed.protocol === 'intent:' || parsed.protocol === 'robvox:') {
+      return trimmed;
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 /**

@@ -34,7 +34,7 @@ const envAnonKey =
 
 export const isSupabaseEnvConfigured = Boolean(envUrl && envAnonKey);
 
-if (!isSupabaseEnvConfigured && typeof console !== 'undefined') {
+if (!isSupabaseEnvConfigured && Boolean(env.DEV) && typeof console !== 'undefined') {
   console.warn(
     '[RobVox] Variáveis VITE_SUPABASE_URL e/ou VITE_SUPABASE_ANON_KEY não encontradas em import.meta.env. Usando configuração padrão de fallback.'
   );

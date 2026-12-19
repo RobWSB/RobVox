@@ -42,12 +42,23 @@ export interface PlanCapabilities {
   allowOfflineNarration: boolean;
 }
 
+function isDevelopmentRuntime(): boolean {
+  try {
+    return Boolean(
+      (import.meta as ImportMeta & { env?: { DEV?: boolean } }).env?.DEV
+    );
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Central commercial 3-plan & release configuration for RobVox.
  *
  * Subscriptions remain officially LOCKED (`defaultUserPlan: 'free'`,
  * `subscriptionsEnabled: false`) until commercial billing is connected.
- * `allowLocalOwnerSetup: true` enables the hidden Owner Mode for internal testing.
+ * Local Owner Mode setup & plan simulation are restricted strictly to DEV builds
+ * so production users can never self-elevate their plan via client-side storage.
  */
 export const PLAN_CONFIG = {
   /** Real end-user default plan until subscription checkout is integrated */
@@ -58,8 +69,8 @@ export const PLAN_CONFIG = {
   subscriptionsEnabled: false,
   /** Legacy alias kept in sync with `subscriptionsEnabled` */
   plusSubscriptionEnabled: false,
-  /** Allows local Owner password setup inside hidden About shortcut */
-  allowLocalOwnerSetup: true,
+  /** Allows local Owner password setup strictly in development builds (never in production) */
+  allowLocalOwnerSetup: isDevelopmentRuntime(),
   /** Strict lock on Plus voices (Kokoro Dora & Alex) on non-Plus plans */
   allowPlusVoicePreview: false,
   /** Free plan browser simultaneous active PDFs limit (1 PDF at a time) */

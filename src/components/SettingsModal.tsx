@@ -270,6 +270,7 @@ export function SettingsModal({
     : null;
 
   const handleAuthorSecretTap = () => {
+    if (!PLAN_CONFIG.allowLocalOwnerSetup) return;
     const result = recordSecretTapTimestamp(secretTapTimestampsRef.current, Date.now());
     secretTapTimestampsRef.current = result.nextTimestamps;
     if (result.triggered) {

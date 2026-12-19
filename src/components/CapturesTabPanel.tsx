@@ -28,7 +28,12 @@ import {
   type StudyCaptureRecord,
 } from '../utils/capturesModel';
 import { formatBytesPt } from '../utils/libraryFilters';
-import { sanitizePlainLabel } from '../utils/security';
+import {
+  sanitizePlainLabel,
+  validateImageExtension,
+  validateImageFileSize,
+  validateImageMagicBytes,
+} from '../utils/security';
 
 interface CapturesTabPanelProps {
   onNotify?: (type: 'success' | 'info' | 'error', message: string) => void;
@@ -142,19 +147,40 @@ export function CapturesTabPanel({ onNotify }: CapturesTabPanelProps) {
   }, [cameraModalOpen, facingMode, startLiveCamera, stopCameraStream]);
 
   const handleSaveBlob = async (blob: Blob, rawTitle?: string) => {
-    const mime = blob.type || 'image/jpeg';
-    if (!isValidStudyCaptureMime(mime)) {
+    const sizeCheck = validateImageFileSize(blob.size);
+    if (!sizeCheck.valid) {
+      onNotify?.('error', sizeCheck.reason ?? 'Imagem fora do limite de tamanho permitido.');
+      return;
+    }
+
+    const declaredMime = blob.type || '';
+    if (declaredMime && !isValidStudyCaptureMime(declaredMime)) {
       onNotify?.('error', 'Apenas imagens (JPG, PNG ou WebP) podem ser salvas em Capturas.');
       return;
     }
+
+    let detectedMime: 'image/jpeg' | 'image/png' | 'image/webp' | undefined;
+    try {
+      const headerBuffer = await blob.slice(0, 16).arrayBuffer();
+      const magicCheck = validateImageMagicBytes(new Uint8Array(headerBuffer));
+      if (!magicCheck.valid || !magicCheck.detectedMime) {
+        onNotify?.('error', magicCheck.reason ?? 'Formato de imagem inválido.');
+        return;
+      }
+      detectedMime = magicCheck.detectedMime;
+    } catch {
+      onNotify?.('error', 'Não foi possível validar o arquivo de imagem.');
+      return;
+    }
+
     const record: StudyCaptureRecord = {
       id: makeId('cap'),
       title: buildSafeCaptureTitle(rawTitle),
       folderId: activeFolderId,
-      mimeType: mime,
+      mimeType: detectedMime,
       sizeBytes: blob.size,
       createdAt: Date.now(),
-      blob,
+      blob: blob.type === detectedMime ? blob : new Blob([blob], { type: detectedMime }),
     };
     await saveStudyCapture(record);
     await refreshData();
@@ -181,8 +207,13 @@ export function CapturesTabPanel({ onNotify }: CapturesTabPanelProps) {
   const handleNativeCaptureFiles = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
     for (const file of Array.from(files)) {
-      if (!isValidStudyCaptureMime(file.type)) {
-        onNotify?.('error', `"${file.name}" não é uma imagem válida para Capturas.`);
+      const extCheck = validateImageExtension(file.name);
+      if (!extCheck.valid) {
+        onNotify?.('error', `"${sanitizePlainLabel(file.name, 60)}": ${extCheck.reason}`);
+        continue;
+      }
+      if (file.type && !isValidStudyCaptureMime(file.type)) {
+        onNotify?.('error', `"${sanitizePlainLabel(file.name, 60)}" não é uma imagem válida para Capturas.`);
         continue;
       }
       const cleanName = file.name.replace(/\.[^.]+$/, '');

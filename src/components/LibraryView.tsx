@@ -77,7 +77,7 @@ import {
 } from '../utils/libraryFilters';
 import { getLanguageShortLabel } from '../utils/languageDetector';
 import { isBookLocalOnlyDueToSize } from '../utils/licenseLogic';
-import { sanitizePlainLabel } from '../utils/security';
+import { sanitizePlainLabel, sanitizeSafeImageSrc } from '../utils/security';
 import {
   clampFloatingMenuPosition,
   hasExceededLongPressMoveTolerance,
@@ -1009,9 +1009,9 @@ export function LibraryView({
                     className="flex items-center gap-4 sm:gap-6 flex-1 min-w-0 text-left group cursor-pointer"
                   >
                     <div className="relative w-20 sm:w-28 aspect-[3/4] rounded-2xl overflow-hidden bg-rv-surface border border-rv-border/60 rv-cover-shadow shrink-0">
-                      {continueReadingBook.coverDataUrl ? (
+                      {sanitizeSafeImageSrc(continueReadingBook.coverDataUrl) ? (
                         <img
-                          src={continueReadingBook.coverDataUrl}
+                          src={sanitizeSafeImageSrc(continueReadingBook.coverDataUrl)!}
                           alt={continueReadingBook.title}
                           draggable={false}
                           onContextMenu={(e) => e.preventDefault()}
@@ -1405,9 +1405,9 @@ export function LibraryView({
                         >
                           {/* 3:4 Book Cover */}
                           <div className="relative w-full aspect-[3/4] bg-rv-surface overflow-hidden">
-                            {book.coverDataUrl ? (
+                            {sanitizeSafeImageSrc(book.coverDataUrl) ? (
                               <img
-                                src={book.coverDataUrl}
+                                src={sanitizeSafeImageSrc(book.coverDataUrl)!}
                                 alt={`Capa de ${book.title}`}
                                 draggable={false}
                                 onContextMenu={(e) => e.preventDefault()}
@@ -1499,9 +1499,9 @@ export function LibraryView({
                             aria-label={book.title}
                             className="w-full h-full block cursor-pointer"
                           >
-                            {book.coverDataUrl ? (
+                            {sanitizeSafeImageSrc(book.coverDataUrl) ? (
                               <img
-                                src={book.coverDataUrl}
+                                src={sanitizeSafeImageSrc(book.coverDataUrl)!}
                                 alt={`Capa de ${book.title}`}
                                 draggable={false}
                                 onContextMenu={(e) => e.preventDefault()}

@@ -108,9 +108,33 @@ export function buildExternalReference(userId: string, tier: PurchaseTier): stri
   return `${cleanUserId}:${targetLicenseTier}`;
 }
 
+const ALLOWED_MERCADO_PAGO_HOSTS = new Set([
+  'mpago.la',
+  'mercadopago.com',
+  'mercadopago.com.br',
+  'mercadopago.com.ar',
+  'mercadopago.com.mx',
+  'mercadopago.com.cl',
+  'mercadopago.com.co',
+  'mercadopago.com.pe',
+  'mercadopago.com.uy',
+]);
+
+function isAllowedMercadoPagoHostname(hostname: string): boolean {
+  const lower = hostname.toLowerCase();
+  if (ALLOWED_MERCADO_PAGO_HOSTS.has(lower)) return true;
+  for (const allowed of ALLOWED_MERCADO_PAGO_HOSTS) {
+    if (allowed !== 'mpago.la' && lower.endsWith(`.${allowed}`)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
- * Strictly validates that a configured checkout URL uses `https:` and attaches
- * `external_reference=<user_id>:<basic|plus>` using `URLSearchParams`.
+ * Strictly validates that a configured checkout URL uses `https:` on an official
+ * Mercado Pago domain and attaches ONLY `external_reference=<user_id>:<basic|plus>`
+ * (never client-controlled prices or amounts).
  */
 export function buildSafeWebCheckoutUrl(
   rawBaseUrl: string | undefined,
@@ -120,7 +144,14 @@ export function buildSafeWebCheckoutUrl(
   if (!rawBaseUrl || !rawBaseUrl.trim()) return null;
   try {
     const parsed = new URL(rawBaseUrl.trim());
-    if (parsed.protocol !== 'https:') return null;
+    if (
+      parsed.protocol !== 'https:' ||
+      parsed.username ||
+      parsed.password ||
+      !isAllowedMercadoPagoHostname(parsed.hostname)
+    ) {
+      return null;
+    }
     parsed.searchParams.set('external_reference', buildExternalReference(userId, tier));
     return parsed.toString();
   } catch {

@@ -14,9 +14,12 @@ describe('startLicensePurchase (Web Mercado Pago vs Play Store Billing)', () => 
     assert.equal(buildExternalReference('user-123', 'upgrade_plus'), 'user-123:plus');
   });
 
-  it('rejects non-HTTPS checkout URLs (blocks javascript:, http:, invalid URLs)', () => {
+  it('rejects non-HTTPS, non-Mercado-Pago hosts, and URLs with embedded credentials', () => {
     assert.equal(buildSafeWebCheckoutUrl('javascript:alert(1)', 'u1', 'basic'), null);
     assert.equal(buildSafeWebCheckoutUrl('http://insecure.example.com/pay', 'u1', 'basic'), null);
+    assert.equal(buildSafeWebCheckoutUrl('https://evil.example.com/checkout', 'u1', 'basic'), null);
+    assert.equal(buildSafeWebCheckoutUrl('https://mercadopago.com.evil.test/pay', 'u1', 'basic'), null);
+    assert.equal(buildSafeWebCheckoutUrl('https://user:pass@mpago.la/test', 'u1', 'basic'), null);
     assert.equal(buildSafeWebCheckoutUrl('not-a-url', 'u1', 'basic'), null);
 
     const valid = buildSafeWebCheckoutUrl(
@@ -28,6 +31,8 @@ describe('startLicensePurchase (Web Mercado Pago vs Play Store Billing)', () => 
     const parsed = new URL(valid);
     assert.equal(parsed.protocol, 'https:');
     assert.equal(parsed.searchParams.get('external_reference'), 'abc-999:basic');
+    assert.equal(parsed.searchParams.get('price'), null);
+    assert.equal(parsed.searchParams.get('amount'), null);
   });
 
   it('requires sign-in on Web channel before redirecting so external_reference always carries user_id', async () => {

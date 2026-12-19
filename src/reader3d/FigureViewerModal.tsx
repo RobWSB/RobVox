@@ -7,6 +7,7 @@
 import { useState } from 'react';
 import { Loader2, X, ZoomIn, ZoomOut, Image as ImageIcon, Table2 } from 'lucide-react';
 import type { DetectedFigureCaption } from '../parser/types';
+import { sanitizeSafeImageSrc } from '../utils/security';
 
 interface FigureViewerModalProps {
   open: boolean;
@@ -30,6 +31,7 @@ export function FigureViewerModal({
   const [zoomed, setZoomed] = useState(false);
 
   if (!open) return null;
+  const safeImageUri = sanitizeSafeImageSrc(imageUri);
 
   return (
     <div
@@ -64,7 +66,7 @@ export function FigureViewerModal({
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            {imageUri && !loading && (
+            {safeImageUri && !loading && (
               <button
                 type="button"
                 onClick={() => setZoomed((z) => !z)}
@@ -97,9 +99,9 @@ export function FigureViewerModal({
             <div className="py-8 px-4 text-center space-y-2">
               <p className="text-xs text-rose-400 font-medium">{error}</p>
             </div>
-          ) : imageUri ? (
+          ) : safeImageUri ? (
             <img
-              src={imageUri}
+              src={safeImageUri}
               alt={caption?.captionText || caption?.label || 'Figura do PDF'}
               data-testid="figure-viewer-image"
               onClick={() => setZoomed((z) => !z)}

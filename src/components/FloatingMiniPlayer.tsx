@@ -1,5 +1,6 @@
 import { Play, Pause, BookOpen, X } from 'lucide-react';
 import { useTTS } from '../contexts/TTSContext';
+import { sanitizeSafeImageSrc } from '../utils/security';
 import type { BookRecord } from '../types/robvox';
 
 interface FloatingMiniPlayerProps {
@@ -42,9 +43,9 @@ export function FloatingMiniPlayer({
             className="flex items-center gap-3 flex-1 min-w-0 text-left active:scale-[0.99] transition-transform cursor-pointer"
           >
             <div className="w-9 h-12 rounded-lg overflow-hidden border border-rv-border/80 bg-rv-surface shrink-0">
-              {book.coverDataUrl ? (
+              {sanitizeSafeImageSrc(book.coverDataUrl) ? (
                 <img
-                  src={book.coverDataUrl}
+                  src={sanitizeSafeImageSrc(book.coverDataUrl)!}
                   alt={`Capa de ${book.title}`}
                   draggable={false}
                   onContextMenu={(e) => e.preventDefault()}

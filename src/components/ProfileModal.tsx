@@ -124,7 +124,7 @@ export function ProfileModal({
     message: string;
   } | null>(null);
 
-  // Secret 7-tap version trigger for PIN 2026 Admin Generator
+  // Secret 7-tap version trigger for Server-Verified Admin Generator
   const [adminGeneratorOpen, setAdminGeneratorOpen] = useState(false);
   const versionTapCountRef = useRef(0);
   const versionTapTimerRef = useRef<number | null>(null);
@@ -809,7 +809,7 @@ export function ProfileModal({
             </a>
           </section>
 
-          {/* Discreet App Version Footer (7 consecutive taps opens Secret PIN 2026 Admin Generator) */}
+          {/* Discreet App Version Footer (7 consecutive taps opens Admin Generator protected by PBKDF2 Owner auth) */}
           <div className="pt-2 text-center select-none space-y-0.5">
             <button
               type="button"

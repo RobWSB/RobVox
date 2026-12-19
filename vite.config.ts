@@ -74,6 +74,9 @@ export default defineConfig(() => {
         },
       },
     ],
+    build: {
+      sourcemap: false,
+    },
     worker: {
       format: 'es' as const,
     },

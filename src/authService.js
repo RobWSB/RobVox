@@ -20,7 +20,18 @@ export const MAX_PLUS_DEVICES = 3;
 
 const VALID_TIERS = new Set(['free', 'basic', 'plus']);
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const CONTROL_CHAR_REGEX = /[\u0000-\u001F\u007F]/;
+const MAX_EMAIL_LENGTH = 254;
+const MAX_PASSWORD_LENGTH = 128;
 const SERIAL_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+
+function isDevEnvironment() {
+  try {
+    return Boolean(typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.DEV);
+  } catch {
+    return false;
+  }
+}
 
 export const DEFAULT_INACTIVE_LICENSE = Object.freeze({
   tier: 'free',
@@ -47,7 +58,12 @@ export function normalizeEmail(email) {
  */
 export function validateEmail(email) {
   const normalized = normalizeEmail(email);
-  if (!normalized || !EMAIL_REGEX.test(normalized)) {
+  if (
+    !normalized ||
+    normalized.length > MAX_EMAIL_LENGTH ||
+    CONTROL_CHAR_REGEX.test(normalized) ||
+    !EMAIL_REGEX.test(normalized)
+  ) {
     return {
       valid: false,
       email: normalized,
@@ -58,7 +74,7 @@ export function validateEmail(email) {
 }
 
 /**
- * Valida e-mail e senha (mínimo 6 caracteres) no cliente antes de chamar o Supabase Auth.
+ * Valida e-mail e senha (6 a 128 caracteres, sem caracteres de controle) no cliente antes de chamar o Supabase Auth.
  */
 export function validateAuthCredentials(email, password) {
   const emailCheck = validateEmail(email);
@@ -76,6 +92,22 @@ export function validateAuthCredentials(email, password) {
       valid: false,
       email: emailCheck.email,
       error: 'A senha deve ter pelo menos 6 caracteres.',
+    };
+  }
+
+  if (rawPassword.length > MAX_PASSWORD_LENGTH) {
+    return {
+      valid: false,
+      email: emailCheck.email,
+      error: 'A senha deve ter no máximo 128 caracteres.',
+    };
+  }
+
+  if (CONTROL_CHAR_REGEX.test(rawPassword) || rawPassword.trim().length === 0) {
+    return {
+      valid: false,
+      email: emailCheck.email,
+      error: 'A senha contém caracteres inválidos ou apenas espaços.',
     };
   }
 
@@ -190,6 +222,20 @@ export function formatarContadorDispositivos(tier, usedSlots, maxSlots) {
     : `${resolvedUsed}/${resolvedMax} dispositivos ativos`;
 }
 
+const MAX_DEVICE_NAME_LENGTH = 60;
+
+/**
+ * Sanitiza nomes de dispositivo removendo caracteres de controle e limitando o tamanho.
+ */
+export function sanitizeDeviceName(rawName, fallback = 'Dispositivo') {
+  const cleaned = String(rawName ?? '')
+    .replace(/[\u0000-\u001F\u007F-\u009F]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, MAX_DEVICE_NAME_LENGTH);
+  return cleaned || fallback;
+}
+
 /**
  * Normaliza um Código de Série / ID de Ativação removendo espaços e convertendo para maiúsculas.
  */
@@ -201,10 +247,19 @@ export function normalizarCodigoSerie(rawCode) {
 }
 
 /**
- * Valida o formato básico de um Código de Série Plus (`RVX-PLS-XXXX-XXXX` ou UUID/ID de licença).
+ * Valida o formato básico de um Código de Série Plus (`RVX-PLS-XXXX-XXXX` ou UUID/ID de licença),
+ * rejeitando caracteres de controle e limites inválidos.
  */
 export function validarFormatoCodigoSerie(rawCode) {
-  const code = normalizarCodigoSerie(rawCode);
+  const rawStr = String(rawCode ?? '');
+  if (CONTROL_CHAR_REGEX.test(rawStr)) {
+    return {
+      valid: false,
+      code: '',
+      error: 'O Código de Série contém caracteres inválidos.',
+    };
+  }
+  const code = normalizarCodigoSerie(rawStr);
   if (!code || code.length < 6 || code.length > 64) {
     return {
       valid: false,
@@ -414,6 +469,19 @@ export function mapAuthErrorMessage(error) {
   return 'Não foi possível concluir a autenticação. Tente novamente em instantes.';
 }
 
+function sanitizePublicErrorMessage(rawMessage, fallback = 'Erro interno. Tente novamente.') {
+  const cleaned = String(rawMessage ?? '')
+    .replace(/Bearer\s+[A-Za-z0-9\-._~+/]+=*/gi, 'Bearer [redacted]')
+    .replace(/eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{6,}/g, '[redacted-jwt]')
+    .replace(/\b(?:sb_secret_|APP_USR-|TEST-|sk_live_|sk_test_)[A-Za-z0-9._-]+/gi, '[redacted-key]')
+    .replace(/(?:apikey|api_key|access_token|refresh_token|password|secret)\s*[:=]\s*[^\s&;,]+/gi, '[redacted]')
+    .replace(/[\u0000-\u001F\u007F]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 200);
+  return cleaned || fallback;
+}
+
 export function salvarLicencaNoCache(licenca, storageOverride) {
   const storage = getSafeStorage(storageOverride);
   if (!storage) return;
@@ -426,7 +494,12 @@ export function salvarLicencaNoCache(licenca, storageOverride) {
       })
     );
   } catch (err) {
-    console.warn('Não foi possível salvar a licença no localStorage:', err);
+    if (isDevEnvironment() && typeof console !== 'undefined') {
+      console.warn(
+        'Não foi possível salvar a licença no localStorage:',
+        err && typeof err === 'object' && 'name' in err ? err.name : 'StorageError'
+      );
+    }
   }
 }
 
@@ -889,10 +962,11 @@ export async function reenviarEmailConfirmacao(email, client = supabase) {
  */
 export async function registrarDispositivoAtual(client = supabase, options = {}) {
   const deviceId = obterOuGerarDeviceId(options?.storage);
+  const detectedName = detectarNomeAmigavelDispositivo(options?.userAgent);
   const deviceName =
     typeof options?.deviceName === 'string' && options.deviceName.trim()
-      ? options.deviceName.trim()
-      : detectarNomeAmigavelDispositivo(options?.userAgent);
+      ? sanitizeDeviceName(options.deviceName, detectedName)
+      : sanitizeDeviceName(detectedName, 'Navegador Web');
 
   if (isDeviceOffline(options?.isOnline) || typeof client?.rpc !== 'function') {
     return {
@@ -923,7 +997,7 @@ export async function registrarDispositivoAtual(client = supabase, options = {})
         device_id: deviceId,
         device_name: deviceName,
         offlineFallback: true,
-        error: error.message,
+        error: sanitizePublicErrorMessage(error.message, 'Falha ao sincronizar dispositivo.'),
       };
     }
 
@@ -994,10 +1068,7 @@ export async function listarMeusDispositivos(client = supabase, options = {}) {
       .map((row) => ({
         id: row.id,
         device_id: typeof row.device_id === 'string' ? row.device_id : '',
-        device_name:
-          typeof row.device_name === 'string' && row.device_name.trim()
-            ? row.device_name.trim()
-            : 'Dispositivo',
+        device_name: sanitizeDeviceName(row.device_name, 'Dispositivo'),
         last_seen_at: typeof row.last_seen_at === 'string' ? row.last_seen_at : null,
         is_current: row.device_id === currentDeviceId,
       }));
@@ -1020,7 +1091,9 @@ export async function removerDispositivoUsuario(deviceRowId, client = supabase) 
   });
 
   if (error) {
-    throw new Error(`Não foi possível remover o dispositivo: ${error.message}`);
+    throw new Error(
+      `Não foi possível remover o dispositivo: ${sanitizePublicErrorMessage(error.message)}`
+    );
   }
 
   return { ok: true, data };
@@ -1118,7 +1191,9 @@ export async function sair(client = supabase, options = {}) {
 export async function excluirMinhaConta(client = supabase, options = {}) {
   const { error } = await client.rpc('delete_user_account');
   if (error) {
-    throw new Error(`Não foi possível excluir a conta: ${error.message}`);
+    throw new Error(
+      `Não foi possível excluir a conta: ${sanitizePublicErrorMessage(error.message)}`
+    );
   }
 
   // Limpa sessão e caches locais do RobVox

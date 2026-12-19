@@ -125,6 +125,10 @@ export declare function formatarContadorDispositivos(
   usedSlots: number | null | undefined,
   maxSlots?: number | null | undefined
 ): string;
+export declare function sanitizeDeviceName(
+  rawName: string | null | undefined,
+  fallback?: string
+): string;
 export declare function normalizarCodigoSerie(rawCode: string | null | undefined): string;
 export declare function validarFormatoCodigoSerie(rawCode: string | null | undefined): {
   valid: boolean;

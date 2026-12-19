@@ -215,9 +215,18 @@ export async function lookupOnlineLicense(
       };
     }
 
-    const row = data as LicenseRecordRow;
+    const row = data as LicenseRecordRow & { tier?: string | null };
+    const dbPlan = String(row.plan ?? row.tier ?? '')
+      .trim()
+      .toLowerCase();
     const normalizedPlan: OnlineLicensePlan =
-      row.plan === 'plus' || key.startsWith('RVX-PLS') ? 'plus' : 'basic';
+      dbPlan === 'plus'
+        ? 'plus'
+        : dbPlan === 'basic'
+          ? 'basic'
+          : key.startsWith('RVX-PLS')
+            ? 'plus'
+            : 'basic';
 
     return {
       ok: true,
@@ -340,8 +349,9 @@ export async function refreshOnlineLicenseFromCloud(
 }
 
 /**
- * Admin PIN 2026 helper: generates a unique `RVX-BAS-...` or `RVX-PLS-...` license key
- * and inserts it directly into the Supabase `licenses` table.
+ * Server-verified admin helper: requires an authenticated Supabase session and delegates
+ * license issuance strictly to a privileged server-side RPC (`admin_create_license`).
+ * Never trusts direct client-side `INSERT` into `public.licenses`.
  */
 export async function createOnlineLicenseInSupabase(
   plan: OnlineLicensePlan
@@ -350,81 +360,155 @@ export async function createOnlineLicenseInSupabase(
   const supabase = getSupabaseClient();
 
   try {
-    const payload = {
-      license_key: licenseKey,
-      plan,
-      phone_device_id: null,
-      tablet_device_id: null,
-      desktop_device_id: null,
-    };
-
-    const { data, error } = await supabase
-      .from('licenses')
-      .insert(payload)
-      .select('*')
-      .single();
-
-    if (error) {
+    const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+    if (sessionError || !sessionData?.session?.user) {
       return {
         ok: false,
-        error: `Falha ao salvar licença no Supabase: ${error.message}`,
+        error:
+          'Sessão administrativa autenticada obrigatória. A emissão de licenças só é permitida por backend/RPC autorizado.',
       };
     }
 
+    const { data, error } = await supabase.rpc('admin_create_license', {
+      p_license_key: licenseKey,
+      p_plan: plan,
+    });
+
+    if (error || !data) {
+      return {
+        ok: false,
+        error:
+          'Ação bloqueada pelo servidor: crie licenças apenas via RPC administrativo autenticado ou webhook backend (service_role).',
+      };
+    }
+
+    const row = (Array.isArray(data) ? data[0] : data) as LicenseRecordRow;
     return {
       ok: true,
       row: {
-        ...(data as LicenseRecordRow),
-        plan,
+        ...row,
+        plan: row.plan === 'plus' || plan === 'plus' ? 'plus' : 'basic',
+        phone_device_id: row.phone_device_id ?? null,
+        tablet_device_id: row.tablet_device_id ?? null,
+        desktop_device_id: row.desktop_device_id ?? null,
       },
     };
-  } catch (err) {
+  } catch {
     return {
       ok: false,
-      error: err instanceof Error ? err.message : 'Erro ao criar licença no Supabase.',
+      error: 'Não foi possível contactar o serviço administrativo de licenças no servidor.',
     };
   }
 }
 
 /**
- * Admin PIN 2026 helper: lists recently created online licenses with their 3 device slot statuses.
+ * Server-verified admin helper: requires an authenticated Supabase session and delegates
+ * listing strictly to a privileged server-side RPC (`admin_list_licenses`).
+ * Never exposes `public.licenses` directly to unauthenticated browser clients.
  */
 export async function listOnlineLicensesFromSupabase(
   limit = 40
 ): Promise<{ ok: boolean; rows: LicenseRecordRow[]; error?: string }> {
   const supabase = getSupabaseClient();
+  const safeLimit = Math.min(100, Math.max(1, Math.round(limit)));
+
   try {
-    let query = await supabase
-      .from('licenses')
-      .select('*')
-      .order('created_at', { ascending: false })
-      .limit(limit);
-
-    // Fallback if table has no `created_at` column
-    if (query.error && /column|created_at/i.test(query.error.message || '')) {
-      query = await supabase.from('licenses').select('*').limit(limit);
+    const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+    if (sessionError || !sessionData?.session?.user) {
+      return {
+        ok: false,
+        rows: [],
+        error:
+          'Sessão administrativa autenticada obrigatória para consultar licenças no servidor.',
+      };
     }
 
-    if (query.error) {
-      return { ok: false, rows: [], error: query.error.message };
+    const { data, error } = await supabase.rpc('admin_list_licenses', {
+      p_limit: safeLimit,
+    });
+
+    if (error) {
+      return {
+        ok: false,
+        rows: [],
+        error:
+          'Acesso negado pelo servidor: a listagem administrativa requer RPC `admin_list_licenses` com validação de permissão.',
+      };
     }
 
-    const rows = ((query.data ?? []) as LicenseRecordRow[]).map((r) => ({
-      ...r,
-      plan: (r.plan === 'plus' || r.license_key?.startsWith('RVX-PLS')
-        ? 'plus'
-        : 'basic') as OnlineLicensePlan,
-      phone_device_id: r.phone_device_id ?? null,
-      tablet_device_id: r.tablet_device_id ?? null,
-      desktop_device_id: r.desktop_device_id ?? null,
-    }));
+    const rows = ((Array.isArray(data) ? data : []) as Array<
+      LicenseRecordRow & { tier?: string | null }
+    >).map((r) => {
+      const dbPlan = String(r.plan ?? r.tier ?? '')
+        .trim()
+        .toLowerCase();
+      const resolvedPlan: OnlineLicensePlan =
+        dbPlan === 'plus'
+          ? 'plus'
+          : dbPlan === 'basic'
+            ? 'basic'
+            : r.license_key?.startsWith('RVX-PLS')
+              ? 'plus'
+              : 'basic';
+      return {
+        ...r,
+        plan: resolvedPlan,
+        phone_device_id: r.phone_device_id ?? null,
+        tablet_device_id: r.tablet_device_id ?? null,
+        desktop_device_id: r.desktop_device_id ?? null,
+      };
+    });
 
     return { ok: true, rows };
-  } catch (err) {
+  } catch {
     return {
       ok: false,
       rows: [],
-      error: err instanceof Error ? err.message : 'Erro ao listar licenças.',
+      error: 'Erro ao consultar licenças administrativas no servidor.',
+    };
+  }
+}
+
+/**
+ * Verifies administrative privileges directly against the Supabase server (JWT + privileged RPC).
+ * Never trusts client-side flags, localStorage, or local IndexedDB state to unlock admin UI.
+ */
+export async function verifyServerAdminAccess(): Promise<{
+  ok: boolean;
+  email?: string;
+  error?: string;
+}> {
+  const supabase = getSupabaseClient();
+  try {
+    const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+    const user = sessionData?.session?.user;
+    if (sessionError || !user) {
+      return {
+        ok: false,
+        error:
+          'Entre com uma conta administradora autenticada no Supabase para acessar o painel administrativo.',
+      };
+    }
+
+    const { error: rpcError } = await supabase.rpc('admin_list_licenses', {
+      p_limit: 1,
+    });
+    if (rpcError) {
+      return {
+        ok: false,
+        error:
+          'Acesso negado pelo servidor: esta conta não possui permissão administrativa autorizada no Supabase.',
+      };
+    }
+
+    return {
+      ok: true,
+      email: user.email ?? undefined,
+    };
+  } catch {
+    return {
+      ok: false,
+      error: 'Não foi possível verificar a autorização administrativa no servidor.',
     };
   }
 }

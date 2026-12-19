@@ -89,8 +89,11 @@ import {
   computeSha256Hex,
   extractSafeTitle,
   sanitizeFileName,
+  validateBackupJsonMeta,
+  validatePdfExtension,
   validatePdfFileSize,
   validatePdfMagicBytes,
+  validatePdfMimeType,
 } from './utils/security';
 import { calculateProgressPercent } from './utils/libraryFilters';
 import { isConsentValid, type AppConsentRecord } from './utils/consentPolicy';
@@ -894,7 +897,19 @@ export default function App() {
       for (const file of files) {
         const safeName = sanitizeFileName(file.name);
 
-        // 1. Validate configurable file size ceiling before reading full bytes
+        // 1. Validate extension, declared MIME type, and configurable file size ceiling before reading bytes
+        const extCheck = validatePdfExtension(file.name);
+        if (!extCheck.valid) {
+          rejectionReasons.push(`${safeName}: ${extCheck.reason}`);
+          continue;
+        }
+
+        const mimeCheck = validatePdfMimeType(file.type);
+        if (!mimeCheck.valid) {
+          rejectionReasons.push(`${safeName}: ${mimeCheck.reason}`);
+          continue;
+        }
+
         const sizeCheck = validatePdfFileSize(file.size, preferences.maxPdfSizeMb);
         if (!sizeCheck.valid) {
           rejectionReasons.push(`${safeName}: ${sizeCheck.reason}`);
@@ -1172,10 +1187,16 @@ export default function App() {
 
   const handleImportBackupFile = useCallback(
     async (file: File): Promise<{ ok: boolean; message: string }> => {
-      if (file.size > MAX_BACKUP_FILE_BYTES) {
+      const metaCheck = validateBackupJsonMeta({
+        fileName: file.name,
+        mimeType: file.type,
+        sizeBytes: file.size,
+        maxBytes: MAX_BACKUP_FILE_BYTES,
+      });
+      if (!metaCheck.valid) {
         return {
           ok: false,
-          message: 'O arquivo escolhido é grande demais para uma cópia de segurança (máx. 5 MB).',
+          message: metaCheck.reason ?? 'Arquivo de cópia de segurança inválido.',
         };
       }
 

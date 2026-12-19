@@ -11,6 +11,7 @@ import { BottomSheet } from './BottomSheet';
 import { RobVoxLogo } from './RobVoxLogo';
 import { useI18n } from '../contexts/I18nContext';
 import { buildOfficialAppOpenTarget } from '../services/nativeAppDetectionService';
+import { sanitizeAppNavigationUrl } from '../utils/security';
 
 interface OfficialAppInstalledModalProps {
   open: boolean;
@@ -32,7 +33,9 @@ export function OfficialAppInstalledModal({
       setPreviewNotice(t('officialAppSimLaunchNote'));
       return;
     }
-    window.location.href = target.url;
+    const safeTargetUrl = sanitizeAppNavigationUrl(target.url);
+    if (!safeTargetUrl) return;
+    window.location.href = safeTargetUrl;
   };
 
   return (

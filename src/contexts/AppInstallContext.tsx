@@ -333,7 +333,8 @@ export function AppInstallProvider({
   const devicePlatformSlot = useMemo<DevicePlatformSlot>(() => detectCurrentDevicePlatformSlot(), []);
   const serialNumber = deviceIdentity?.serialNumber ?? '';
   const realPlan: CommercialPlanId = PLAN_CONFIG.defaultUserPlan;
-  const ownerModeActive = Boolean(ownerAuthRecord?.ownerModeEnabled);
+  const ownerModeActive =
+    PLAN_CONFIG.allowLocalOwnerSetup && Boolean(ownerAuthRecord?.ownerModeEnabled);
   const isBetaActive = useMemo(
     () => (serialNumber ? isBetaAccessActive(betaAccess, serialNumber) : false),
     [betaAccess, serialNumber]
@@ -639,6 +640,7 @@ export function AppInstallProvider({
   }, []);
 
   const openOwnerModal = useCallback(() => {
+    if (!PLAN_CONFIG.allowLocalOwnerSetup) return;
     setOwnerModalOpen(true);
   }, []);
 
@@ -1197,9 +1199,15 @@ export function AppInstallProvider({
     [activePlan, persistMonthlyUsage]
   );
 
-  // Owner Auth handlers (strictly PBKDF2 + encrypted vault)
+  // Owner Auth handlers (strictly PBKDF2 + encrypted vault, DEV-only — disabled in production)
   const handleSetupOwnerPassword = useCallback(
     async (pwd: string): Promise<{ ok: boolean; error?: string }> => {
+      if (!PLAN_CONFIG.allowLocalOwnerSetup) {
+        return {
+          ok: false,
+          error: 'O Modo Proprietário local está desativado em produção.',
+        };
+      }
       try {
         const record = await createOwnerAuthRecord(pwd);
         await saveOwnerAuthRecord(record);
@@ -1219,6 +1227,9 @@ export function AppInstallProvider({
     async (
       pwd: string
     ): Promise<{ ok: boolean; error?: string; lockedSeconds?: number }> => {
+      if (!PLAN_CONFIG.allowLocalOwnerSetup) {
+        return { ok: false, error: 'O Modo Proprietário local está desativado em produção.' };
+      }
       if (!ownerAuthRecord) {
         return { ok: false, error: 'Nenhuma senha configurada ainda.' };
       }
@@ -1262,7 +1273,7 @@ export function AppInstallProvider({
 
   const handleSelectSimulatedPlan = useCallback(
     async (simPlan: CommercialPlanId) => {
-      if (!ownerAuthRecord) return;
+      if (!PLAN_CONFIG.allowLocalOwnerSetup || !ownerAuthRecord) return;
       const next: OwnerAuthRecord = {
         ...ownerAuthRecord,
         ownerModeEnabled: true,
@@ -1289,6 +1300,9 @@ export function AppInstallProvider({
       currentPwd: string,
       newPwd: string
     ): Promise<{ ok: boolean; error?: string }> => {
+      if (!PLAN_CONFIG.allowLocalOwnerSetup) {
+        return { ok: false, error: 'O Modo Proprietário local está desativado em produção.' };
+      }
       if (!ownerAuthRecord) return { ok: false, error: 'Configuração não encontrada.' };
       const res = await updateOwnerPassword(currentPwd, newPwd, ownerAuthRecord);
       if (!res.ok || !res.updatedRecord) {
@@ -1669,9 +1683,9 @@ export function AppInstallProvider({
         onOpenSubscriberLogin={openSubscriberLoginModal}
       />
 
-      {/* Secret Owner Mode Modal (zero visible hints anywhere in UI) */}
+      {/* Secret Owner Mode Modal (DEV-only — never rendered/activatable in production) */}
       <OwnerAccessModal
-        open={ownerModalOpen}
+        open={ownerModalOpen && PLAN_CONFIG.allowLocalOwnerSetup}
         onClose={() => setOwnerModalOpen(false)}
         ownerAuthRecord={ownerAuthRecord}
         allowLocalSetup={PLAN_CONFIG.allowLocalOwnerSetup}

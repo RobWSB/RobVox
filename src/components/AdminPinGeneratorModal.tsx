@@ -1,12 +1,12 @@
 /**
  * RobVox — Aplicativo de Leitura e Narração
- * Autor, Programador e Proprietário: Robert Wagner Santos Barbosa
+ * Desenvolvedor: RWSB Ecossistema de Soluções Inteligentes
  * Produzido em: Dezembro de 2026
- * Copyright (c) 2026 Robert Wagner Santos Barbosa. Todos os direitos reservados.
+ * Copyright (c) 2026 RWSB Ecossistema de Soluções Inteligentes. Todos os direitos reservados.
  *
  * Secret Admin Mini-Generator (triggered by 7 consecutive taps on app version in Profile,
- * protected by PIN `2026`):
- * - Tab 1: "Licenças Online (3 Dispositivos)" -> generates & saves RVX-BAS-... / RVX-PLS-... in Supabase `licenses`
+ * protected by PBKDF2-SHA256 Owner credentials stored in the local encrypted vault — zero hardcoded PINs):
+ * - Tab 1: "Licenças Online (3 Dispositivos)" -> delegates to server-verified Supabase RPC (`admin_create_license`)
  * - Tab 2: "Códigos Beta Offline" -> generates RVX-B15-XXXX, RVX-B30-XXXX, RVX-VIP-XXXX, RVX-DEV-XXXX
  */
 
@@ -26,7 +26,6 @@ import {
 } from 'lucide-react';
 import { BottomSheet } from './BottomSheet';
 import {
-  ADMIN_GENERATOR_PIN,
   generateOfflineBetaCode,
   type LicenseRecordRow,
   type OfflineBetaKind,
@@ -35,7 +34,9 @@ import {
 import {
   createOnlineLicenseInSupabase,
   listOnlineLicensesFromSupabase,
+  verifyServerAdminAccess,
 } from '../services/licenseService';
+import { PLAN_CONFIG } from '../config/planConfig';
 
 interface AdminPinGeneratorModalProps {
   open: boolean;
@@ -57,9 +58,10 @@ export function AdminPinGeneratorModal({
   onClose,
   currentDeviceSerial,
 }: AdminPinGeneratorModalProps) {
-  const [pinInput, setPinInput] = useState('');
   const [unlocked, setUnlocked] = useState(false);
-  const [pinError, setPinError] = useState<string | null>(null);
+  const [adminEmail, setAdminEmail] = useState<string | null>(null);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [verifyingAuth, setVerifyingAuth] = useState(false);
   const [activeTab, setActiveTab] = useState<AdminTab>('online');
 
   // Online Licenses Tab state
@@ -70,21 +72,46 @@ export function AdminPinGeneratorModal({
   const [lastCreatedKey, setLastCreatedKey] = useState<string | null>(null);
   const [onlineError, setOnlineError] = useState<string | null>(null);
 
-  // Offline Beta Codes Tab state
+  // Offline Beta Codes Tab state (DEV-only alongside server admin auth)
+  const allowOfflineBetaTab = PLAN_CONFIG.allowLocalOwnerSetup;
   const [devTargetSerial, setDevTargetSerial] = useState(currentDeviceSerial);
   const [generatedOfflineCodes, setGeneratedOfflineCodes] = useState<GeneratedOfflineItem[]>([]);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
 
+  const verifyAdminSession = useCallback(async () => {
+    setVerifyingAuth(true);
+    setAuthError(null);
+    try {
+      const check = await verifyServerAdminAccess();
+      if (!check.ok) {
+        setUnlocked(false);
+        setAdminEmail(null);
+        setAuthError(
+          check.error ||
+            'Acesso administrativo bloqueado pelo servidor. Entre com uma conta administradora autorizada.'
+        );
+        return;
+      }
+      setAdminEmail(check.email ?? null);
+      setUnlocked(true);
+    } finally {
+      setVerifyingAuth(false);
+    }
+  }, []);
+
   useEffect(() => {
     if (!open) {
-      setPinInput('');
-      setPinError(null);
+      setAuthError(null);
       setUnlocked(false);
+      setAdminEmail(null);
       setOnlineError(null);
-    } else {
-      setDevTargetSerial(currentDeviceSerial);
+      setActiveTab('online');
+      return;
     }
-  }, [open, currentDeviceSerial]);
+
+    setDevTargetSerial(currentDeviceSerial);
+    void verifyAdminSession();
+  }, [open, currentDeviceSerial, verifyAdminSession]);
 
   const loadLicenses = useCallback(async () => {
     setLoadingOnlineList(true);
@@ -116,17 +143,6 @@ export function AdminPinGeneratorModal({
     }
   };
 
-  const handleUnlockPin = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (pinInput.trim() === ADMIN_GENERATOR_PIN) {
-      setUnlocked(true);
-      setPinError(null);
-      setPinInput('');
-    } else {
-      setPinError('PIN incorreto. Tente novamente.');
-    }
-  };
-
   const handleGenerateOnlineLicense = async () => {
     setCreatingOnline(true);
     setOnlineError(null);
@@ -141,6 +157,7 @@ export function AdminPinGeneratorModal({
   };
 
   const handleGenerateOffline = (kind: OfflineBetaKind) => {
+    if (!allowOfflineBetaTab) return;
     const labelMap: Record<OfflineBetaKind, string> = {
       '15d': 'Beta 15 dias (Plus)',
       '30d': 'Beta 30 dias (Plus)',
@@ -165,92 +182,90 @@ export function AdminPinGeneratorModal({
       open={open}
       onClose={onClose}
       title="Gerador Admin RobVox"
-      subtitle={unlocked ? 'Licenças Online (3 Dispositivos) & Códigos Beta Offline' : 'Acesso restrito por PIN'}
+      subtitle={
+        unlocked
+          ? adminEmail
+            ? `Sessão admin verificada no servidor (${adminEmail})`
+            : 'Sessão administrativa verificada no servidor'
+          : 'Acesso restrito a administradores autenticados no servidor'
+      }
       maxWidthClass="md:max-w-xl"
       zIndexClass="z-[86]"
     >
       <div className="space-y-4" data-testid="admin-pin-generator-modal">
         {!unlocked ? (
-          <form onSubmit={handleUnlockPin} className="space-y-3.5" data-testid="admin-pin-form">
+          <div className="space-y-3.5" data-testid="admin-pin-form">
             <div className="p-4 rounded-2xl bg-rv-surface border border-rv-border flex items-start gap-3">
               <span className="w-10 h-10 rounded-xl bg-rv-accent-soft text-rv-accent flex items-center justify-center shrink-0">
                 <Lock className="w-5 h-5" aria-hidden="true" />
               </span>
               <div className="space-y-1">
-                <p className="text-sm font-semibold text-rv-text">Digite o PIN Administrativo</p>
+                <p className="text-sm font-semibold text-rv-text">
+                  Verificação Administrativa no Servidor
+                </p>
                 <p className="text-xs text-rv-muted leading-relaxed">
-                  Painel reservado para geração de licenças de 3 dispositivos no Supabase e códigos Beta offline.
+                  {verifyingAuth
+                    ? 'Validando sessão e permissões administrativas no Supabase...'
+                    : 'Este painel exige uma sessão autenticada no Supabase com permissão administrativa validada diretamente pelo servidor (RPC). Nenhuma flag local libera este acesso.'}
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
-              <input
-                type="password"
-                inputMode="numeric"
-                autoComplete="off"
-                value={pinInput}
-                onChange={(e) => {
-                  setPinInput(e.target.value);
-                  setPinError(null);
-                }}
-                placeholder="PIN (4 dígitos)"
-                data-testid="admin-pin-input"
-                className="flex-1 min-h-[46px] px-4 rounded-2xl bg-rv-surface border border-rv-border text-sm font-mono tracking-widest text-rv-text placeholder:text-rv-muted focus:border-rv-accent focus:outline-none"
-              />
-              <button
-                type="submit"
-                data-testid="admin-pin-submit"
-                className="min-h-[46px] px-5 rounded-2xl rv-brand-cta text-sm font-semibold active:scale-95 transition-transform cursor-pointer"
-              >
-                Entrar
-              </button>
-            </div>
-
-            {pinError && (
-              <p role="alert" data-testid="admin-pin-error" className="text-xs text-rv-danger font-medium">
-                {pinError}
+            {authError && (
+              <p role="alert" data-testid="admin-pin-error" className="text-xs text-rv-danger font-medium leading-relaxed">
+                {authError}
               </p>
             )}
-          </form>
+
+            <button
+              type="button"
+              disabled={verifyingAuth}
+              onClick={() => void verifyAdminSession()}
+              data-testid="admin-pin-submit"
+              className="w-full min-h-[46px] px-5 rounded-2xl rv-brand-cta text-sm font-semibold active:scale-95 transition-transform cursor-pointer disabled:opacity-50"
+            >
+              {verifyingAuth ? 'Verificando no servidor...' : 'Revalidar sessão administrativa'}
+            </button>
+          </div>
         ) : (
           <div className="space-y-4" data-testid="admin-generator-unlocked">
-            {/* Two Required Tabs */}
-            <div
-              role="tablist"
-              className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-rv-surface border border-rv-border"
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'online'}
-                data-testid="admin-tab-online"
-                onClick={() => setActiveTab('online')}
-                className={`min-h-[42px] px-3 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
-                  activeTab === 'online'
-                    ? 'rv-brand-cta'
-                    : 'text-rv-muted hover:text-rv-text'
-                }`}
+            {allowOfflineBetaTab && (
+              <div
+                role="tablist"
+                className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-rv-surface border border-rv-border"
               >
-                Licenças Online (3 Dispositivos)
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'offline'}
-                data-testid="admin-tab-offline"
-                onClick={() => setActiveTab('offline')}
-                className={`min-h-[42px] px-3 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
-                  activeTab === 'offline'
-                    ? 'rv-brand-cta'
-                    : 'text-rv-muted hover:text-rv-text'
-                }`}
-              >
-                Códigos Beta Offline
-              </button>
-            </div>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'online'}
+                  data-testid="admin-tab-online"
+                  onClick={() => setActiveTab('online')}
+                  className={`min-h-[42px] px-3 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                    activeTab === 'online'
+                      ? 'rv-brand-cta'
+                      : 'text-rv-muted hover:text-rv-text'
+                  }`}
+                >
+                  Licenças Online (3 Dispositivos)
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'offline'}
+                  data-testid="admin-tab-offline"
+                  onClick={() => setActiveTab('offline')}
+                  className={`min-h-[42px] px-3 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                    activeTab === 'offline'
+                      ? 'rv-brand-cta'
+                      : 'text-rv-muted hover:text-rv-text'
+                  }`}
+                >
+                  Códigos Beta Offline
+                </button>
+              </div>
+            )}
 
-            {activeTab === 'online' ? (
+            {activeTab === 'online' || !allowOfflineBetaTab ? (
               <div className="space-y-4" data-testid="admin-online-panel">
                 <div className="p-4 rounded-2xl bg-rv-surface border border-rv-border space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
