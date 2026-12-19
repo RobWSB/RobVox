@@ -12,6 +12,7 @@ import {
   Crown,
   Laptop,
   LifeBuoy,
+  LogOut,
   Mail,
   Pencil,
   RefreshCw,
@@ -26,6 +27,7 @@ import { RobVoxLogo } from './RobVoxLogo';
 import { DEVELOPER_IDENTITY } from '../utils/appAuthorship';
 import { AdminPinGeneratorModal } from './AdminPinGeneratorModal';
 import { useAppInstall } from '../contexts/AppInstallContext';
+import { useAppLicense } from '../contexts/LicenseContext';
 import { useI18n } from '../contexts/I18nContext';
 import {
   buildLicenseSlotsViewModel,
@@ -61,9 +63,15 @@ export function ProfileModal({
     openPlusLimitModal,
     refreshOnlineLicenseStatus,
   } = useAppInstall();
+  const {
+    userEmail: authEmail,
+    tier: licenseTier,
+    signOutAccount,
+  } = useAppLicense();
 
   const [copiedSerial, setCopiedSerial] = useState(false);
   const [refreshingSlots, setRefreshingSlots] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
 
   // Secret 7-tap version trigger for PIN 2026 Admin Generator
   const [adminGeneratorOpen, setAdminGeneratorOpen] = useState(false);
@@ -117,15 +125,21 @@ export function ProfileModal({
     setRefreshingSlots(false);
   };
 
-  const planHeading = onlineLicense
-    ? onlineLicense.plan === 'plus'
+  const resolvedDisplayTier =
+    licenseTier === 'plus' || activePlan === 'plus' || onlineLicense?.plan === 'plus'
+      ? 'plus'
+      : licenseTier === 'basic' || activePlan === 'basic' || onlineLicense?.plan === 'basic'
+        ? 'basic'
+        : 'free';
+
+  const planHeading =
+    resolvedDisplayTier === 'plus'
       ? `${t('planPlusName')} • Licença Perpétua (3 Dispositivos)`
-      : `${t('planBasicName')} • Licença Perpétua (1 Dispositivo)`
-    : activePlan === 'plus'
-      ? `${t('planPlusName')} • Licença Perpétua (3 Dispositivos)`
-      : activePlan === 'basic'
+      : resolvedDisplayTier === 'basic'
         ? `${t('planBasicName')} • Licença Perpétua (1 Dispositivo)`
-        : t('profileFreeNoRegBadge');
+        : authEmail
+          ? 'Plano Free • Conta autenticada'
+          : t('profileFreeNoRegBadge');
 
   const slotItems = buildLicenseSlotsViewModel(
     onlineLicense?.slots,
@@ -154,13 +168,13 @@ export function ProfileModal({
               />
               <div className="min-w-0 flex-1 space-y-1">
                 <p className="text-base font-bold text-white truncate">
-                  {userRegistration ? userRegistration.fullName : 'RobVox'}
+                  {authEmail ?? (userRegistration ? userRegistration.fullName : 'RobVox')}
                 </p>
                 <p
                   data-testid="profile-plan-badge"
                   className="text-xs font-semibold text-[#38BDF8] inline-flex items-center gap-1.5"
                 >
-                  {activePlan !== 'free' ? (
+                  {resolvedDisplayTier !== 'free' ? (
                     <Crown className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                   ) : (
                     <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -324,17 +338,40 @@ export function ProfileModal({
 
             <button
               type="button"
-              onClick={() => openSubscriberLoginModal()}
+              onClick={() => {
+                onClose();
+                openSubscriberLoginModal();
+              }}
               data-testid="profile-subscriber-login-btn"
               className="w-full min-h-[48px] px-4 rounded-2xl bg-rv-surface border border-rv-border hover:bg-rv-hover flex items-center justify-between gap-3 text-left active:scale-[0.99] transition-transform cursor-pointer"
             >
               <span className="inline-flex items-center gap-3 min-w-0">
                 <Mail className="w-4 h-4 text-rv-accent shrink-0" aria-hidden="true" />
                 <span className="text-xs font-semibold text-rv-text truncate">
-                  {t('subscriberLoginLinkBtn')}
+                  {authEmail ? `Conta: ${authEmail}` : 'Entrar ou criar conta (E-mail e senha)'}
                 </span>
               </span>
             </button>
+
+            {authEmail && (
+              <button
+                type="button"
+                disabled={signingOut}
+                onClick={() => {
+                  setSigningOut(true);
+                  void signOutAccount().finally(() => setSigningOut(false));
+                }}
+                data-testid="profile-signout-btn"
+                className="w-full min-h-[44px] px-4 rounded-2xl bg-rv-surface border border-rv-border hover:bg-rv-hover flex items-center justify-between gap-3 text-left active:scale-[0.99] transition-transform cursor-pointer disabled:opacity-60"
+              >
+                <span className="inline-flex items-center gap-3 min-w-0">
+                  <LogOut className="w-4 h-4 text-rv-muted shrink-0" aria-hidden="true" />
+                  <span className="text-xs font-semibold text-rv-text truncate">
+                    {signingOut ? 'Saindo...' : 'Sair da conta'}
+                  </span>
+                </span>
+              </button>
+            )}
 
             <button
               type="button"

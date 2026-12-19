@@ -5,7 +5,7 @@
  * Copyright (c) 2026 RWSB Ecossistema de Soluções Inteligentes. Todos os direitos reservados.
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ArrowUpRight,
   Check,
@@ -39,6 +39,7 @@ import {
   type DistributionChannel,
 } from '../config/distributionConfig';
 import { getSupabaseClient } from '../services/supabaseClient';
+import { obterLicencaAtual } from '../authService.js';
 import {
   startLicensePurchase,
   type LicensePurchaseResult,
@@ -84,6 +85,26 @@ export function PlusLimitModal({
   const [purchasingTier, setPurchasingTier] = useState<PurchaseTier | null>(null);
   const [purchaseNotice, setPurchaseNotice] = useState<LicensePurchaseResult | null>(null);
   const [legalModalKind, setLegalModalKind] = useState<LegalDocumentKind | null>(null);
+  const [supabaseTier, setSupabaseTier] = useState<CommercialPlanId>('free');
+
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    void obterLicencaAtual().then((licenca) => {
+      if (!active) return;
+      setSupabaseTier(licenca.tier);
+    });
+    return () => {
+      active = false;
+    };
+  }, [open]);
+
+  const effectiveActivePlan: CommercialPlanId =
+    activePlan === 'plus' || supabaseTier === 'plus'
+      ? 'plus'
+      : activePlan === 'basic' || supabaseTier === 'basic'
+        ? 'basic'
+        : 'free';
 
   const handleStartPurchase = async (tier: PurchaseTier) => {
     if (purchasingTier) return;
@@ -113,7 +134,7 @@ export function PlusLimitModal({
   const featureBanner =
     customBannerText ?? (highlightedFeature ? t(FEATURE_REASON_KEY[highlightedFeature]) : null);
   const allowExternalWebFlows = shouldAllowExternalWebCheckout(distributionChannel);
-  const basicUpgradeOffer = getAvailableUpgradeOffer(activePlan);
+  const basicUpgradeOffer = getAvailableUpgradeOffer(effectiveActivePlan);
 
   const freePlan = PERPETUAL_PLANS.free;
   const basicPlan = PERPETUAL_PLANS.basic;

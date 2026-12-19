@@ -1,13 +1,15 @@
-import { useEffect, useState } from 'react';
-import { getSupabaseClient } from '../services/supabaseClient';
+import { useCallback, useEffect, useState } from 'react';
 import { hasFeature, type FeatureKey, type LicenseTier } from '../config/features';
-
-const CACHE_KEY = 'robvox_license_cache';
+import {
+  LICENSE_CACHE_KEY,
+  obterLicencaAtual,
+  type LicenseSnapshot,
+} from '../authService.js';
 
 export function useLicense(userId: string | null) {
   const [tier, setTier] = useState<LicenseTier>(() => {
     try {
-      const cached = localStorage.getItem(CACHE_KEY);
+      const cached = localStorage.getItem(LICENSE_CACHE_KEY);
       if (cached) {
         const parsed = JSON.parse(cached) as { userId: string; tier: LicenseTier };
         if (parsed.userId === userId) return parsed.tier;
@@ -18,34 +20,47 @@ export function useLicense(userId: string | null) {
     return 'free';
   });
 
+  const [snapshot, setSnapshot] = useState<LicenseSnapshot>({
+    tier: 'free',
+    status: 'inactive',
+    email: null,
+    upgraded_at: null,
+  });
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
+  const refresh = useCallback(async () => {
     if (!userId) {
       setTier('free');
+      setSnapshot({ tier: 'free', status: 'inactive', email: null, upgraded_at: null });
       setLoading(false);
       return;
     }
 
+    setLoading(true);
+    const licenca = await obterLicencaAtual();
+    setTier(licenca.tier);
+    setSnapshot(licenca);
+    setLoading(false);
+  }, [userId]);
+
+  useEffect(() => {
     let cancelled = false;
 
-    async function fetchLicense() {
-      const supabase = getSupabaseClient();
-      const { data, error } = await supabase
-        .from('user_licenses')
-        .select('tier')
-        .eq('user_id', userId)
-        .single();
-
-      if (!cancelled && !error && data?.tier) {
-        const nextTier = data.tier as LicenseTier;
-        setTier(nextTier);
-        localStorage.setItem(CACHE_KEY, JSON.stringify({ userId, tier: nextTier }));
-      }
-      if (!cancelled) setLoading(false);
+    if (!userId) {
+      setTier('free');
+      setSnapshot({ tier: 'free', status: 'inactive', email: null, upgraded_at: null });
+      setLoading(false);
+      return;
     }
 
-    fetchLicense();
+    setLoading(true);
+    void obterLicencaAtual().then((licenca) => {
+      if (cancelled) return;
+      setTier(licenca.tier);
+      setSnapshot(licenca);
+      setLoading(false);
+    });
+
     return () => {
       cancelled = true;
     };
@@ -53,7 +68,11 @@ export function useLicense(userId: string | null) {
 
   return {
     tier,
+    status: snapshot.status,
+    email: snapshot.email,
+    upgradedAt: snapshot.upgraded_at ?? null,
     loading,
+    refresh,
     canUse: (feature: FeatureKey) => hasFeature(tier, feature),
     isPlus: tier === 'plus',
     isBasicOrAbove: tier === 'basic' || tier === 'plus',

@@ -7,19 +7,24 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { getSupabaseClient } from '../services/supabaseClient';
-import { useLicense } from '../hooks/useLicense';
+import { supabase } from '../supabaseClient.js';
+import { obterLicencaAtual, sair, type LicenseSnapshot } from '../authService.js';
 import { hasFeature, type FeatureKey, type LicenseTier } from '../config/features';
 import { FeatureUpgradeModal } from '../components/FeatureUpgradeModal';
 import { useAppInstall } from './AppInstallContext';
 
 interface LicenseContextValue {
   userId: string | null;
+  userEmail: string | null;
+  licenseStatus: string;
+  upgradedAt: string | null;
   tier: LicenseTier;
   loading: boolean;
   canUse: (feature: FeatureKey) => boolean;
   isPlus: boolean;
   isBasicOrAbove: boolean;
+  refreshLicense: () => Promise<LicenseSnapshot>;
+  signOutAccount: () => Promise<void>;
   requestUpgrade: (feature: FeatureKey) => void;
 }
 
@@ -43,35 +48,90 @@ const LicenseContext = createContext<LicenseContextValue | null>(null);
 export function LicenseProvider({ children }: { children: ReactNode }) {
   const { activePlan, ownerModeActive, openPlusLimitModal } = useAppInstall();
   const [userId, setUserId] = useState<string | null>(null);
+  const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [supabaseLicense, setSupabaseLicense] = useState<LicenseSnapshot>({
+    tier: 'free',
+    status: 'inactive',
+    email: null,
+    upgraded_at: null,
+  });
+  const [loading, setLoading] = useState(true);
   const [upgradeFeature, setUpgradeFeature] = useState<FeatureKey | null>(null);
 
+  const syncCurrentLicense = useCallback(async (): Promise<LicenseSnapshot> => {
+    setLoading(true);
+    try {
+      const { data } = await supabase.auth.getUser();
+      const user = data?.user ?? null;
+      setUserId(user?.id ?? null);
+      const licenca = await obterLicencaAtual();
+      setSupabaseLicense(licenca);
+      setUserEmail(licenca.email ?? user?.email ?? null);
+      return licenca;
+    } catch {
+      const fallback: LicenseSnapshot = {
+        tier: 'free',
+        status: 'inactive',
+        email: null,
+        upgraded_at: null,
+      };
+      setUserId(null);
+      setUserEmail(null);
+      setSupabaseLicense(fallback);
+      return fallback;
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  // Verifica sessão ativa e aplica permissões do tier (`free`, `basic`, `plus`) ao abrir o app
   useEffect(() => {
     let active = true;
-    const supabase = getSupabaseClient();
 
-    void supabase.auth
-      .getSession()
-      .then(({ data }) => {
-        if (!active) return;
-        setUserId(data.session?.user?.id ?? null);
-      })
-      .catch(() => {
-        if (active) setUserId(null);
-      });
+    void syncCurrentLicense();
 
     const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!active) return;
-      setUserId(session?.user?.id ?? null);
+      const nextUserId = session?.user?.id ?? null;
+      setUserId(nextUserId);
+      setUserEmail(session?.user?.email ?? null);
+      if (!nextUserId) {
+        setSupabaseLicense({
+          tier: 'free',
+          status: 'inactive',
+          email: null,
+          upgraded_at: null,
+        });
+        setLoading(false);
+        return;
+      }
+      void obterLicencaAtual().then((licenca) => {
+        if (!active) return;
+        setSupabaseLicense(licenca);
+        setUserEmail(licenca.email ?? session?.user?.email ?? null);
+        setLoading(false);
+      });
     });
 
     return () => {
       active = false;
       authListener?.subscription?.unsubscribe();
     };
+  }, [syncCurrentLicense]);
+
+  const signOutAccount = useCallback(async () => {
+    await sair();
+    setUserId(null);
+    setUserEmail(null);
+    setSupabaseLicense({
+      tier: 'free',
+      status: 'inactive',
+      email: null,
+      upgraded_at: null,
+    });
   }, []);
 
-  const license = useLicense(userId);
-  const effectiveTier = resolveEffectiveTier(license.tier, activePlan, ownerModeActive);
+  const effectiveTier = resolveEffectiveTier(supabaseLicense.tier, activePlan, ownerModeActive);
 
   const canUse = useCallback(
     (feature: FeatureKey) => hasFeature(effectiveTier, feature),
@@ -85,14 +145,30 @@ export function LicenseProvider({ children }: { children: ReactNode }) {
   const value = useMemo<LicenseContextValue>(
     () => ({
       userId,
+      userEmail,
+      licenseStatus: supabaseLicense.status,
+      upgradedAt: supabaseLicense.upgraded_at ?? null,
       tier: effectiveTier,
-      loading: license.loading,
+      loading,
       canUse,
       isPlus: effectiveTier === 'plus',
       isBasicOrAbove: effectiveTier === 'basic' || effectiveTier === 'plus',
+      refreshLicense: syncCurrentLicense,
+      signOutAccount,
       requestUpgrade,
     }),
-    [canUse, effectiveTier, license.loading, requestUpgrade, userId]
+    [
+      canUse,
+      effectiveTier,
+      loading,
+      requestUpgrade,
+      signOutAccount,
+      supabaseLicense.status,
+      supabaseLicense.upgraded_at,
+      syncCurrentLicense,
+      userEmail,
+      userId,
+    ]
   );
 
   return (
