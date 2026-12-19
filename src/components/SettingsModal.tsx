@@ -31,6 +31,7 @@ import {
   Copy,
   Check,
   Mail,
+  Trash2,
 } from 'lucide-react';
 import { BottomSheet } from './BottomSheet';
 import { LegalDocumentModal } from './LegalDocumentModal';
@@ -41,7 +42,9 @@ import { PWAInstallButton } from './PWAInstallButton';
 import { RobVoxLogo } from './RobVoxLogo';
 import { useAboutModal } from '../contexts/AboutModalContext';
 import { PLAN_CONFIG } from '../config/planConfig';
+import { APP_VERSION } from '../config.js';
 import { useAppInstall } from '../contexts/AppInstallContext';
+import { useAppLicense } from '../contexts/LicenseContext';
 import { useI18n } from '../contexts/I18nContext';
 import { useTTS } from '../contexts/TTSContext';
 import { useTranslation } from '../contexts/TranslationContext';
@@ -156,6 +159,7 @@ export function SettingsModal({
     openPlusLimitModal,
     openOwnerModal,
   } = useAppInstall();
+  const { userId: authUserId, userEmail: authEmail, openDeleteAccountModal } = useAppLicense();
 
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
   const [openLegalKind, setOpenLegalKind] = useState<LegalDocumentKind | null>(null);
@@ -621,7 +625,7 @@ export function SettingsModal({
                 data-testid="settings-app-version-badge"
                 className="text-xs font-semibold text-rv-accent tabular-nums"
               >
-                v{PLAN_CONFIG.appVersion}
+                {APP_VERSION}
               </span>
             </div>
 
@@ -646,7 +650,7 @@ export function SettingsModal({
                 <div className="text-right space-y-0.5">
                   <p className="text-[11px] font-medium text-rv-muted">{t('editionVersionLabel')}</p>
                   <p className="text-xs font-semibold text-rv-text tabular-nums">
-                    RobVox v{PLAN_CONFIG.appVersion}
+                    RobVox {APP_VERSION}
                   </p>
                 </div>
               </div>
@@ -1371,6 +1375,20 @@ export function SettingsModal({
                 <ShieldCheck className="w-3.5 h-3.5 text-rv-accent" aria-hidden="true" />
                 <span>{t('settingsReadPrivacyBtn')}</span>
               </button>
+              {(authEmail || authUserId) && (
+                <button
+                  type="button"
+                  data-testid="settings-delete-account-btn"
+                  onClick={() => {
+                    onClose();
+                    openDeleteAccountModal();
+                  }}
+                  className="min-h-[40px] px-3.5 rounded-xl border border-rv-danger/35 bg-rv-danger-soft/75 hover:bg-rv-danger-soft text-xs font-semibold text-rv-danger inline-flex items-center gap-1.5 cursor-pointer active:scale-95 transition-transform"
+                >
+                  <Trash2 className="w-3.5 h-3.5 text-rv-danger" aria-hidden="true" />
+                  <span>Excluir minha conta</span>
+                </button>
+              )}
             </div>
           </section>
 
@@ -1654,7 +1672,7 @@ export function SettingsModal({
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0.5 pb-2 border-b border-white/10">
                 <dt className="text-[#9CA3AF] font-medium">{t('aboutFieldApp')}</dt>
                 <dd className="text-white font-semibold">
-                  {APP_AUTHORSHIP.appName} v{PLAN_CONFIG.appVersion} (
+                  {APP_AUTHORSHIP.appName} {APP_VERSION} (
                   {preferences.appEdition === 'full'
                     ? t('editionFullLabel')
                     : t('editionBasicLabel')}

@@ -5,6 +5,8 @@
  * Copyright (c) 2026 RWSB Ecossistema de Soluções Inteligentes. Todos os direitos reservados.
  */
 
+import { APP_VERSION_NUMBER } from '../config.js';
+
 export type CommercialPlanId = 'free' | 'basic' | 'plus';
 
 /**
@@ -79,7 +81,7 @@ export const PLAN_CONFIG = {
   /** Basic plan monthly translated pages */
   basicMonthlyTranslatedPages: 20,
   /** Current commercial app release version */
-  appVersion: '1.3.0',
+  appVersion: APP_VERSION_NUMBER,
 } as const;
 
 export const COMMERCIAL_PLAN_MATRIX: Record<CommercialPlanId, PlanCapabilities> = {

@@ -11,6 +11,7 @@
  */
 
 import { PLAN_CONFIG, type CommercialPlanId } from '../config/planConfig';
+import { APP_VERSION } from '../config.js';
 import type { DistributionChannel } from '../config/distributionConfig';
 import { SUPPORT_CONFIG } from '../config/supportConfig';
 import type { TechnicalDeviceProfile } from './deviceIdentity';
@@ -238,7 +239,7 @@ export async function captureAppScreenshot(): Promise<string | null> {
     ctx.fillStyle = '#38BDF8';
     ctx.font = '600 11px Inter, system-ui, sans-serif';
     ctx.textBaseline = 'middle';
-    ctx.fillText(`RobVox v${PLAN_CONFIG.appVersion} • Diagnóstico`, vw - 170, vh - 19);
+    ctx.fillText(`RobVox ${APP_VERSION} • Diagnóstico`, vw - 170, vh - 19);
 
     return canvas.toDataURL('image/jpeg', SUPPORT_CONFIG.screenshotQuality);
   } catch {

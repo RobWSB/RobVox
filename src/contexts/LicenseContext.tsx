@@ -9,27 +9,54 @@ import {
 } from 'react';
 import { supabase } from '../supabaseClient.js';
 import {
+  ativarCodigoSeriePlus,
+  derivarCodigoSeriePlus,
+  excluirMinhaConta,
+  formatarContadorDispositivos,
   lerLicencaDoCache,
+  listarMeusDispositivos,
   obterLicencaAtual,
+  obterOuGerarDeviceId,
+  obterResumoDispositivosPlus,
+  registrarDispositivoAtual,
+  removerDispositivoUsuario,
   sair,
+  type ActivatePlusSerialResult,
+  type DeviceRegistrationStatus,
+  type LicenseDeviceRecord,
   type LicenseSnapshot,
+  type PlusDevicesSummary,
 } from '../authService.js';
 import { hasFeature, type FeatureKey, type LicenseTier } from '../config/features';
 import { FeatureUpgradeModal } from '../components/FeatureUpgradeModal';
+import { DeleteAccountConfirmModal } from '../components/DeleteAccountConfirmModal';
 import { useAppInstall } from './AppInstallContext';
 
 interface LicenseContextValue {
   userId: string | null;
   userEmail: string | null;
+  deviceId: string;
   licenseStatus: string;
   upgradedAt: string | null;
+  plusSerialCode: string | null;
+  plusDevicesSummary: PlusDevicesSummary;
+  licenseDevices: LicenseDeviceRecord[];
+  deviceStatus: DeviceRegistrationStatus | null;
+  deviceSlotsLabel: string;
+  loadingDevices: boolean;
   tier: LicenseTier;
   loading: boolean;
   canUse: (feature: FeatureKey) => boolean;
   isPlus: boolean;
   isBasicOrAbove: boolean;
   refreshLicense: () => Promise<LicenseSnapshot>;
+  refreshMyDevices: () => Promise<LicenseDeviceRecord[]>;
+  registerDeviceNow: () => Promise<DeviceRegistrationStatus>;
+  removeUserDevice: (deviceRowId: string) => Promise<void>;
+  activatePlusSerial: (serialCode: string) => Promise<ActivatePlusSerialResult>;
   signOutAccount: () => Promise<void>;
+  deleteAccount: () => Promise<void>;
+  openDeleteAccountModal: () => void;
   requestUpgrade: (feature: FeatureKey) => void;
 }
 
@@ -52,6 +79,7 @@ const LicenseContext = createContext<LicenseContextValue | null>(null);
 
 export function LicenseProvider({ children }: { children: ReactNode }) {
   const { activePlan, ownerModeActive, openPlusLimitModal } = useAppInstall();
+  const deviceId = useMemo(() => obterOuGerarDeviceId(), []);
   const initialCache = useMemo(() => lerLicencaDoCache(), []);
   const [userId, setUserId] = useState<string | null>(null);
   const [userEmail, setUserEmail] = useState<string | null>(initialCache?.email ?? null);
@@ -61,11 +89,49 @@ export function LicenseProvider({ children }: { children: ReactNode }) {
       status: 'inactive',
       email: null,
       upgraded_at: null,
+      license_id: null,
+      serial_code: null,
+      active_devices: [],
+      max_devices: 1,
+      activated_via_serial: false,
       source: 'default',
     }
   );
   const [loading, setLoading] = useState(true);
+  const [licenseDevices, setLicenseDevices] = useState<LicenseDeviceRecord[]>([]);
+  const [deviceStatus, setDeviceStatus] = useState<DeviceRegistrationStatus | null>(null);
+  const [loadingDevices, setLoadingDevices] = useState(false);
   const [upgradeFeature, setUpgradeFeature] = useState<FeatureKey | null>(null);
+  const [deleteAccountModalOpen, setDeleteAccountModalOpen] = useState(false);
+
+  const refreshMyDevices = useCallback(async (): Promise<LicenseDeviceRecord[]> => {
+    setLoadingDevices(true);
+    try {
+      const devices = await listarMeusDispositivos();
+      setLicenseDevices(devices);
+      return devices;
+    } finally {
+      setLoadingDevices(false);
+    }
+  }, []);
+
+  const registerDeviceNow = useCallback(async (): Promise<DeviceRegistrationStatus> => {
+    const status = await registrarDispositivoAtual();
+    setDeviceStatus(status);
+    if (!status.offlineFallback) {
+      await refreshMyDevices();
+    }
+    return status;
+  }, [refreshMyDevices]);
+
+  const removeUserDevice = useCallback(
+    async (deviceRowId: string): Promise<void> => {
+      await removerDispositivoUsuario(deviceRowId);
+      setLicenseDevices((prev) => prev.filter((item) => item.id !== deviceRowId));
+      await refreshMyDevices();
+    },
+    [refreshMyDevices]
+  );
 
   const syncCurrentLicense = useCallback(async (): Promise<LicenseSnapshot> => {
     setLoading(true);
@@ -79,6 +145,14 @@ export function LicenseProvider({ children }: { children: ReactNode }) {
       const licenca = await obterLicencaAtual();
       setSupabaseLicense(licenca);
       setUserEmail(licenca.email ?? user?.email ?? null);
+
+      if (user?.id) {
+        void refreshMyDevices();
+      } else {
+        setLicenseDevices([]);
+        setDeviceStatus(null);
+      }
+
       return licenca;
     } catch {
       const cached = lerLicencaDoCache();
@@ -93,16 +167,23 @@ export function LicenseProvider({ children }: { children: ReactNode }) {
         status: 'inactive',
         email: null,
         upgraded_at: null,
+        license_id: null,
+        serial_code: null,
+        active_devices: [],
+        max_devices: 1,
+        activated_via_serial: false,
         source: 'default',
       };
       setUserId(null);
       setUserEmail(null);
+      setLicenseDevices([]);
+      setDeviceStatus(null);
       setSupabaseLicense(fallback);
       return fallback;
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [refreshMyDevices]);
 
   // Verifica sessão ativa e aplica permissões do tier (`free`, `basic`, `plus`) ao abrir o app
   // (inclusive offline via cache local) e revalida automaticamente ao voltar online
@@ -114,7 +195,11 @@ export function LicenseProvider({ children }: { children: ReactNode }) {
     const handleOnline = () => {
       if (active) void syncCurrentLicense();
     };
+    const handleLicenseUpdated = () => {
+      if (active) void syncCurrentLicense();
+    };
     window.addEventListener('online', handleOnline);
+    window.addEventListener('robvox:license-updated', handleLicenseUpdated);
 
     const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!active) return;
@@ -122,11 +207,25 @@ export function LicenseProvider({ children }: { children: ReactNode }) {
       setUserId(nextUserId);
       setUserEmail(session?.user?.email ?? null);
       if (!nextUserId) {
+        setLicenseDevices([]);
+        setDeviceStatus(null);
+        const cached = lerLicencaDoCache();
+        if (cached?.activated_via_serial && cached.tier === 'plus') {
+          setSupabaseLicense(cached);
+          setUserEmail(cached.email ?? null);
+          setLoading(false);
+          return;
+        }
         setSupabaseLicense({
           tier: 'free',
           status: 'inactive',
           email: null,
           upgraded_at: null,
+          license_id: null,
+          serial_code: null,
+          active_devices: [],
+          max_devices: 1,
+          activated_via_serial: false,
           source: 'default',
         });
         setLoading(false);
@@ -137,30 +236,132 @@ export function LicenseProvider({ children }: { children: ReactNode }) {
         setSupabaseLicense(licenca);
         setUserEmail(licenca.email ?? session?.user?.email ?? null);
         setLoading(false);
+        void refreshMyDevices();
       });
     });
 
     return () => {
       active = false;
       window.removeEventListener('online', handleOnline);
+      window.removeEventListener('robvox:license-updated', handleLicenseUpdated);
       authListener?.subscription?.unsubscribe();
     };
-  }, [syncCurrentLicense]);
+  }, [refreshMyDevices, syncCurrentLicense]);
+
+  const activatePlusSerial = useCallback(
+    async (serialCode: string): Promise<ActivatePlusSerialResult> => {
+      const result = await ativarCodigoSeriePlus(serialCode);
+      if (result.ok && result.licenca) {
+        setSupabaseLicense(result.licenca);
+        if (result.licenca.email) {
+          setUserEmail(result.licenca.email);
+        }
+      }
+      return result;
+    },
+    []
+  );
 
   const signOutAccount = useCallback(async () => {
     await sair();
     setUserId(null);
     setUserEmail(null);
+    setLicenseDevices([]);
+    setDeviceStatus(null);
     setSupabaseLicense({
       tier: 'free',
       status: 'inactive',
       email: null,
       upgraded_at: null,
+      license_id: null,
+      serial_code: null,
+      active_devices: [],
+      max_devices: 1,
+      activated_via_serial: false,
       source: 'default',
     });
   }, []);
 
+  const deleteAccount = useCallback(async () => {
+    await excluirMinhaConta();
+    setUserId(null);
+    setUserEmail(null);
+    setLicenseDevices([]);
+    setDeviceStatus(null);
+    setSupabaseLicense({
+      tier: 'free',
+      status: 'inactive',
+      email: null,
+      upgraded_at: null,
+      license_id: null,
+      serial_code: null,
+      active_devices: [],
+      max_devices: 1,
+      activated_via_serial: false,
+      source: 'default',
+    });
+  }, []);
+
+  const openDeleteAccountModal = useCallback(() => {
+    setDeleteAccountModalOpen(true);
+  }, []);
+
   const effectiveTier = resolveEffectiveTier(supabaseLicense.tier, activePlan, ownerModeActive);
+
+  const plusSerialCode = useMemo(() => {
+    if (effectiveTier !== 'plus') return null;
+    if (supabaseLicense.serial_code) return supabaseLicense.serial_code;
+    return derivarCodigoSeriePlus(
+      supabaseLicense.license_id ?? userId ?? userEmail ?? deviceId
+    );
+  }, [deviceId, effectiveTier, supabaseLicense.license_id, supabaseLicense.serial_code, userEmail, userId]);
+
+  const plusDevicesSummary = useMemo(() => {
+    const base = obterResumoDispositivosPlus(
+      effectiveTier === 'plus'
+        ? { ...supabaseLicense, tier: 'plus', status: 'active' }
+        : supabaseLicense,
+      deviceId
+    );
+    if (licenseDevices.length > 0 && effectiveTier === 'plus') {
+      const activeCount = Math.min(3, licenseDevices.length);
+      return {
+        ...base,
+        activeCount,
+        remainingSlots: Math.max(0, 3 - activeCount),
+        label: formatarContadorDispositivos('plus', activeCount, 3),
+      };
+    }
+    return base;
+  }, [deviceId, effectiveTier, licenseDevices.length, supabaseLicense]);
+
+  const deviceSlotsLabel = useMemo(() => {
+    const maxSlots =
+      deviceStatus?.max_slots && deviceStatus.max_slots > 0
+        ? deviceStatus.max_slots
+        : effectiveTier === 'plus'
+          ? 3
+          : 1;
+    const usedSlots =
+      licenseDevices.length > 0
+        ? licenseDevices.length
+        : typeof deviceStatus?.used_slots === 'number'
+          ? deviceStatus.used_slots
+          : effectiveTier === 'plus'
+            ? plusDevicesSummary.activeCount
+            : userId || userEmail
+              ? 1
+              : 0;
+    return formatarContadorDispositivos(effectiveTier, usedSlots, maxSlots);
+  }, [
+    deviceStatus?.max_slots,
+    deviceStatus?.used_slots,
+    effectiveTier,
+    licenseDevices.length,
+    plusDevicesSummary.activeCount,
+    userEmail,
+    userId,
+  ]);
 
   const canUse = useCallback(
     (feature: FeatureKey) => hasFeature(effectiveTier, feature),
@@ -175,21 +376,47 @@ export function LicenseProvider({ children }: { children: ReactNode }) {
     () => ({
       userId,
       userEmail,
+      deviceId,
       licenseStatus: supabaseLicense.status,
       upgradedAt: supabaseLicense.upgraded_at ?? null,
+      plusSerialCode,
+      plusDevicesSummary,
+      licenseDevices,
+      deviceStatus,
+      deviceSlotsLabel,
+      loadingDevices,
       tier: effectiveTier,
       loading,
       canUse,
       isPlus: effectiveTier === 'plus',
       isBasicOrAbove: effectiveTier === 'basic' || effectiveTier === 'plus',
       refreshLicense: syncCurrentLicense,
+      refreshMyDevices,
+      registerDeviceNow,
+      removeUserDevice,
+      activatePlusSerial,
       signOutAccount,
+      deleteAccount,
+      openDeleteAccountModal,
       requestUpgrade,
     }),
     [
+      activatePlusSerial,
       canUse,
+      deleteAccount,
+      deviceId,
+      deviceSlotsLabel,
+      deviceStatus,
       effectiveTier,
+      licenseDevices,
       loading,
+      loadingDevices,
+      openDeleteAccountModal,
+      plusDevicesSummary,
+      plusSerialCode,
+      refreshMyDevices,
+      registerDeviceNow,
+      removeUserDevice,
       requestUpgrade,
       signOutAccount,
       supabaseLicense.status,
@@ -209,6 +436,12 @@ export function LicenseProvider({ children }: { children: ReactNode }) {
         tier={effectiveTier}
         onClose={() => setUpgradeFeature(null)}
         onProceedToPlans={() => openPlusLimitModal()}
+      />
+      <DeleteAccountConfirmModal
+        open={deleteAccountModalOpen}
+        userEmail={userEmail}
+        onClose={() => setDeleteAccountModalOpen(false)}
+        onConfirmDelete={deleteAccount}
       />
     </LicenseContext.Provider>
   );

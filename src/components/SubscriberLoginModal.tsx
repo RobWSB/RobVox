@@ -3,21 +3,29 @@
  * Desenvolvedor: RWSB Ecossistema de Soluções Inteligentes
  * Copyright (c) 2026 RWSB Ecossistema de Soluções Inteligentes. Todos os direitos reservados.
  *
- * Modal de Autenticação (E-mail + Senha) e Reconhecimento de Licença Perpétua
- * integrado ao Supabase Auth e tabela `public.licenses`.
+ * Modal de Autenticação (E-mail + Senha), Tela de Confirmação de E-mail Pós-Cadastro
+ * e Reconhecimento de Licença Perpétua integrado ao Supabase Auth e tabela `public.licenses`.
  */
 
 import { useEffect, useState, type FormEvent } from 'react';
 import {
+  AlertTriangle,
   ArrowLeft,
   CheckCircle2,
   Crown,
   Eye,
   EyeOff,
+  Inbox,
   KeyRound,
+  Laptop,
   LogOut,
   Mail,
+  MailCheck,
+  RefreshCw,
   ShieldCheck,
+  Smartphone,
+  Tablet,
+  Trash2,
 } from 'lucide-react';
 import { BottomSheet } from './BottomSheet';
 import { useI18n } from '../contexts/I18nContext';
@@ -25,9 +33,16 @@ import { supabase } from '../supabaseClient.js';
 import {
   cadastrarComSenha,
   entrarComSenha,
+  formatarContadorDispositivos,
+  listarMeusDispositivos,
   obterLicencaAtual,
+  reenviarEmailConfirmacao,
+  registrarDispositivoAtual,
+  removerDispositivoUsuario,
   sair,
   solicitarRedefinicaoSenha,
+  type DeviceRegistrationStatus,
+  type LicenseDeviceRecord,
   type LicenseSnapshot,
 } from '../authService.js';
 
@@ -37,7 +52,9 @@ interface SubscriberLoginModalProps {
   defaultEmail?: string;
 }
 
-type AuthMode = 'login' | 'signup' | 'forgot';
+type AuthMode = 'login' | 'signup' | 'forgot' | 'confirm-email' | 'device-limit';
+
+const RESEND_COOLDOWN_SECONDS = 45;
 
 const TIER_DISPLAY_LABEL: Record<string, string> = {
   free: 'Plano Free (1 dispositivo)',
@@ -53,15 +70,25 @@ export function SubscriberLoginModal({
   const { t } = useI18n();
   const [mode, setMode] = useState<AuthMode>('login');
   const [email, setEmail] = useState(defaultEmail);
+  const [pendingConfirmationEmail, setPendingConfirmationEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [signedInAccount, setSignedInAccount] = useState<{
     email: string;
     licenca: LicenseSnapshot;
   } | null>(null);
+  const [deviceLimitInfo, setDeviceLimitInfo] = useState<{
+    email: string;
+    licenca: LicenseSnapshot;
+    deviceStatus: DeviceRegistrationStatus;
+  } | null>(null);
+  const [linkedDevices, setLinkedDevices] = useState<LicenseDeviceRecord[]>([]);
+  const [removingDeviceId, setRemovingDeviceId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -69,11 +96,17 @@ export function SubscriberLoginModal({
 
     setMode('login');
     setEmail(defaultEmail);
+    setPendingConfirmationEmail('');
     setPassword('');
     setShowPassword(false);
     setBusy(false);
+    setResending(false);
+    setResendCooldown(0);
     setErrorMsg(null);
     setSuccessMsg(null);
+    setDeviceLimitInfo(null);
+    setLinkedDevices([]);
+    setRemovingDeviceId(null);
 
     void supabase.auth
       .getSession()
@@ -108,6 +141,14 @@ export function SubscriberLoginModal({
     };
   }, [open, defaultEmail]);
 
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setResendCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [resendCooldown]);
+
   const switchMode = (nextMode: AuthMode) => {
     setMode(nextMode);
     setErrorMsg(null);
@@ -124,31 +165,55 @@ export function SubscriberLoginModal({
     try {
       if (mode === 'login') {
         const result = await entrarComSenha(email, password);
-        const resolvedEmail = result.licenca.email ?? result.user?.email ?? email.trim().toLowerCase();
+        const resolvedEmail =
+          result.licenca.email ?? result.user?.email ?? email.trim().toLowerCase();
+
+        if (
+          result.deviceStatus &&
+          !result.deviceStatus.allowed &&
+          result.deviceStatus.reason === 'device_limit_reached'
+        ) {
+          const devices = await listarMeusDispositivos();
+          setLinkedDevices(devices);
+          setDeviceLimitInfo({
+            email: resolvedEmail,
+            licenca: result.licenca,
+            deviceStatus: result.deviceStatus,
+          });
+          setSignedInAccount(null);
+          setPassword('');
+          setMode('device-limit');
+          return;
+        }
+
         setSignedInAccount({ email: resolvedEmail, licenca: result.licenca });
         setPassword('');
+        window.dispatchEvent(new CustomEvent('robvox:license-updated'));
         setSuccessMsg(
           `Acesso confirmado! ${TIER_DISPLAY_LABEL[result.licenca.tier] ?? 'Licença sincronizada'}.`
         );
       } else {
+        const normalizedTypedEmail = email.trim().toLowerCase();
         const result = await cadastrarComSenha(email, password);
         setPassword('');
         if (result.precisaConfirmarEmail) {
-          setSuccessMsg(
-            'Conta criada! Verifique sua caixa de entrada (e pasta de spam) para confirmar seu e-mail e depois faça login.'
-          );
-          setMode('login');
+          const targetEmail = result.user?.email?.trim().toLowerCase() || normalizedTypedEmail;
+          setPendingConfirmationEmail(targetEmail);
+          setEmail(targetEmail);
+          setResendCooldown(0);
+          setMode('confirm-email');
         } else {
           const licenca = result.licenca ?? {
             tier: 'free' as const,
             status: 'active',
-            email: result.user?.email ?? email.trim().toLowerCase(),
+            email: result.user?.email ?? normalizedTypedEmail,
             upgraded_at: null,
           };
           setSignedInAccount({
-            email: licenca.email ?? result.user?.email ?? email.trim().toLowerCase(),
+            email: licenca.email ?? result.user?.email ?? normalizedTypedEmail,
             licenca,
           });
+          window.dispatchEvent(new CustomEvent('robvox:license-updated'));
           setSuccessMsg(
             `Conta criada e autenticada com sucesso! ${TIER_DISPLAY_LABEL[licenca.tier] ?? 'Plano Free ativo'}.`
           );
@@ -161,6 +226,111 @@ export function SubscriberLoginModal({
     } finally {
       setBusy(false);
     }
+  };
+
+  const handleRemoveOldDeviceAndRetry = async (deviceRowId: string, deviceName: string) => {
+    if (removingDeviceId || !deviceLimitInfo) return;
+    setRemovingDeviceId(deviceRowId);
+    setErrorMsg(null);
+    setSuccessMsg(null);
+
+    try {
+      await removerDispositivoUsuario(deviceRowId);
+      const retryStatus = await registrarDispositivoAtual();
+
+      if (retryStatus.allowed) {
+        const refreshedLicense = await obterLicencaAtual();
+        window.dispatchEvent(new CustomEvent('robvox:license-updated'));
+        setDeviceLimitInfo(null);
+        setLinkedDevices([]);
+        setMode('login');
+        setSignedInAccount({
+          email: deviceLimitInfo.email,
+          licenca: refreshedLicense,
+        });
+        setSuccessMsg(
+          `Dispositivo "${deviceName}" removido e vaga liberada! Este aparelho já está ativo na sua conta.`
+        );
+        return;
+      }
+
+      const remaining = await listarMeusDispositivos();
+      setLinkedDevices(remaining);
+      setDeviceLimitInfo((prev) =>
+        prev ? { ...prev, deviceStatus: retryStatus } : prev
+      );
+      setErrorMsg(
+        `Dispositivo "${deviceName}" removido, mas sua conta ainda atingiu o limite. Remova outro aparelho antigo para liberar uma vaga.`
+      );
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : 'Não foi possível remover o dispositivo antigo. Tente novamente.'
+      );
+    } finally {
+      setRemovingDeviceId(null);
+    }
+  };
+
+  const handleCancelDeviceLimit = async () => {
+    setBusy(true);
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    try {
+      await sair();
+    } catch {
+      // ignora erro de signOut ao cancelar
+    } finally {
+      setDeviceLimitInfo(null);
+      setLinkedDevices([]);
+      setSignedInAccount(null);
+      setMode('login');
+      setBusy(false);
+    }
+  };
+
+  const formatLastSeen = (iso: string | null) => {
+    if (!iso) return 'Acesso recente';
+    try {
+      return new Intl.DateTimeFormat('pt-BR', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      }).format(new Date(iso));
+    } catch {
+      return 'Acesso recente';
+    }
+  };
+
+  const handleResendConfirmation = async () => {
+    if (resending || resendCooldown > 0 || !pendingConfirmationEmail) return;
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    setResending(true);
+    try {
+      const res = await reenviarEmailConfirmacao(pendingConfirmationEmail);
+      setSuccessMsg(res.message);
+      setResendCooldown(RESEND_COOLDOWN_SECONDS);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Não foi possível reenviar o e-mail de confirmação.'
+      );
+    } finally {
+      setResending(false);
+    }
+  };
+
+  const handleBackToLoginFromConfirm = () => {
+    if (pendingConfirmationEmail) {
+      setEmail(pendingConfirmationEmail);
+    }
+    setPassword('');
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    setMode('login');
   };
 
   const handleSubmitForgotPassword = async (e: FormEvent) => {
@@ -201,17 +371,25 @@ export function SubscriberLoginModal({
 
   const modalTitle = signedInAccount
     ? 'Minha Conta RobVox'
-    : mode === 'signup'
-      ? 'Criar conta RobVox'
-      : mode === 'forgot'
-        ? 'Recuperar senha'
-        : 'Entrar na sua conta';
+    : mode === 'device-limit'
+      ? 'Limite de dispositivos atingido'
+      : mode === 'confirm-email'
+        ? 'Falta só confirmar seu e-mail'
+        : mode === 'signup'
+          ? 'Criar conta RobVox'
+          : mode === 'forgot'
+            ? 'Recuperar senha'
+            : 'Entrar na sua conta';
 
   const modalSubtitle = signedInAccount
     ? 'Licença Perpétua vinculada ao seu e-mail autenticado'
-    : mode === 'forgot'
-      ? 'Enviaremos um link seguro de redefinição para o seu e-mail'
-      : 'Use seu e-mail e senha para reconhecer sua Licença Perpétua automaticamente';
+    : mode === 'device-limit'
+      ? 'Remova um aparelho antigo para liberar vaga neste dispositivo'
+      : mode === 'confirm-email'
+        ? 'Enviamos o link de ativação para o endereço informado'
+        : mode === 'forgot'
+          ? 'Enviaremos um link seguro de redefinição para o seu e-mail'
+          : 'Use seu e-mail e senha para reconhecer sua Licença Perpétua automaticamente';
 
   return (
     <BottomSheet
@@ -259,7 +437,8 @@ export function SubscriberLoginModal({
                     data-testid="auth-active-tier-label"
                     className="text-[11px] font-semibold text-rv-accent"
                   >
-                    {TIER_DISPLAY_LABEL[signedInAccount.licenca.tier] ?? 'Plano Free (1 dispositivo)'}
+                    {TIER_DISPLAY_LABEL[signedInAccount.licenca.tier] ??
+                      'Plano Free (1 dispositivo)'}
                   </p>
                 </div>
               </div>
@@ -286,6 +465,195 @@ export function SubscriberLoginModal({
               >
                 <LogOut className="w-4 h-4 text-rv-muted" aria-hidden="true" />
                 <span>Sair</span>
+              </button>
+            </div>
+          </div>
+        ) : mode === 'device-limit' && deviceLimitInfo ? (
+          <div className="space-y-4" data-testid="device-limit-recovery-screen">
+            <div className="p-4 rounded-2xl bg-rv-surface border border-[#38BDF8]/40 space-y-2.5">
+              <div className="flex items-start gap-2.5">
+                <span className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/35 text-amber-400 flex items-center justify-center shrink-0">
+                  <AlertTriangle className="w-5 h-5" aria-hidden="true" />
+                </span>
+                <div className="min-w-0 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-sm font-bold text-rv-text">
+                      Vagas ocupadas na sua licença
+                    </h3>
+                    <span
+                      data-testid="device-limit-slots-badge"
+                      className="px-2 py-0.5 rounded-md bg-[#38BDF8]/15 border border-[#38BDF8]/35 text-[10px] font-bold text-[#38BDF8] tabular-nums"
+                    >
+                      {formatarContadorDispositivos(
+                        deviceLimitInfo.deviceStatus.tier ?? deviceLimitInfo.licenca.tier,
+                        deviceLimitInfo.deviceStatus.used_slots ?? linkedDevices.length,
+                        deviceLimitInfo.deviceStatus.max_slots ??
+                          ((deviceLimitInfo.deviceStatus.tier ?? deviceLimitInfo.licenca.tier) ===
+                          'plus'
+                            ? 3
+                            : 1)
+                      )}
+                    </span>
+                  </div>
+                  <p className="text-xs text-rv-muted leading-relaxed">
+                    Você não precisa pagar novamente. Remova um dispositivo antigo abaixo para
+                    liberar uma vaga e entrar automaticamente neste aparelho.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {linkedDevices.length > 0 ? (
+              <ul className="space-y-2" data-testid="device-limit-list">
+                {linkedDevices.map((dev) => {
+                  const lower = dev.device_name.toLowerCase();
+                  const DeviceIcon = lower.includes('tablet')
+                    ? Tablet
+                    : lower.includes('android') || lower.includes('iphone')
+                      ? Smartphone
+                      : Laptop;
+                  const isRemoving = removingDeviceId === dev.id;
+
+                  return (
+                    <li
+                      key={dev.id}
+                      data-testid={`device-limit-row-${dev.id}`}
+                      className="p-3 rounded-xl bg-rv-surface border border-rv-border flex items-center justify-between gap-2.5"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="w-8 h-8 rounded-lg bg-[#38BDF8]/12 border border-[#38BDF8]/30 text-[#38BDF8] flex items-center justify-center shrink-0">
+                          <DeviceIcon className="w-4 h-4" aria-hidden="true" />
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-rv-text truncate">
+                            {dev.device_name}
+                          </p>
+                          <p className="text-[10px] text-rv-muted truncate">
+                            Último acesso: {formatLastSeen(dev.last_seen_at)}
+                          </p>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={removingDeviceId !== null}
+                        onClick={() => void handleRemoveOldDeviceAndRetry(dev.id, dev.device_name)}
+                        data-testid={`device-limit-remove-btn-${dev.id}`}
+                        aria-label={`Remover dispositivo ${dev.device_name} e entrar`}
+                        className="min-h-[36px] px-3 rounded-xl rv-brand-cta text-[11px] font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-55"
+                      >
+                        <Trash2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>{isRemoving ? 'Liberando...' : 'Remover e entrar'}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <div className="p-3.5 rounded-xl bg-rv-surface border border-rv-border space-y-2">
+                <p className="text-xs text-rv-muted leading-relaxed">
+                  Não foi possível carregar a lista de dispositivos agora. Toque em atualizar para
+                  tentar novamente.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void listarMeusDispositivos().then(setLinkedDevices)}
+                  className="min-h-[38px] px-3.5 rounded-xl bg-rv-elevated border border-rv-border text-xs font-semibold text-rv-text inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Atualizar lista</span>
+                </button>
+              </div>
+            )}
+
+            <button
+              type="button"
+              disabled={busy || removingDeviceId !== null}
+              onClick={() => void handleCancelDeviceLimit()}
+              data-testid="device-limit-cancel-btn"
+              className="w-full min-h-[44px] px-4 rounded-2xl bg-rv-surface border border-rv-border text-xs font-semibold text-rv-muted hover:text-rv-text hover:bg-rv-hover inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-55"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Voltar para o login</span>
+            </button>
+          </div>
+        ) : mode === 'confirm-email' ? (
+          <div className="space-y-4" data-testid="email-confirmation-screen">
+            <div className="p-4 rounded-2xl rv-brand-surface border border-[#38BDF8]/30 space-y-3 text-center">
+              <div className="w-12 h-12 rounded-2xl bg-[#38BDF8]/15 border border-[#38BDF8]/40 text-[#38BDF8] flex items-center justify-center mx-auto">
+                <MailCheck className="w-6 h-6" aria-hidden="true" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-base font-bold text-white">Falta só confirmar seu e-mail</h3>
+                <p className="text-xs text-[#CBD5E1]">
+                  Enviamos uma mensagem de confirmação para:
+                </p>
+                <p
+                  data-testid="confirm-email-address"
+                  className="inline-block mt-1 px-3 py-1 rounded-xl bg-black/35 border border-white/10 text-xs font-semibold text-[#38BDF8] break-all"
+                >
+                  {pendingConfirmationEmail}
+                </p>
+              </div>
+            </div>
+
+            {/* Passo a passo curto de onde procurar */}
+            <div className="p-4 rounded-2xl bg-rv-surface border border-rv-border space-y-2.5">
+              <p className="text-xs font-bold text-rv-text flex items-center gap-1.5">
+                <Inbox className="w-4 h-4 text-rv-accent shrink-0" aria-hidden="true" />
+                <span>Onde procurar o link de confirmação:</span>
+              </p>
+              <ol className="space-y-1.5 text-xs text-rv-muted list-decimal list-inside leading-relaxed">
+                <li>
+                  Verifique sua <strong className="text-rv-text">Caixa de entrada</strong> principal.
+                </li>
+                <li>
+                  Confira a pasta de <strong className="text-rv-text">Spam / Lixo eletrônico</strong>.
+                </li>
+                <li>
+                  Se você usa Gmail, olhe também na aba{' '}
+                  <strong className="text-rv-text">Promoções</strong>.
+                </li>
+              </ol>
+            </div>
+
+            {/* Próximo passo claro */}
+            <div className="p-3.5 rounded-2xl bg-rv-accent-soft/55 border border-rv-accent/35">
+              <p className="text-xs text-rv-text leading-relaxed">
+                Após clicar no link de confirmação, você já pode fechar a aba do navegador e voltar
+                aqui para o aplicativo para entrar com seu e-mail e senha.
+              </p>
+            </div>
+
+            {/* Botões de ação */}
+            <div className="space-y-2.5 pt-1">
+              <button
+                type="button"
+                onClick={handleBackToLoginFromConfirm}
+                data-testid="back-to-login-from-confirm-btn"
+                className="w-full min-h-[46px] px-4 rounded-2xl rv-brand-cta text-sm font-semibold active:scale-[0.98] transition-transform cursor-pointer"
+              >
+                Voltar para o login
+              </button>
+
+              <button
+                type="button"
+                disabled={resending || resendCooldown > 0}
+                onClick={() => void handleResendConfirmation()}
+                data-testid="resend-confirmation-btn"
+                className="w-full min-h-[44px] px-4 rounded-2xl bg-rv-surface border border-rv-border text-xs font-semibold text-rv-text hover:bg-rv-hover inline-flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 text-rv-accent ${resending ? 'animate-spin' : ''}`}
+                  aria-hidden="true"
+                />
+                <span>
+                  {resending
+                    ? 'Reenviando...'
+                    : resendCooldown > 0
+                      ? `Reenviar e-mail de confirmação (${resendCooldown}s)`
+                      : 'Reenviar e-mail de confirmação'}
+                </span>
               </button>
             </div>
           </div>

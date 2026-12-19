@@ -15,6 +15,7 @@ import { RobVoxLogo } from './RobVoxLogo';
 import { AccentColorPickerSection } from './AccentColorPickerSection';
 import { useAboutModal } from '../contexts/AboutModalContext';
 import { useI18n } from '../contexts/I18nContext';
+import { APP_VERSION } from '../config.js';
 import type { ThemeProfile } from '../types/robvox';
 
 export type AppNavTab = 'shelf' | 'reader' | 'profile' | 'settings';
@@ -117,7 +118,7 @@ export function AppShellNav({
               size={42}
               interactive
               onActivate={openAboutModal}
-              ariaLabel="Sobre o RobVox"
+              ariaLabel={`Sobre o RobVox ${APP_VERSION}`}
               testId="rail-brand-logo-btn"
               className="rv-card-shadow rounded-xl"
             />

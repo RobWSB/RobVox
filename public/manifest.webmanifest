@@ -2,6 +2,7 @@
   "id": "/",
   "name": "RobVox",
   "short_name": "RobVox",
+  "version": "6.0",
   "description": "RobVox — Leitor de PDFs e narrador TTS offline-first desenvolvido por RWSB Ecossistema de Soluções Inteligentes, com leitura fluida, múltiplas colunas, omissão de citações sobrescritas, extração de figuras e modo de leitura 3D.",
   "author": "RWSB Ecossistema de Soluções Inteligentes",
   "lang": "pt-BR",

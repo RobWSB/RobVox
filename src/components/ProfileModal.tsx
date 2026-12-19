@@ -1,15 +1,17 @@
 /**
  * RobVox — Aplicativo de Leitura e Narração
- * Autor, Programador e Proprietário: Robert Wagner Santos Barbosa
+ * Desenvolvedor: RWSB Ecossistema de Soluções Inteligentes
  * Produzido em: Dezembro de 2026
- * Copyright (c) 2026 Robert Wagner Santos Barbosa. Todos os direitos reservados.
+ * Copyright (c) 2026 RWSB Ecossistema de Soluções Inteligentes. Todos os direitos reservados.
  */
 
-import { useRef, useState } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import {
   CheckCircle2,
   Copy,
   Crown,
+  ExternalLink,
+  KeyRound,
   Laptop,
   LifeBuoy,
   LogOut,
@@ -20,11 +22,13 @@ import {
   ShieldCheck,
   Smartphone,
   Tablet,
+  Trash2,
   User,
 } from 'lucide-react';
 import { BottomSheet } from './BottomSheet';
 import { RobVoxLogo } from './RobVoxLogo';
 import { DEVELOPER_IDENTITY } from '../utils/appAuthorship';
+import { APP_VERSION, PRIVACY_POLICY_URL } from '../config.js';
 import { AdminPinGeneratorModal } from './AdminPinGeneratorModal';
 import { useAppInstall } from '../contexts/AppInstallContext';
 import { useAppLicense } from '../contexts/LicenseContext';
@@ -41,9 +45,30 @@ interface ProfileModalProps {
   onOpenSupport: () => void;
 }
 
-const ROBVOX_APP_VERSION = '1.0.0';
 const ADMIN_VERSION_TAP_TARGET = 7;
 const ADMIN_TAP_RESET_MS = 4000;
+
+async function copyTextToClipboard(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    try {
+      const el = document.createElement('textarea');
+      el.value = text;
+      el.setAttribute('readonly', '');
+      el.style.position = 'fixed';
+      el.style.opacity = '0';
+      document.body.appendChild(el);
+      el.select();
+      document.execCommand('copy');
+      document.body.removeChild(el);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+}
 
 export function ProfileModal({
   open,
@@ -64,14 +89,40 @@ export function ProfileModal({
     refreshOnlineLicenseStatus,
   } = useAppInstall();
   const {
+    userId: authUserId,
     userEmail: authEmail,
     tier: licenseTier,
+    plusSerialCode,
+    plusDevicesSummary,
+    licenseDevices,
+    deviceSlotsLabel,
+    loadingDevices,
+    activatePlusSerial,
+    refreshLicense,
+    refreshMyDevices,
+    registerDeviceNow,
+    removeUserDevice,
     signOutAccount,
+    openDeleteAccountModal,
   } = useAppLicense();
 
   const [copiedSerial, setCopiedSerial] = useState(false);
+  const [copiedPlusCode, setCopiedPlusCode] = useState(false);
   const [refreshingSlots, setRefreshingSlots] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [removingDeviceId, setRemovingDeviceId] = useState<string | null>(null);
+  const [deviceActionFeedback, setDeviceActionFeedback] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
+
+  // Plus 3-device serial activation input state (for secondary Tablet/PC/Phone)
+  const [serialInput, setSerialInput] = useState('');
+  const [activatingSerial, setActivatingSerial] = useState(false);
+  const [serialFeedback, setSerialFeedback] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
 
   // Secret 7-tap version trigger for PIN 2026 Admin Generator
   const [adminGeneratorOpen, setAdminGeneratorOpen] = useState(false);
@@ -96,33 +147,112 @@ export function ProfileModal({
   };
 
   const handleCopySerial = async () => {
-    try {
-      await navigator.clipboard.writeText(serialNumber);
+    if (await copyTextToClipboard(serialNumber)) {
       setCopiedSerial(true);
       window.setTimeout(() => setCopiedSerial(false), 2200);
-    } catch {
-      try {
-        const el = document.createElement('textarea');
-        el.value = serialNumber;
-        el.setAttribute('readonly', '');
-        el.style.position = 'fixed';
-        el.style.opacity = '0';
-        document.body.appendChild(el);
-        el.select();
-        document.execCommand('copy');
-        document.body.removeChild(el);
-        setCopiedSerial(true);
-        window.setTimeout(() => setCopiedSerial(false), 2200);
-      } catch {
-        // Ignore clipboard failure
-      }
+    }
+  };
+
+  const handleCopyPlusCode = async () => {
+    if (!plusSerialCode) return;
+    if (await copyTextToClipboard(plusSerialCode)) {
+      setCopiedPlusCode(true);
+      window.setTimeout(() => setCopiedPlusCode(false), 2200);
     }
   };
 
   const handleRefreshSlots = async () => {
     setRefreshingSlots(true);
-    await refreshOnlineLicenseStatus();
+    setDeviceActionFeedback(null);
+    await Promise.all([refreshOnlineLicenseStatus(), refreshLicense(), refreshMyDevices()]);
     setRefreshingSlots(false);
+  };
+
+  const handleRemoveDevice = async (rowId: string, deviceName: string) => {
+    if (removingDeviceId) return;
+    setRemovingDeviceId(rowId);
+    setDeviceActionFeedback(null);
+    try {
+      await removeUserDevice(rowId);
+      setDeviceActionFeedback({
+        type: 'success',
+        message: `Dispositivo "${deviceName}" removido com sucesso.`,
+      });
+    } catch (err) {
+      setDeviceActionFeedback({
+        type: 'error',
+        message:
+          err instanceof Error
+            ? err.message
+            : 'Não foi possível remover o dispositivo. Tente novamente.',
+      });
+    } finally {
+      setRemovingDeviceId(null);
+    }
+  };
+
+  const handleRegisterCurrentDevice = async () => {
+    setRefreshingSlots(true);
+    setDeviceActionFeedback(null);
+    try {
+      const status = await registerDeviceNow();
+      if (!status.allowed && status.reason === 'device_limit_reached') {
+        setDeviceActionFeedback({
+          type: 'error',
+          message:
+            'Limite de dispositivos atingido. Remova um dispositivo antigo abaixo para liberar uma vaga.',
+        });
+      } else {
+        setDeviceActionFeedback({
+          type: 'success',
+          message: 'Dispositivo atual sincronizado com sua conta.',
+        });
+      }
+    } finally {
+      setRefreshingSlots(false);
+    }
+  };
+
+  const formatLastSeen = (iso: string | null) => {
+    if (!iso) return 'Acesso recente';
+    try {
+      return new Intl.DateTimeFormat('pt-BR', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      }).format(new Date(iso));
+    } catch {
+      return 'Acesso recente';
+    }
+  };
+
+  const handleActivatePlusSerial = async (e: FormEvent) => {
+    e.preventDefault();
+    if (activatingSerial) return;
+    setSerialFeedback(null);
+    setActivatingSerial(true);
+    try {
+      const result = await activatePlusSerial(serialInput);
+      if (result.ok) {
+        const countLabel = result.resumo?.label ?? '1/3 dispositivos ativos';
+        setSerialInput('');
+        setSerialFeedback({
+          type: 'success',
+          message: result.alreadyActive
+            ? `Plano Plus já está ativo neste dispositivo (${countLabel}).`
+            : `Plano Plus ativado neste dispositivo com sucesso! (${countLabel}).`,
+        });
+      } else {
+        setSerialFeedback({
+          type: 'error',
+          message: result.error ?? 'Não foi possível validar o Código de Série Plus.',
+        });
+      }
+    } finally {
+      setActivatingSerial(false);
+    }
   };
 
   const resolvedDisplayTier =
@@ -163,7 +293,7 @@ export function ProfileModal({
               <RobVoxLogo
                 size={48}
                 interactive
-                ariaLabel="Sobre o RobVox"
+                ariaLabel={`Sobre o RobVox ${APP_VERSION}`}
                 className="shrink-0 rounded-2xl shadow-md"
               />
               <div className="min-w-0 flex-1 space-y-1">
@@ -184,7 +314,7 @@ export function ProfileModal({
               </div>
             </div>
 
-            {/* Automatic Device Serial Number (`RVX-XXXX-XXXX`) + "Copiar ID" */}
+            {/* Automatic Device Identifier (`RVX-XXXX-XXXX`) + "Copiar ID" */}
             <div className="p-3.5 rounded-2xl bg-black/35 border border-white/10 flex flex-wrap items-center justify-between gap-2.5">
               <div className="min-w-0 space-y-0.5">
                 <p className="text-[11px] font-medium text-[#94A3B8]">
@@ -219,39 +349,275 @@ export function ProfileModal({
             </div>
           </section>
 
-          {/* Dispositivos Vinculados à Licença (ativação automática pelo e-mail da conta) */}
-          <section
-            data-testid="profile-linked-devices-panel"
-            className="p-4 rounded-2xl bg-rv-surface border border-rv-border space-y-3"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <h3 className="text-xs font-semibold text-rv-text">
-                  Dispositivos Vinculados à Licença
-                </h3>
-                <p className="text-[11px] text-rv-muted leading-snug">
-                  {onlineLicense
-                    ? 'Licença reconhecida automaticamente pelo e-mail da sua conta'
-                    : 'Planos Basic (1 dispositivo) e Plus (3 dispositivos) são ativados automaticamente pelo seu e-mail autenticado'}
-                </p>
+          {/* Plus 3-Device Serial Code / Activation ID Section */}
+          {resolvedDisplayTier === 'plus' && plusSerialCode ? (
+            <section
+              data-testid="plus-serial-owner-card"
+              className="p-4 rounded-2xl bg-rv-surface border border-[#38BDF8]/40 space-y-3"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <KeyRound className="w-4 h-4 text-[#38BDF8] shrink-0" aria-hidden="true" />
+                  <h3 className="text-xs font-bold text-rv-text">
+                    Código de Série Plus (até 3 dispositivos)
+                  </h3>
+                </div>
+                <span
+                  data-testid="plus-devices-count-badge"
+                  className="inline-flex items-center px-2.5 py-0.5 rounded-lg bg-[#38BDF8]/15 border border-[#38BDF8]/40 text-[11px] font-bold text-[#38BDF8] tabular-nums"
+                >
+                  {plusDevicesSummary.label}
+                </span>
               </div>
-              {onlineLicense && (
+
+              <p className="text-[11px] text-rv-muted leading-relaxed">
+                Copie e cole este código no seu tablet, computador ou segundo celular para ocupar
+                uma das 3 vagas da sua licença Plus.
+              </p>
+
+              <div className="p-3 rounded-xl bg-rv-elevated border border-rv-border flex flex-wrap items-center justify-between gap-2.5">
+                <code
+                  data-testid="plus-serial-code-value"
+                  className="text-sm font-mono font-bold text-rv-text tracking-wider select-text break-all"
+                >
+                  {plusSerialCode}
+                </code>
                 <button
                   type="button"
-                  disabled={refreshingSlots}
-                  onClick={() => void handleRefreshSlots()}
-                  aria-label="Atualizar dispositivos vinculados"
-                  className="min-h-[34px] min-w-[34px] rounded-xl border border-rv-border bg-rv-elevated flex items-center justify-center text-rv-muted hover:text-rv-text cursor-pointer shrink-0"
+                  onClick={() => void handleCopyPlusCode()}
+                  data-testid="plus-copy-serial-code-btn"
+                  className="inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-xl rv-brand-cta text-xs font-semibold active:scale-95 transition-transform cursor-pointer whitespace-nowrap"
                 >
-                  <RefreshCw
-                    className={`w-3.5 h-3.5 ${refreshingSlots ? 'animate-spin' : ''}`}
-                    aria-hidden="true"
-                  />
+                  {copiedPlusCode ? (
+                    <>
+                      <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Código copiado</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Copiar código</span>
+                    </>
+                  )}
                 </button>
-              )}
+              </div>
+
+              {/* 3-slot visual progress bar */}
+              <div className="grid grid-cols-3 gap-2 pt-0.5" aria-label={plusDevicesSummary.label}>
+                {[0, 1, 2].map((slotIdx) => {
+                  const occupied = slotIdx < plusDevicesSummary.activeCount;
+                  return (
+                    <div
+                      key={slotIdx}
+                      className={`px-2.5 py-1.5 rounded-xl border text-center text-[11px] font-semibold ${
+                        occupied
+                          ? 'bg-[#38BDF8]/12 border-[#38BDF8]/40 text-rv-text'
+                          : 'bg-rv-elevated border-rv-border text-rv-muted'
+                      }`}
+                    >
+                      Dispositivo {slotIdx + 1} • {occupied ? 'Ativo' : 'Livre'}
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          ) : (
+            <section
+              data-testid="plus-serial-activate-card"
+              className="p-4 rounded-2xl bg-rv-surface border border-rv-border space-y-3"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="space-y-0.5">
+                  <h3 className="text-xs font-bold text-rv-text flex items-center gap-1.5">
+                    <KeyRound className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" aria-hidden="true" />
+                    <span>Ativar Plano Plus em outro dispositivo</span>
+                  </h3>
+                  <p className="text-[11px] text-rv-muted leading-snug">
+                    Já possui o Plano Plus? Cole o Código de Série da sua licença para usar uma das
+                    3 vagas disponíveis neste aparelho.
+                  </p>
+                </div>
+              </div>
+
+              <form onSubmit={(e) => void handleActivatePlusSerial(e)} className="space-y-2.5" noValidate>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="text"
+                    value={serialInput}
+                    onChange={(e) => {
+                      setSerialInput(e.target.value.toUpperCase());
+                      if (serialFeedback) setSerialFeedback(null);
+                    }}
+                    placeholder="Ex.: RVX-PLS-XXXX-XXXX"
+                    autoCapitalize="characters"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    aria-label="Código de Série Plus"
+                    data-testid="plus-serial-input"
+                    className="flex-1 min-h-[42px] px-3 rounded-xl bg-rv-elevated border border-rv-border text-xs font-mono text-rv-text placeholder:text-rv-muted focus:outline-none focus:border-rv-accent"
+                  />
+                  <button
+                    type="submit"
+                    disabled={activatingSerial || !serialInput.trim()}
+                    data-testid="plus-serial-activate-btn"
+                    className="min-h-[42px] px-4 rounded-xl rv-brand-cta text-xs font-semibold active:scale-95 transition-transform disabled:opacity-55 cursor-pointer whitespace-nowrap"
+                  >
+                    {activatingSerial ? 'Validando...' : 'Ativar Plus'}
+                  </button>
+                </div>
+
+                {serialFeedback && (
+                  <p
+                    role={serialFeedback.type === 'error' ? 'alert' : 'status'}
+                    data-testid="plus-serial-feedback"
+                    className={`text-[11px] leading-relaxed px-3 py-2 rounded-xl border ${
+                      serialFeedback.type === 'error'
+                        ? 'bg-rv-danger-soft border-rv-danger/35 text-rv-danger'
+                        : 'bg-rv-accent-soft/75 border-rv-accent/40 text-rv-text'
+                    }`}
+                  >
+                    {serialFeedback.message}
+                  </p>
+                )}
+              </form>
+            </section>
+          )}
+
+          {/* Meus Dispositivos (public.license_devices + remove_user_device) */}
+          <section
+            data-testid="profile-my-devices-section"
+            className="p-4 rounded-2xl bg-rv-surface border border-rv-border space-y-3"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0 space-y-0.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-xs font-bold text-rv-text">Meus Dispositivos</h3>
+                  <span
+                    data-testid="profile-devices-slot-counter"
+                    className="inline-flex items-center px-2 py-0.5 rounded-md bg-[#38BDF8]/15 border border-[#38BDF8]/35 text-[10px] font-bold text-[#38BDF8] tabular-nums"
+                  >
+                    {deviceSlotsLabel}
+                  </span>
+                </div>
+                <p className="text-[11px] text-rv-muted leading-snug">
+                  {resolvedDisplayTier === 'plus'
+                    ? 'Plano Plus: até 3 dispositivos simultâneos vinculados à sua conta.'
+                    : resolvedDisplayTier === 'basic'
+                      ? 'Plano Basic: 1 dispositivo ativo por vez. Remova um aparelho antigo para trocar de dispositivo.'
+                      : 'Gerencie os dispositivos vinculados à sua licença (Basic: 1 vaga • Plus: 3 vagas).'}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={refreshingSlots || loadingDevices}
+                onClick={() => void handleRefreshSlots()}
+                aria-label="Atualizar meus dispositivos"
+                data-testid="profile-refresh-devices-btn"
+                className="min-h-[34px] min-w-[34px] rounded-xl border border-rv-border bg-rv-elevated flex items-center justify-center text-rv-muted hover:text-rv-text cursor-pointer shrink-0"
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${refreshingSlots || loadingDevices ? 'animate-spin' : ''}`}
+                  aria-hidden="true"
+                />
+              </button>
             </div>
 
-            <div className="grid grid-cols-3 gap-2">
+            {deviceActionFeedback && (
+              <p
+                role={deviceActionFeedback.type === 'error' ? 'alert' : 'status'}
+                data-testid="profile-devices-feedback"
+                className={`text-[11px] leading-relaxed px-3 py-2 rounded-xl border ${
+                  deviceActionFeedback.type === 'error'
+                    ? 'bg-rv-danger-soft border-rv-danger/35 text-rv-danger'
+                    : 'bg-rv-accent-soft/75 border-rv-accent/40 text-rv-text'
+                }`}
+              >
+                {deviceActionFeedback.message}
+              </p>
+            )}
+
+            {authUserId || authEmail ? (
+              loadingDevices && licenseDevices.length === 0 ? (
+                <p className="text-[11px] text-rv-muted py-1">Carregando dispositivos vinculados...</p>
+              ) : licenseDevices.length > 0 ? (
+                <ul className="space-y-2" data-testid="profile-my-devices-list">
+                  {licenseDevices.map((dev) => {
+                    const lowerName = dev.device_name.toLowerCase();
+                    const DeviceIcon = lowerName.includes('tablet')
+                      ? Tablet
+                      : lowerName.includes('android') || lowerName.includes('iphone')
+                        ? Smartphone
+                        : Laptop;
+                    const isRemoving = removingDeviceId === dev.id;
+
+                    return (
+                      <li
+                        key={dev.id}
+                        data-testid={`my-device-row-${dev.id}`}
+                        className="p-3 rounded-xl bg-rv-elevated border border-rv-border flex items-center justify-between gap-2.5"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="w-8 h-8 rounded-lg bg-[#38BDF8]/12 border border-[#38BDF8]/30 text-[#38BDF8] flex items-center justify-center shrink-0">
+                            <DeviceIcon className="w-4 h-4" aria-hidden="true" />
+                          </span>
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-rv-text flex flex-wrap items-center gap-1.5">
+                              <span className="truncate">{dev.device_name}</span>
+                              {dev.is_current && (
+                                <span className="px-1.5 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/35 text-[10px] font-semibold text-emerald-400 whitespace-nowrap">
+                                  Este aparelho
+                                </span>
+                              )}
+                            </p>
+                            <p className="text-[10px] text-rv-muted truncate">
+                              Último acesso: {formatLastSeen(dev.last_seen_at)}
+                            </p>
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={isRemoving}
+                          onClick={() => void handleRemoveDevice(dev.id, dev.device_name)}
+                          aria-label={`Remover dispositivo ${dev.device_name}`}
+                          data-testid={`remove-device-btn-${dev.id}`}
+                          className="min-h-[34px] px-2.5 rounded-lg bg-rv-danger-soft/75 border border-rv-danger/35 text-[11px] font-semibold text-rv-danger hover:bg-rv-danger-soft inline-flex items-center gap-1 shrink-0 cursor-pointer disabled:opacity-55"
+                        >
+                          <Trash2 className="w-3 h-3 shrink-0" aria-hidden="true" />
+                          <span>{isRemoving ? 'Removendo...' : 'Remover'}</span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <div className="p-3 rounded-xl bg-rv-elevated border border-rv-border flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-[11px] text-rv-muted leading-snug flex-1 min-w-[180px]">
+                    Nenhum dispositivo listado ainda. Sincronize este aparelho para vinculá-lo à sua
+                    conta.
+                  </p>
+                  <button
+                    type="button"
+                    disabled={refreshingSlots}
+                    onClick={() => void handleRegisterCurrentDevice()}
+                    data-testid="profile-sync-current-device-btn"
+                    className="min-h-[34px] px-3 rounded-lg bg-rv-surface border border-rv-border text-[11px] font-semibold text-rv-text hover:bg-rv-hover cursor-pointer shrink-0"
+                  >
+                    Sincronizar aparelho
+                  </button>
+                </div>
+              )
+            ) : (
+              <div className="p-3 rounded-xl bg-rv-elevated border border-rv-border">
+                <p className="text-[11px] text-rv-muted leading-relaxed">
+                  Entre com seu e-mail e senha para visualizar e remover dispositivos antigos
+                  vinculados à sua licença.
+                </p>
+              </div>
+            )}
+
+            {/* Resumo visual por plataforma (Celular / Tablet / Computador) */}
+            <div className="grid grid-cols-3 gap-2 pt-1" data-testid="profile-linked-devices-panel">
               {slotItems.map((slot) => {
                 const Icon =
                   slot.platform === 'phone'
@@ -353,24 +719,43 @@ export function ProfileModal({
               </span>
             </button>
 
-            {authEmail && (
-              <button
-                type="button"
-                disabled={signingOut}
-                onClick={() => {
-                  setSigningOut(true);
-                  void signOutAccount().finally(() => setSigningOut(false));
-                }}
-                data-testid="profile-signout-btn"
-                className="w-full min-h-[44px] px-4 rounded-2xl bg-rv-surface border border-rv-border hover:bg-rv-hover flex items-center justify-between gap-3 text-left active:scale-[0.99] transition-transform cursor-pointer disabled:opacity-60"
-              >
-                <span className="inline-flex items-center gap-3 min-w-0">
-                  <LogOut className="w-4 h-4 text-rv-muted shrink-0" aria-hidden="true" />
-                  <span className="text-xs font-semibold text-rv-text truncate">
-                    {signingOut ? 'Saindo...' : 'Sair da conta'}
+            {(authEmail || authUserId) && (
+              <>
+                <button
+                  type="button"
+                  disabled={signingOut}
+                  onClick={() => {
+                    setSigningOut(true);
+                    void signOutAccount().finally(() => setSigningOut(false));
+                  }}
+                  data-testid="profile-signout-btn"
+                  className="w-full min-h-[44px] px-4 rounded-2xl bg-rv-surface border border-rv-border hover:bg-rv-hover flex items-center justify-between gap-3 text-left active:scale-[0.99] transition-transform cursor-pointer disabled:opacity-60"
+                >
+                  <span className="inline-flex items-center gap-3 min-w-0">
+                    <LogOut className="w-4 h-4 text-rv-muted shrink-0" aria-hidden="true" />
+                    <span className="text-xs font-semibold text-rv-text truncate">
+                      {signingOut ? 'Saindo...' : 'Sair da conta'}
+                    </span>
                   </span>
-                </span>
-              </button>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    openDeleteAccountModal();
+                  }}
+                  data-testid="profile-delete-account-btn"
+                  className="w-full min-h-[44px] px-4 rounded-2xl bg-rv-danger-soft/75 border border-rv-danger/35 hover:bg-rv-danger-soft flex items-center justify-between gap-3 text-left active:scale-[0.99] transition-transform cursor-pointer"
+                >
+                  <span className="inline-flex items-center gap-3 min-w-0">
+                    <Trash2 className="w-4 h-4 text-rv-danger shrink-0" aria-hidden="true" />
+                    <span className="text-xs font-semibold text-rv-danger truncate">
+                      Excluir minha conta
+                    </span>
+                  </span>
+                </button>
+              </>
             )}
 
             <button
@@ -406,6 +791,22 @@ export function ProfileModal({
                 </span>
               </span>
             </button>
+
+            <a
+              href={PRIVACY_POLICY_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="profile-privacy-url-link"
+              className="w-full min-h-[48px] px-4 rounded-2xl bg-rv-surface border border-rv-border hover:bg-rv-hover flex items-center justify-between gap-3 text-left active:scale-[0.99] transition-transform"
+            >
+              <span className="inline-flex items-center gap-3 min-w-0">
+                <ShieldCheck className="w-4 h-4 text-rv-accent shrink-0" aria-hidden="true" />
+                <span className="text-xs font-semibold text-rv-text truncate">
+                  Política de Privacidade
+                </span>
+              </span>
+              <ExternalLink className="w-3.5 h-3.5 text-rv-muted shrink-0" aria-hidden="true" />
+            </a>
           </section>
 
           {/* Discreet App Version Footer (7 consecutive taps opens Secret PIN 2026 Admin Generator) */}
@@ -416,7 +817,7 @@ export function ProfileModal({
               data-testid="profile-app-version"
               className="text-[11px] font-medium text-rv-muted/75 hover:text-rv-muted px-3 py-1 rounded-lg cursor-default"
             >
-              RobVox v{ROBVOX_APP_VERSION}
+              RobVox {APP_VERSION}
             </button>
             <p className="text-[10px] text-rv-muted/70">{DEVELOPER_IDENTITY}</p>
           </div>

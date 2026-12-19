@@ -13,8 +13,22 @@ import { createClient } from '@supabase/supabase-js';
 const DEFAULT_SUPABASE_URL = 'https://pszxgwptpmsveddgugvq.supabase.co';
 const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_lzc_mmwjDsKU4gNFDHc-ng_hLFpkuz7';
 
+function normalizeSupabaseUrl(rawUrl) {
+  const trimmed = String(rawUrl ?? '').trim().replace(/\/+$/, '');
+  if (!trimmed) return '';
+  const dashboardMatch = trimmed.match(
+    /^https?:\/\/(?:app\.)?supabase\.com\/dashboard\/project\/([a-z0-9]+)/i
+  );
+  if (dashboardMatch && dashboardMatch[1]) {
+    return `https://${dashboardMatch[1]}.supabase.co`;
+  }
+  return trimmed;
+}
+
 const env = typeof import.meta !== 'undefined' && import.meta.env ? import.meta.env : {};
-const envUrl = typeof env.VITE_SUPABASE_URL === 'string' ? env.VITE_SUPABASE_URL.trim() : '';
+const envUrl = normalizeSupabaseUrl(
+  typeof env.VITE_SUPABASE_URL === 'string' ? env.VITE_SUPABASE_URL : ''
+);
 const envAnonKey =
   typeof env.VITE_SUPABASE_ANON_KEY === 'string' ? env.VITE_SUPABASE_ANON_KEY.trim() : '';
 

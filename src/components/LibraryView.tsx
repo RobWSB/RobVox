@@ -47,6 +47,7 @@ import { RobVoxLogo } from './RobVoxLogo';
 import { useAboutModal } from '../contexts/AboutModalContext';
 import { useAppLicense } from '../contexts/LicenseContext';
 import { DEVELOPER_IDENTITY } from '../utils/appAuthorship';
+import { APP_VERSION } from '../config.js';
 import { ThemeSwitcher } from './ThemeSwitcher';
 import { BottomSheet } from './BottomSheet';
 import { FreePlanUsageCard } from './FreePlanUsageCard';
@@ -700,8 +701,8 @@ export function LibraryView({
                 openAboutModal();
               }
             }}
-            aria-label="Sobre o RobVox"
-            title="Sobre o RobVox"
+            aria-label={`Sobre o RobVox ${APP_VERSION}`}
+            title={`Sobre o RobVox ${APP_VERSION}`}
             data-testid="mobile-header-logo"
             className="flex items-center gap-2.5 cursor-pointer touch-manipulation select-none active:opacity-80 transition-opacity rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rv-accent"
           >
@@ -1591,7 +1592,8 @@ export function LibraryView({
             className="pt-8 pb-4 border-t border-rv-border/60 flex flex-col sm:flex-row items-center justify-between gap-2 text-center sm:text-left"
           >
             <p className="text-[11px] text-rv-muted leading-relaxed">
-              RobVox • <span className="font-semibold text-rv-text/85">{DEVELOPER_IDENTITY}</span> • © 2026
+              RobVox <span data-testid="footer-app-version" className="font-semibold text-rv-text/85">{APP_VERSION}</span> •{' '}
+              <span className="font-semibold text-rv-text/85">{DEVELOPER_IDENTITY}</span> • © 2026
             </p>
             <div className="flex flex-wrap items-center justify-center gap-1">
               <button

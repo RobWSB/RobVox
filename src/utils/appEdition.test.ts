@@ -2,6 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PLAN_CONFIG, isPlusActive } from '../config/planConfig';
 import {
+  APP_VERSION,
+  APP_VERSION_NUMBER,
+  IS_ANDROID_APP,
+  PRIVACY_POLICY_URL,
+  isAndroidNativeApp,
+} from '../config.js';
+import {
   isUpdateBannerVisible,
   parseAppEdition,
   reduceManualUpdateState,
@@ -18,7 +25,12 @@ test('PLAN_CONFIG enforces official 3-plan commercial lock defaults', () => {
   assert.equal(PLAN_CONFIG.installedImportLimit, 3);
   assert.equal(PLAN_CONFIG.basicSimultaneousSlots, 10);
   assert.equal(PLAN_CONFIG.basicMonthlySwapsPerSlot, 2);
-  assert.equal(PLAN_CONFIG.appVersion, '1.3.0');
+  assert.equal(APP_VERSION, 'v6.0');
+  assert.equal(APP_VERSION_NUMBER, '6.0');
+  assert.equal(PRIVACY_POLICY_URL, 'https://robvox.vercel.app/privacidade');
+  assert.equal(IS_ANDROID_APP, false);
+  assert.equal(isAndroidNativeApp(), false);
+  assert.equal(PLAN_CONFIG.appVersion, '6.0');
   assert.equal(isPlusActive('free'), false);
   assert.equal(isPlusActive('basic'), false);
   assert.equal(isPlusActive('plus'), false);

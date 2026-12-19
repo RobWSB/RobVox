@@ -9,6 +9,7 @@ import {
   getUpgradeModalCtaLabel,
   getUpgradeModalSubtitle,
 } from '../config/planPricing';
+import { isAndroidNativeApp } from '../config.js';
 
 interface FeatureMeta {
   title: string;
@@ -109,6 +110,7 @@ export function FeatureUpgradeModal({
   const ctaLabel = getUpgradeCtaLabel(tier, feature);
   const subtitle = getUpgradeSubtitle(tier, feature);
   const isBasicEligible = feature === 'custom_folders';
+  const isAndroidApp = isAndroidNativeApp();
 
   return (
     <BottomSheet
@@ -126,90 +128,107 @@ export function FeatureUpgradeModal({
               <Lock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>Plano atual: {tier === 'basic' ? 'Basic (1 dispositivo)' : tier === 'plus' ? 'Plus (3 dispositivos)' : 'Free (1 dispositivo)'}</span>
             </span>
-            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-[#38BDF8]/15 text-[#38BDF8] border border-[#38BDF8]/30">
-              Pagamento único
-            </span>
+            {!isAndroidApp && (
+              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-[#38BDF8]/15 text-[#38BDF8] border border-[#38BDF8]/30">
+                Pagamento único
+              </span>
+            )}
           </div>
           <p className="text-sm text-rv-text leading-relaxed">{meta.description}</p>
-          <p className="text-xs text-rv-muted leading-relaxed">{subtitle}</p>
 
-          <p className="text-[11px] font-semibold text-rv-accent">{LAUNCH_BATCH_LABEL}</p>
-
-          {tier === 'basic' ? (
+          {isAndroidApp ? (
             <div
-              data-testid="feature-modal-basic-upgrade-box"
-              className="rounded-xl bg-[#0F766E]/15 border border-[#38BDF8]/35 p-3 space-y-1"
+              data-testid="android-play-license-notice"
+              className="rounded-xl bg-rv-elevated border border-rv-border p-3 text-center"
             >
-              <p className="text-xs font-bold text-rv-text flex flex-wrap items-baseline gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-[#38BDF8] shrink-0 self-center" aria-hidden="true" />
-                <span>{BASIC_TO_PLUS_UPGRADE.title}:</span>
-                <span className="font-normal text-rv-muted">de</span>
-                <del className="font-normal text-rv-muted line-through">
-                  {BASIC_TO_PLUS_UPGRADE.officialPriceLabel}
-                </del>
-                <span className="font-normal text-rv-muted">por</span>
-                <span className="text-[#38BDF8] font-extrabold">
-                  {BASIC_TO_PLUS_UPGRADE.priceLabel}
-                </span>
-                <span className="font-semibold">— {BASIC_TO_PLUS_UPGRADE.billingLabel}</span>
-              </p>
-              <p className="text-[11px] text-rv-muted">
-                {BASIC_TO_PLUS_UPGRADE.devicesTransitionLabel} e libera todos os recursos Plus.
+              <p className="text-xs font-semibold text-rv-text">
+                Gerencie sua licença pelo site oficial do RobVox.
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 text-[11px]">
-              <div className="rounded-xl bg-rv-elevated border border-rv-border p-2.5 space-y-0.5">
-                <p className="font-bold text-rv-text">Basic</p>
-                <p className="flex flex-wrap items-baseline gap-1">
-                  <span className="text-rv-muted">de</span>
-                  <del className="text-rv-muted line-through">
-                    {PERPETUAL_PLANS.basic.officialPriceLabel}
-                  </del>
-                  <span className="text-rv-muted">por</span>
-                  <strong className="text-sm font-extrabold text-rv-text">
-                    {PERPETUAL_PLANS.basic.priceLabel}
-                  </strong>
-                </p>
-                <p className="text-rv-muted">Pagamento único • 1 disp. • 100 licenças</p>
-              </div>
-              <div className="rounded-xl bg-[#0F766E]/15 border border-[#38BDF8]/40 p-2.5 space-y-0.5">
-                <p className="font-bold text-rv-text">Plus</p>
-                <p className="flex flex-wrap items-baseline gap-1">
-                  <span className="text-rv-muted">de</span>
-                  <del className="text-rv-muted line-through">
-                    {PERPETUAL_PLANS.plus.officialPriceLabel}
-                  </del>
-                  <span className="text-rv-muted">por</span>
-                  <strong className="text-sm font-extrabold text-[#38BDF8]">
-                    {PERPETUAL_PLANS.plus.priceLabel}
-                  </strong>
-                </p>
-                <p className="text-[#38BDF8] font-medium">Pagamento único • 3 disp. • 100 licenças</p>
-              </div>
-            </div>
+            <>
+              <p className="text-xs text-rv-muted leading-relaxed">{subtitle}</p>
+              <p className="text-[11px] font-semibold text-rv-accent">{LAUNCH_BATCH_LABEL}</p>
+
+              {tier === 'basic' ? (
+                <div
+                  data-testid="feature-modal-basic-upgrade-box"
+                  className="rounded-xl bg-[#0F766E]/15 border border-[#38BDF8]/35 p-3 space-y-1"
+                >
+                  <p className="text-xs font-bold text-rv-text flex flex-wrap items-baseline gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5 text-[#38BDF8] shrink-0 self-center" aria-hidden="true" />
+                    <span>{BASIC_TO_PLUS_UPGRADE.title}:</span>
+                    <span className="font-normal text-rv-muted">de</span>
+                    <del className="font-normal text-rv-muted line-through">
+                      {BASIC_TO_PLUS_UPGRADE.officialPriceLabel}
+                    </del>
+                    <span className="font-normal text-rv-muted">por</span>
+                    <span className="text-[#38BDF8] font-extrabold">
+                      {BASIC_TO_PLUS_UPGRADE.priceLabel}
+                    </span>
+                    <span className="font-semibold">— {BASIC_TO_PLUS_UPGRADE.billingLabel}</span>
+                  </p>
+                  <p className="text-[11px] text-rv-muted">
+                    {BASIC_TO_PLUS_UPGRADE.devicesTransitionLabel} e libera todos os recursos Plus.
+                  </p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 text-[11px]">
+                  <div className="rounded-xl bg-rv-elevated border border-rv-border p-2.5 space-y-0.5">
+                    <p className="font-bold text-rv-text">Basic</p>
+                    <p className="flex flex-wrap items-baseline gap-1">
+                      <span className="text-rv-muted">de</span>
+                      <del className="text-rv-muted line-through">
+                        {PERPETUAL_PLANS.basic.officialPriceLabel}
+                      </del>
+                      <span className="text-rv-muted">por</span>
+                      <strong className="text-sm font-extrabold text-rv-text">
+                        {PERPETUAL_PLANS.basic.priceLabel}
+                      </strong>
+                    </p>
+                    <p className="text-rv-muted">Pagamento único • 1 disp. • 100 licenças</p>
+                  </div>
+                  <div className="rounded-xl bg-[#0F766E]/15 border border-[#38BDF8]/40 p-2.5 space-y-0.5">
+                    <p className="font-bold text-rv-text">Plus</p>
+                    <p className="flex flex-wrap items-baseline gap-1">
+                      <span className="text-rv-muted">de</span>
+                      <del className="text-rv-muted line-through">
+                        {PERPETUAL_PLANS.plus.officialPriceLabel}
+                      </del>
+                      <span className="text-rv-muted">por</span>
+                      <strong className="text-sm font-extrabold text-[#38BDF8]">
+                        {PERPETUAL_PLANS.plus.priceLabel}
+                      </strong>
+                    </p>
+                    <p className="text-[#38BDF8] font-medium">Pagamento único • 3 disp. • 100 licenças</p>
+                  </div>
+                </div>
+              )}
+            </>
           )}
         </div>
 
         <div className="flex flex-col gap-2">
-          <button
-            type="button"
-            data-testid="feature-upgrade-cta"
-            onClick={() => {
-              onClose();
-              onProceedToPlans();
-            }}
-            className="w-full min-h-[46px] px-4 rounded-2xl rv-brand-cta text-sm font-semibold inline-flex items-center justify-center gap-2 active:scale-[0.98] transition-transform cursor-pointer touch-manipulation"
-          >
-            <Crown className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>{ctaLabel}</span>
-          </button>
+          {!isAndroidApp && (
+            <button
+              type="button"
+              data-testid="feature-upgrade-cta"
+              onClick={() => {
+                onClose();
+                onProceedToPlans();
+              }}
+              className="w-full min-h-[46px] px-4 rounded-2xl rv-brand-cta text-sm font-semibold inline-flex items-center justify-center gap-2 active:scale-[0.98] transition-transform cursor-pointer touch-manipulation"
+            >
+              <Crown className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{ctaLabel}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={onClose}
             className="w-full min-h-[42px] px-4 rounded-2xl bg-rv-surface border border-rv-border text-xs font-semibold text-rv-muted hover:text-rv-text hover:bg-rv-hover transition-colors cursor-pointer touch-manipulation"
           >
-            Agora não
+            {isAndroidApp ? 'Fechar' : 'Agora não'}
           </button>
         </div>
       </div>

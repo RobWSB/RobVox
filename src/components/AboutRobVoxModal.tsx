@@ -1,8 +1,8 @@
-import { BookOpen, FileText, Layers, Mail, ShieldCheck, Sparkles, Volume2 } from 'lucide-react';
+import { BookOpen, ExternalLink, FileText, Layers, Mail, ShieldCheck, Sparkles, Volume2 } from 'lucide-react';
 import { BottomSheet } from './BottomSheet';
 import { RobVoxLogo } from './RobVoxLogo';
 import { APP_AUTHORSHIP, DEVELOPER_IDENTITY } from '../utils/appAuthorship';
-import { PLAN_CONFIG } from '../config/planConfig';
+import { APP_VERSION, PRIVACY_POLICY_URL } from '../config.js';
 import { SUPPORT_EMAIL } from '../utils/supportDiagnostics';
 
 interface AboutRobVoxModalProps {
@@ -39,8 +39,11 @@ export function AboutRobVoxModal({
           <div className="space-y-1">
             <h3 className="text-xl font-bold tracking-tight text-white">
               {APP_AUTHORSHIP.appName}{' '}
-              <span className="text-xs font-semibold text-[#38BDF8] align-middle">
-                v{PLAN_CONFIG.appVersion}
+              <span
+                data-testid="about-modal-version"
+                className="text-xs font-semibold text-[#38BDF8] align-middle"
+              >
+                {APP_VERSION}
               </span>
             </h3>
             <p className="text-xs font-semibold text-[#38BDF8]" data-testid="about-modal-ecosystem">
@@ -112,36 +115,45 @@ export function AboutRobVoxModal({
           </div>
         </section>
 
-        {/* Legal Documentation Links */}
-        {(onOpenTerms || onOpenPrivacy) && (
-          <section
-            data-testid="about-modal-legal-links"
-            className="flex flex-wrap items-center justify-center gap-2"
+        {/* Legal Documentation Links + Official External Privacy Policy URL */}
+        <section
+          data-testid="about-modal-legal-links"
+          className="flex flex-wrap items-center justify-center gap-2"
+        >
+          {onOpenTerms && (
+            <button
+              type="button"
+              onClick={onOpenTerms}
+              data-testid="about-open-terms-btn"
+              className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-xl bg-rv-surface border border-rv-border text-xs font-semibold text-rv-text hover:bg-rv-hover active:scale-95 transition-transform cursor-pointer"
+            >
+              <FileText className="w-3.5 h-3.5 text-rv-accent shrink-0" aria-hidden="true" />
+              <span>Termos de Uso e Reembolso</span>
+            </button>
+          )}
+          {onOpenPrivacy && (
+            <button
+              type="button"
+              onClick={onOpenPrivacy}
+              data-testid="about-open-privacy-btn"
+              className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-xl bg-rv-surface border border-rv-border text-xs font-semibold text-rv-text hover:bg-rv-hover active:scale-95 transition-transform cursor-pointer"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 text-rv-accent shrink-0" aria-hidden="true" />
+              <span>Resumo de Privacidade</span>
+            </button>
+          )}
+          <a
+            href={PRIVACY_POLICY_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            data-testid="about-privacy-url-link"
+            className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-xl bg-rv-surface border border-rv-accent/35 text-xs font-semibold text-rv-accent hover:bg-rv-hover active:scale-95 transition-transform"
           >
-            {onOpenTerms && (
-              <button
-                type="button"
-                onClick={onOpenTerms}
-                data-testid="about-open-terms-btn"
-                className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-xl bg-rv-surface border border-rv-border text-xs font-semibold text-rv-text hover:bg-rv-hover active:scale-95 transition-transform cursor-pointer"
-              >
-                <FileText className="w-3.5 h-3.5 text-rv-accent shrink-0" aria-hidden="true" />
-                <span>Termos de Uso e Reembolso</span>
-              </button>
-            )}
-            {onOpenPrivacy && (
-              <button
-                type="button"
-                onClick={onOpenPrivacy}
-                data-testid="about-open-privacy-btn"
-                className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-xl bg-rv-surface border border-rv-border text-xs font-semibold text-rv-text hover:bg-rv-hover active:scale-95 transition-transform cursor-pointer"
-              >
-                <ShieldCheck className="w-3.5 h-3.5 text-rv-accent shrink-0" aria-hidden="true" />
-                <span>Política de Privacidade</span>
-              </button>
-            )}
-          </section>
-        )}
+            <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>Política de Privacidade (Online)</span>
+            <ExternalLink className="w-3 h-3 shrink-0" aria-hidden="true" />
+          </a>
+        </section>
 
         {/* Clear Close Action */}
         <button

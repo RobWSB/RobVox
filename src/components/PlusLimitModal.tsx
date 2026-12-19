@@ -46,6 +46,7 @@ import {
   type PurchaseTier,
 } from '../services/licenseCheckout';
 import { DEVELOPER_IDENTITY } from '../utils/appAuthorship';
+import { isAndroidNativeApp } from '../config.js';
 import type { TranslationDictionary } from '../utils/i18n';
 
 interface PlusLimitModalProps {
@@ -128,12 +129,13 @@ export function PlusLimitModal({
     }
   };
 
+  const isAndroidApp = isAndroidNativeApp();
   const recommendedPlan = highlightedFeature
     ? getRequiredPlanForFeature(highlightedFeature)
     : 'plus';
   const featureBanner =
     customBannerText ?? (highlightedFeature ? t(FEATURE_REASON_KEY[highlightedFeature]) : null);
-  const allowExternalWebFlows = shouldAllowExternalWebCheckout(distributionChannel);
+  const allowExternalWebFlows = !isAndroidApp && shouldAllowExternalWebCheckout(distributionChannel);
   const basicUpgradeOffer = getAvailableUpgradeOffer(effectiveActivePlan);
 
   const freePlan = PERPETUAL_PLANS.free;
@@ -195,8 +197,8 @@ export function PlusLimitModal({
           </p>
         </div>
 
-        {/* Dedicated Upgrade Banner: Displayed ONLY for Basic users (de R$ 50,00 por R$ 40,00 — pagamento único, 1 -> 3 dispositivos) */}
-        {basicUpgradeOffer && (
+        {/* Dedicated Upgrade Banner: Displayed ONLY for Basic users on Web (hidden on Android Play Store) */}
+        {!isAndroidApp && basicUpgradeOffer && (
           <section
             data-testid="plan-upgrade-basic-to-plus"
             className="rounded-2xl p-4 bg-gradient-to-r from-[#0F766E]/25 via-[#0E1117] to-[#38BDF8]/20 border border-[#38BDF8]/60 space-y-2"
@@ -366,7 +368,7 @@ export function PlusLimitModal({
               </ul>
             </div>
 
-            {activePlan === 'free' && (
+            {!isAndroidApp && activePlan === 'free' && (
               <button
                 type="button"
                 disabled={purchasingTier !== null}
@@ -451,7 +453,7 @@ export function PlusLimitModal({
               </ul>
             </div>
 
-            {activePlan !== 'plus' && (
+            {!isAndroidApp && activePlan !== 'plus' && (
               <button
                 type="button"
                 disabled={purchasingTier !== null}
@@ -473,29 +475,40 @@ export function PlusLimitModal({
           </div>
         </div>
 
-        {/* Discreet Checkout Legal & 7-Day Guarantee Notice */}
-        <p
-          data-testid="plans-legal-checkout-notice"
-          className="text-[11px] text-rv-muted text-center leading-relaxed px-2"
-        >
-          Pagamento único (Licença Perpétua). Ao adquirir, você concorda com os{' '}
-          <button
-            type="button"
-            onClick={() => setLegalModalKind('terms')}
-            className="font-semibold text-rv-text underline underline-offset-2 hover:text-rv-accent cursor-pointer"
+        {/* Google Play Store Compliance Notice (Android Native Mode) vs Web Checkout Legal Notice */}
+        {isAndroidApp ? (
+          <div
+            data-testid="android-play-license-notice"
+            className="rounded-2xl bg-rv-surface border border-rv-border p-4 text-center"
           >
-            Termos de Uso
-          </button>
-          ,{' '}
-          <button
-            type="button"
-            onClick={() => setLegalModalKind('privacy')}
-            className="font-semibold text-rv-text underline underline-offset-2 hover:text-rv-accent cursor-pointer"
+            <p className="text-sm font-semibold text-rv-text">
+              Gerencie sua licença pelo site oficial do RobVox.
+            </p>
+          </div>
+        ) : (
+          <p
+            data-testid="plans-legal-checkout-notice"
+            className="text-[11px] text-rv-muted text-center leading-relaxed px-2"
           >
-            Política de Privacidade
-          </button>{' '}
-          e garantia legal de 7 dias.
-        </p>
+            Pagamento único (Licença Perpétua). Ao adquirir, você concorda com os{' '}
+            <button
+              type="button"
+              onClick={() => setLegalModalKind('terms')}
+              className="font-semibold text-rv-text underline underline-offset-2 hover:text-rv-accent cursor-pointer"
+            >
+              Termos de Uso
+            </button>
+            ,{' '}
+            <button
+              type="button"
+              onClick={() => setLegalModalKind('privacy')}
+              className="font-semibold text-rv-text underline underline-offset-2 hover:text-rv-accent cursor-pointer"
+            >
+              Política de Privacidade
+            </button>{' '}
+            e garantia legal de 7 dias.
+          </p>
+        )}
 
         {/* Discreet Channel-Aware Checkout Feedback (Google Play notice or Web status) */}
         {purchaseNotice && (
@@ -572,21 +585,23 @@ export function PlusLimitModal({
           </div>
         )}
 
-        {/* Channel-aware primary CTA */}
+        {/* Channel-aware primary CTA (hidden on Android Play Store to avoid external billing cues) */}
         <div className="pt-1 space-y-2.5">
-          <div
-            className="w-full min-h-[48px] px-4 rounded-2xl bg-gradient-to-r from-[#0F766E]/80 to-[#38BDF8]/80 text-white text-sm font-semibold flex items-center justify-center gap-2 opacity-95 select-none text-center"
-            data-testid="plans-coming-soon-cta"
-          >
-            <Crown className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>
-              {basicUpgradeOffer
-                ? basicUpgradeOffer.ctaLabel
-                : distributionChannel === 'play_store'
-                  ? 'Licença Perpétua (pagamento único) via Google Play'
-                  : `${PERPETUAL_LICENSE_MODEL_LABEL} • Basic ${basicPlan.priceLabel} | Plus ${plusPlan.priceLabel}`}
-            </span>
-          </div>
+          {!isAndroidApp && (
+            <div
+              className="w-full min-h-[48px] px-4 rounded-2xl bg-gradient-to-r from-[#0F766E]/80 to-[#38BDF8]/80 text-white text-sm font-semibold flex items-center justify-center gap-2 opacity-95 select-none text-center"
+              data-testid="plans-coming-soon-cta"
+            >
+              <Crown className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>
+                {basicUpgradeOffer
+                  ? basicUpgradeOffer.ctaLabel
+                  : distributionChannel === 'play_store'
+                    ? 'Licença Perpétua (pagamento único) via Google Play'
+                    : `${PERPETUAL_LICENSE_MODEL_LABEL} • Basic ${basicPlan.priceLabel} | Plus ${plusPlan.priceLabel}`}
+              </span>
+            </div>
+          )}
 
           {/* Discreet footer actions */}
           <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 pt-1">
