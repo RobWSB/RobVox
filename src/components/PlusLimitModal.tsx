@@ -11,17 +11,20 @@ import {
   Check,
   Crown,
   ExternalLink,
-  KeyRound,
+  FileText,
   Laptop,
   Lock,
   Mail,
+  ShieldCheck,
   Smartphone,
   Sparkles,
   Star,
 } from 'lucide-react';
 import { BottomSheet } from './BottomSheet';
+import { LegalDocumentModal } from './LegalDocumentModal';
 import { RobVoxLogo } from './RobVoxLogo';
 import { useI18n } from '../contexts/I18nContext';
+import type { LegalDocumentKind } from '../utils/legalContent';
 import { getRequiredPlanForFeature, type CommercialFeatureId } from '../services/planManager';
 import type { CommercialPlanId } from '../config/planConfig';
 import {
@@ -52,11 +55,7 @@ interface PlusLimitModalProps {
   distributionChannel?: DistributionChannel;
   isDesktopDevice?: boolean;
   customBannerText?: string | null;
-  onOpenBetaActivation?: () => void;
   onOpenSubscriberLogin?: () => void;
-  onActivateCode?: (
-    rawCode: string
-  ) => Promise<{ ok: boolean; status: 'activated' | 'confirm-required' | 'error'; message: string }>;
 }
 
 const FEATURE_REASON_KEY: Record<CommercialFeatureId, keyof TranslationDictionary> = {
@@ -79,19 +78,12 @@ export function PlusLimitModal({
   distributionChannel = 'web',
   isDesktopDevice = false,
   customBannerText = null,
-  onOpenBetaActivation,
   onOpenSubscriberLogin,
-  onActivateCode,
 }: PlusLimitModalProps) {
   const { t } = useI18n();
-  const [codeInput, setCodeInput] = useState('');
-  const [activatingCode, setActivatingCode] = useState(false);
-  const [codeFeedback, setCodeFeedback] = useState<{
-    type: 'success' | 'error';
-    message: string;
-  } | null>(null);
   const [purchasingTier, setPurchasingTier] = useState<PurchaseTier | null>(null);
   const [purchaseNotice, setPurchaseNotice] = useState<LicensePurchaseResult | null>(null);
+  const [legalModalKind, setLegalModalKind] = useState<LegalDocumentKind | null>(null);
 
   const handleStartPurchase = async (tier: PurchaseTier) => {
     if (purchasingTier) return;
@@ -115,23 +107,6 @@ export function PlusLimitModal({
     }
   };
 
-  const handleSubmitCode = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!onActivateCode || !codeInput.trim() || activatingCode) return;
-    setActivatingCode(true);
-    setCodeFeedback(null);
-    const res = await onActivateCode(codeInput);
-    setActivatingCode(false);
-    if (res.ok && res.status === 'activated') {
-      setCodeInput('');
-      setCodeFeedback({ type: 'success', message: res.message });
-    } else if (res.ok && res.status === 'confirm-required') {
-      setCodeFeedback(null);
-    } else {
-      setCodeFeedback({ type: 'error', message: res.message });
-    }
-  };
-
   const recommendedPlan = highlightedFeature
     ? getRequiredPlanForFeature(highlightedFeature)
     : 'plus';
@@ -145,6 +120,7 @@ export function PlusLimitModal({
   const plusPlan = PERPETUAL_PLANS.plus;
 
   return (
+    <>
     <BottomSheet
       open={open}
       onClose={onClose}
@@ -476,6 +452,30 @@ export function PlusLimitModal({
           </div>
         </div>
 
+        {/* Discreet Checkout Legal & 7-Day Guarantee Notice */}
+        <p
+          data-testid="plans-legal-checkout-notice"
+          className="text-[11px] text-rv-muted text-center leading-relaxed px-2"
+        >
+          Pagamento único (Licença Perpétua). Ao adquirir, você concorda com os{' '}
+          <button
+            type="button"
+            onClick={() => setLegalModalKind('terms')}
+            className="font-semibold text-rv-text underline underline-offset-2 hover:text-rv-accent cursor-pointer"
+          >
+            Termos de Uso
+          </button>
+          ,{' '}
+          <button
+            type="button"
+            onClick={() => setLegalModalKind('privacy')}
+            className="font-semibold text-rv-text underline underline-offset-2 hover:text-rv-accent cursor-pointer"
+          >
+            Política de Privacidade
+          </button>{' '}
+          e garantia legal de 7 dias.
+        </p>
+
         {/* Discreet Channel-Aware Checkout Feedback (Google Play notice or Web status) */}
         {purchaseNotice && (
           <div
@@ -551,59 +551,6 @@ export function PlusLimitModal({
           </div>
         )}
 
-        {/* Inline License / Code Activation ("Ativar Licença / Código") */}
-        {onActivateCode && (
-          <div
-            data-testid="plans-activate-code-section"
-            className="p-3.5 rounded-2xl bg-rv-surface border border-rv-border space-y-2.5"
-          >
-            <div className="flex items-center gap-2">
-              <KeyRound className="w-4 h-4 text-[#38BDF8] shrink-0" aria-hidden="true" />
-              <p className="text-xs font-semibold text-rv-text">Ativar Licença / Código</p>
-            </div>
-            <form
-              onSubmit={(e) => void handleSubmitCode(e)}
-              className="flex items-center gap-2"
-              data-testid="plans-activate-code-form"
-            >
-              <input
-                type="text"
-                value={codeInput}
-                onChange={(e) => {
-                  setCodeInput(e.target.value.toUpperCase());
-                  setCodeFeedback(null);
-                }}
-                placeholder="RVX-BAS-... / RVX-PLS-... / Código Beta"
-                autoComplete="off"
-                spellCheck={false}
-                data-testid="plans-activate-code-input"
-                className="flex-1 min-w-0 min-h-[42px] px-3.5 rounded-xl bg-rv-elevated border border-rv-border text-xs font-mono tracking-wider text-rv-text placeholder:text-rv-muted focus:border-rv-accent focus:outline-none"
-              />
-              <button
-                type="submit"
-                disabled={activatingCode || !codeInput.trim()}
-                data-testid="plans-activate-code-submit"
-                className="min-h-[42px] px-4 rounded-xl rv-brand-cta text-xs font-semibold active:scale-95 transition-transform cursor-pointer disabled:opacity-50 shrink-0"
-              >
-                {activatingCode ? 'Validando...' : 'Ativar'}
-              </button>
-            </form>
-            {codeFeedback && (
-              <p
-                role={codeFeedback.type === 'error' ? 'alert' : 'status'}
-                data-testid="plans-activate-code-feedback"
-                className={`text-xs px-3 py-2 rounded-xl border ${
-                  codeFeedback.type === 'success'
-                    ? 'bg-rv-accent-soft/70 text-rv-text border-rv-accent/40'
-                    : 'bg-rv-danger-soft text-rv-danger border-rv-danger/30'
-                }`}
-              >
-                {codeFeedback.message}
-              </p>
-            )}
-          </div>
-        )}
-
         {/* Channel-aware primary CTA */}
         <div className="pt-1 space-y-2.5">
           <div
@@ -637,20 +584,25 @@ export function PlusLimitModal({
               </button>
             )}
 
-            {onOpenBetaActivation && (
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onOpenBetaActivation();
-                }}
-                data-testid="plans-activate-beta-btn"
-                className="inline-flex items-center gap-1.5 min-h-[36px] px-2 text-xs font-semibold text-rv-muted hover:text-rv-text hover:underline cursor-pointer"
-              >
-                <KeyRound className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span>{t('betaOpenBtn')}</span>
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => setLegalModalKind('terms')}
+              data-testid="plans-open-terms-btn"
+              className="inline-flex items-center gap-1.5 min-h-[36px] px-2 text-xs font-semibold text-rv-muted hover:text-rv-text hover:underline cursor-pointer"
+            >
+              <FileText className="w-3.5 h-3.5 shrink-0 text-rv-accent" aria-hidden="true" />
+              <span>Termos de Uso e Reembolso</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setLegalModalKind('privacy')}
+              data-testid="plans-open-privacy-btn"
+              className="inline-flex items-center gap-1.5 min-h-[36px] px-2 text-xs font-semibold text-rv-muted hover:text-rv-text hover:underline cursor-pointer"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 shrink-0 text-rv-accent" aria-hidden="true" />
+              <span>Política de Privacidade</span>
+            </button>
           </div>
 
           <button
@@ -668,5 +620,10 @@ export function PlusLimitModal({
         </div>
       </div>
     </BottomSheet>
+    <LegalDocumentModal
+      kind={legalModalKind}
+      onClose={() => setLegalModalKind(null)}
+    />
+    </>
   );
 }

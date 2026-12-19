@@ -10,7 +10,6 @@ import {
   CheckCircle2,
   Copy,
   Crown,
-  KeyRound,
   Laptop,
   LifeBuoy,
   Mail,
@@ -19,7 +18,6 @@ import {
   Settings,
   ShieldCheck,
   Smartphone,
-  Sparkles,
   Tablet,
   User,
 } from 'lucide-react';
@@ -29,7 +27,6 @@ import { DEVELOPER_IDENTITY } from '../utils/appAuthorship';
 import { AdminPinGeneratorModal } from './AdminPinGeneratorModal';
 import { useAppInstall } from '../contexts/AppInstallContext';
 import { useI18n } from '../contexts/I18nContext';
-import { formatShortDate } from '../services/betaAccessService';
 import {
   buildLicenseSlotsViewModel,
   getPlatformSlotLabel,
@@ -52,29 +49,20 @@ export function ProfileModal({
   onOpenSettings,
   onOpenSupport,
 }: ProfileModalProps) {
-  const { t, language } = useI18n();
+  const { t } = useI18n();
   const {
     activePlan,
     serialNumber,
     devicePlatformSlot,
     onlineLicense,
     userRegistration,
-    betaAccess,
-    isBetaActive,
     openMiniRegistrationModal,
     openSubscriberLoginModal,
     openPlusLimitModal,
-    activateUnifiedCode,
     refreshOnlineLicenseStatus,
   } = useAppInstall();
 
   const [copiedSerial, setCopiedSerial] = useState(false);
-  const [codeInput, setCodeInput] = useState('');
-  const [activatingCode, setActivatingCode] = useState(false);
-  const [codeFeedback, setCodeFeedback] = useState<{
-    type: 'success' | 'error';
-    message: string;
-  } | null>(null);
   const [refreshingSlots, setRefreshingSlots] = useState(false);
 
   // Secret 7-tap version trigger for PIN 2026 Admin Generator
@@ -123,45 +111,21 @@ export function ProfileModal({
     }
   };
 
-  const handleSubmitActivationCode = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!codeInput.trim() || activatingCode) return;
-    setActivatingCode(true);
-    setCodeFeedback(null);
-    const res = await activateUnifiedCode(codeInput);
-    setActivatingCode(false);
-    if (res.ok && res.status === 'activated') {
-      setCodeInput('');
-      setCodeFeedback({ type: 'success', message: res.message });
-    } else if (res.ok && res.status === 'confirm-required') {
-      setCodeFeedback(null);
-    } else {
-      setCodeFeedback({ type: 'error', message: res.message });
-    }
-  };
-
   const handleRefreshSlots = async () => {
     setRefreshingSlots(true);
     await refreshOnlineLicenseStatus();
     setRefreshingSlots(false);
   };
 
-  const locale = language === 'pt' ? 'pt-BR' : language;
-  const betaExpiryStr = betaAccess?.expiresAt
-    ? formatShortDate(betaAccess.expiresAt, locale)
-    : '';
-
   const planHeading = onlineLicense
     ? onlineLicense.plan === 'plus'
       ? `${t('planPlusName')} • Licença Perpétua (3 Dispositivos)`
       : `${t('planBasicName')} • Licença Perpétua (1 Dispositivo)`
-    : isBetaActive
-      ? t('betaBadgeValidUntil', { date: betaExpiryStr })
-      : activePlan === 'plus'
-        ? `${t('planPlusName')} • Licença Perpétua (3 Dispositivos)`
-        : activePlan === 'basic'
-          ? `${t('planBasicName')} • Licença Perpétua (1 Dispositivo)`
-          : t('profileFreeNoRegBadge');
+    : activePlan === 'plus'
+      ? `${t('planPlusName')} • Licença Perpétua (3 Dispositivos)`
+      : activePlan === 'basic'
+        ? `${t('planBasicName')} • Licença Perpétua (1 Dispositivo)`
+        : t('profileFreeNoRegBadge');
 
   const slotItems = buildLicenseSlotsViewModel(
     onlineLicense?.slots,
@@ -196,9 +160,7 @@ export function ProfileModal({
                   data-testid="profile-plan-badge"
                   className="text-xs font-semibold text-[#38BDF8] inline-flex items-center gap-1.5"
                 >
-                  {isBetaActive && !onlineLicense ? (
-                    <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  ) : activePlan !== 'free' ? (
+                  {activePlan !== 'free' ? (
                     <Crown className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                   ) : (
                     <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -243,65 +205,7 @@ export function ProfileModal({
             </div>
           </section>
 
-          {/* Ativar Licença / Código (Online 3-Device License OR Offline Beta Code) */}
-          <section
-            data-testid="profile-activate-code-section"
-            className="p-4 rounded-2xl bg-rv-surface border border-rv-border space-y-3"
-          >
-            <div className="space-y-0.5">
-              <h3 className="text-xs font-semibold text-rv-text flex items-center gap-1.5">
-                <KeyRound className="w-4 h-4 text-rv-accent shrink-0" aria-hidden="true" />
-                <span>Ativar Licença / Código</span>
-              </h3>
-              <p className="text-[11px] text-rv-muted leading-relaxed">
-                Insira sua licença online (RVX-BAS-... / RVX-PLS-...) ou código Beta offline (RVX-B15, B30, VIP, DEV).
-              </p>
-            </div>
-
-            <form
-              onSubmit={(e) => void handleSubmitActivationCode(e)}
-              className="flex items-center gap-2"
-              data-testid="profile-activate-code-form"
-            >
-              <input
-                type="text"
-                value={codeInput}
-                onChange={(e) => {
-                  setCodeInput(e.target.value.toUpperCase());
-                  setCodeFeedback(null);
-                }}
-                placeholder="RVX-PLS-XXXX-XXXX"
-                autoComplete="off"
-                spellCheck={false}
-                data-testid="profile-activate-code-input"
-                className="flex-1 min-w-0 min-h-[44px] px-3.5 rounded-xl bg-rv-elevated border border-rv-border text-xs font-mono tracking-wider text-rv-text placeholder:text-rv-muted focus:border-rv-accent focus:outline-none"
-              />
-              <button
-                type="submit"
-                disabled={activatingCode || !codeInput.trim()}
-                data-testid="profile-activate-code-submit"
-                className="min-h-[44px] px-4 rounded-xl rv-brand-cta text-xs font-semibold active:scale-95 transition-transform cursor-pointer disabled:opacity-50 shrink-0"
-              >
-                {activatingCode ? 'Validando...' : 'Ativar'}
-              </button>
-            </form>
-
-            {codeFeedback && (
-              <p
-                role={codeFeedback.type === 'error' ? 'alert' : 'status'}
-                data-testid="profile-activate-code-feedback"
-                className={`text-xs px-3 py-2 rounded-xl border leading-relaxed ${
-                  codeFeedback.type === 'success'
-                    ? 'bg-rv-accent-soft/70 text-rv-text border-rv-accent/40'
-                    : 'bg-rv-danger-soft text-rv-danger border-rv-danger/30'
-                }`}
-              >
-                {codeFeedback.message}
-              </p>
-            )}
-          </section>
-
-          {/* Dispositivos Vinculados à Licença (1 Celular + 1 Tablet + 1 Computador) */}
+          {/* Dispositivos Vinculados à Licença (ativação automática pelo e-mail da conta) */}
           <section
             data-testid="profile-linked-devices-panel"
             className="p-4 rounded-2xl bg-rv-surface border border-rv-border space-y-3"
@@ -311,10 +215,10 @@ export function ProfileModal({
                 <h3 className="text-xs font-semibold text-rv-text">
                   Dispositivos Vinculados à Licença
                 </h3>
-                <p className="text-[11px] text-rv-muted truncate">
+                <p className="text-[11px] text-rv-muted leading-snug">
                   {onlineLicense
-                    ? `${onlineLicense.licenseKey} • Sincronização automática ativa`
-                    : 'Cada licença inclui 1 Celular, 1 Tablet e 1 Computador'}
+                    ? 'Licença reconhecida automaticamente pelo e-mail da sua conta'
+                    : 'Planos Basic (1 dispositivo) e Plus (3 dispositivos) são ativados automaticamente pelo seu e-mail autenticado'}
                 </p>
               </div>
               {onlineLicense && (

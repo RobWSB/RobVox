@@ -99,13 +99,25 @@ export const LegalDocumentModal: React.FC<LegalDocumentModalProps> = ({ kind, on
         </div>
 
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain touch-pan-y px-5 py-4 space-y-5 text-sm leading-relaxed text-[var(--rv-text)]">
-          <p className="text-[var(--rv-text-muted)]">{doc.intro}</p>
+          {doc.intro && <p className="text-[var(--rv-text-muted)]">{doc.intro}</p>}
 
           {doc.sections.map((section) => (
             <section key={section.heading} className="space-y-2">
               <h3 className="text-sm font-bold text-[var(--rv-text)]">{section.heading}</h3>
               {section.paragraphs.map((paragraph, index) => (
-                <p key={index} className="text-[13px] leading-relaxed text-[var(--rv-text-muted)]">
+                <p key={`p-${index}`} className="text-[13px] leading-relaxed text-[var(--rv-text-muted)]">
+                  {paragraph}
+                </p>
+              ))}
+              {section.items && section.items.length > 0 && (
+                <ul className="list-disc pl-5 space-y-1.5 text-[13px] leading-relaxed text-[var(--rv-text-muted)]">
+                  {section.items.map((item, index) => (
+                    <li key={`i-${index}`}>{item}</li>
+                  ))}
+                </ul>
+              )}
+              {section.afterParagraphs?.map((paragraph, index) => (
+                <p key={`a-${index}`} className="text-[13px] leading-relaxed text-[var(--rv-text-muted)]">
                   {paragraph}
                 </p>
               ))}

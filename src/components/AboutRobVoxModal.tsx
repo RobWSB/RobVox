@@ -1,4 +1,4 @@
-import { BookOpen, Layers, Mail, ShieldCheck, Sparkles, Volume2 } from 'lucide-react';
+import { BookOpen, FileText, Layers, Mail, ShieldCheck, Sparkles, Volume2 } from 'lucide-react';
 import { BottomSheet } from './BottomSheet';
 import { RobVoxLogo } from './RobVoxLogo';
 import { APP_AUTHORSHIP, DEVELOPER_IDENTITY } from '../utils/appAuthorship';
@@ -8,6 +8,8 @@ import { SUPPORT_EMAIL } from '../utils/supportDiagnostics';
 interface AboutRobVoxModalProps {
   open: boolean;
   onClose: () => void;
+  onOpenTerms?: () => void;
+  onOpenPrivacy?: () => void;
 }
 
 /**
@@ -15,7 +17,12 @@ interface AboutRobVoxModalProps {
  * or the app footer credit link. Supports mouse, touch, keyboard Escape,
  * backdrop click, and high-contrast themes.
  */
-export function AboutRobVoxModal({ open, onClose }: AboutRobVoxModalProps) {
+export function AboutRobVoxModal({
+  open,
+  onClose,
+  onOpenTerms,
+  onOpenPrivacy,
+}: AboutRobVoxModalProps) {
   return (
     <BottomSheet
       open={open}
@@ -104,6 +111,37 @@ export function AboutRobVoxModal({ open, onClose }: AboutRobVoxModalProps) {
             </p>
           </div>
         </section>
+
+        {/* Legal Documentation Links */}
+        {(onOpenTerms || onOpenPrivacy) && (
+          <section
+            data-testid="about-modal-legal-links"
+            className="flex flex-wrap items-center justify-center gap-2"
+          >
+            {onOpenTerms && (
+              <button
+                type="button"
+                onClick={onOpenTerms}
+                data-testid="about-open-terms-btn"
+                className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-xl bg-rv-surface border border-rv-border text-xs font-semibold text-rv-text hover:bg-rv-hover active:scale-95 transition-transform cursor-pointer"
+              >
+                <FileText className="w-3.5 h-3.5 text-rv-accent shrink-0" aria-hidden="true" />
+                <span>Termos de Uso e Reembolso</span>
+              </button>
+            )}
+            {onOpenPrivacy && (
+              <button
+                type="button"
+                onClick={onOpenPrivacy}
+                data-testid="about-open-privacy-btn"
+                className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-xl bg-rv-surface border border-rv-border text-xs font-semibold text-rv-text hover:bg-rv-hover active:scale-95 transition-transform cursor-pointer"
+              >
+                <ShieldCheck className="w-3.5 h-3.5 text-rv-accent shrink-0" aria-hidden="true" />
+                <span>Política de Privacidade</span>
+              </button>
+            )}
+          </section>
+        )}
 
         {/* Clear Close Action */}
         <button

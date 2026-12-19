@@ -1666,9 +1666,7 @@ export function AppInstallProvider({
             ? t('browserTrialExhaustedBanner')
             : null
         }
-        onOpenBetaActivation={openBetaActivationModal}
         onOpenSubscriberLogin={openSubscriberLoginModal}
-        onActivateCode={activateUnifiedCode}
       />
 
       {/* Secret Owner Mode Modal (zero visible hints anywhere in UI) */}
@@ -1705,14 +1703,6 @@ export function AppInstallProvider({
         existingRegistration={userRegistration}
         contextSubtitle={miniRegContextSubtitle}
         onSave={handleSaveUserRegistration}
-      />
-
-      {/* Device-Bound Beta Tester Activation Modal */}
-      <BetaActivationModal
-        open={betaModalOpen}
-        onClose={() => setBetaModalOpen(false)}
-        serialNumber={serialNumber}
-        onSubmitBetaKey={handleSubmitBetaKey}
       />
 
       {/* Cross-Platform Passwordless Subscriber Access Modal */}

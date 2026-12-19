@@ -149,6 +149,40 @@ describe('Multilingual detection & time-of-day greeting', () => {
       );
     }
   });
+
+  it('provides official PT-BR Terms of Use & Perpetual License on Web and isolates Mercado Pago on Play Store', () => {
+    const webTerms = getLegalDocumentContent('pt', 'terms', 'web');
+    assert.equal(webTerms.title, 'Termos de Uso e Licença Perpétua — RobVox');
+    assert.ok(webTerms.updatedLabel.includes('18 de dezembro de 2026'));
+    assert.equal(webTerms.sections.length, 5);
+
+    const serializedWeb = JSON.stringify(webTerms);
+    assert.ok(serializedWeb.includes('1. OBJETO'));
+    assert.ok(serializedWeb.includes('2. LICENÇA PERPÉTUA (PAGAMENTO ÚNICO)'));
+    assert.ok(serializedWeb.includes('Plano Free:'));
+    assert.ok(serializedWeb.includes('Plano Basic:'));
+    assert.ok(serializedWeb.includes('Plano Plus:'));
+    assert.ok(serializedWeb.includes('art. 49 do Código de Defesa do Consumidor'));
+    assert.ok(serializedWeb.includes('Mercado Pago'));
+    assert.ok(serializedWeb.includes('Upgrade (Basic → Plus)'));
+    assert.ok(serializedWeb.includes('5. EXCLUSÃO DE CONTA'));
+
+    const playTerms = getLegalDocumentContent('pt', 'terms', 'play_store');
+    const serializedPlay = JSON.stringify(playTerms);
+    assert.equal(playTerms.sections.length, 5);
+    assert.equal(serializedPlay.includes('Mercado Pago'), false);
+    assert.ok(serializedPlay.includes('Google Play'));
+    assert.ok(serializedPlay.includes('Upgrade (Basic → Plus)'));
+
+    const privacyPt = getLegalDocumentContent('pt', 'privacy', 'web');
+    const serializedPrivacy = JSON.stringify(privacyPt);
+    assert.ok(serializedPrivacy.includes('pastas personalizadas'));
+    assert.ok(serializedPrivacy.includes('cores'));
+    assert.ok(serializedPrivacy.includes('Capturas'));
+    assert.ok(serializedPrivacy.includes('100% locais'));
+    assert.ok(serializedPrivacy.includes('UID'));
+    assert.ok(serializedPrivacy.includes('Supabase'));
+  });
 });
 
 describe('PDF relative percentage highlights & selection toolbar positioning', () => {

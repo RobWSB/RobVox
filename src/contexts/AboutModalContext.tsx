@@ -8,6 +8,7 @@ import {
 } from 'react';
 import { AboutRobVoxModal } from '../components/AboutRobVoxModal';
 import { LegalDocumentModal } from '../components/LegalDocumentModal';
+import type { LegalDocumentKind } from '../utils/legalContent';
 
 interface AboutModalContextValue {
   isOpen: boolean;
@@ -16,13 +17,16 @@ interface AboutModalContextValue {
   privacyOpen: boolean;
   openPrivacyModal: () => void;
   closePrivacyModal: () => void;
+  termsOpen: boolean;
+  openTermsModal: () => void;
+  closeTermsModal: () => void;
 }
 
 const AboutModalContext = createContext<AboutModalContextValue | null>(null);
 
 export function AboutModalProvider({ children }: { children: ReactNode }) {
   const [isOpen, setIsOpen] = useState(false);
-  const [privacyOpen, setPrivacyOpen] = useState(false);
+  const [legalKind, setLegalKind] = useState<LegalDocumentKind | null>(null);
 
   const openAboutModal = useCallback(() => {
     setIsOpen(true);
@@ -33,12 +37,23 @@ export function AboutModalProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const openPrivacyModal = useCallback(() => {
-    setPrivacyOpen(true);
+    setLegalKind('privacy');
   }, []);
 
   const closePrivacyModal = useCallback(() => {
-    setPrivacyOpen(false);
+    setLegalKind((prev) => (prev === 'privacy' ? null : prev));
   }, []);
+
+  const openTermsModal = useCallback(() => {
+    setLegalKind('terms');
+  }, []);
+
+  const closeTermsModal = useCallback(() => {
+    setLegalKind((prev) => (prev === 'terms' ? null : prev));
+  }, []);
+
+  const privacyOpen = legalKind === 'privacy';
+  const termsOpen = legalKind === 'terms';
 
   const value = useMemo(
     () => ({
@@ -48,15 +63,33 @@ export function AboutModalProvider({ children }: { children: ReactNode }) {
       privacyOpen,
       openPrivacyModal,
       closePrivacyModal,
+      termsOpen,
+      openTermsModal,
+      closeTermsModal,
     }),
-    [isOpen, openAboutModal, closeAboutModal, privacyOpen, openPrivacyModal, closePrivacyModal]
+    [
+      isOpen,
+      openAboutModal,
+      closeAboutModal,
+      privacyOpen,
+      openPrivacyModal,
+      closePrivacyModal,
+      termsOpen,
+      openTermsModal,
+      closeTermsModal,
+    ]
   );
 
   return (
     <AboutModalContext.Provider value={value}>
       {children}
-      <AboutRobVoxModal open={isOpen} onClose={closeAboutModal} />
-      <LegalDocumentModal kind={privacyOpen ? 'privacy' : null} onClose={closePrivacyModal} />
+      <AboutRobVoxModal
+        open={isOpen}
+        onClose={closeAboutModal}
+        onOpenTerms={openTermsModal}
+        onOpenPrivacy={openPrivacyModal}
+      />
+      <LegalDocumentModal kind={legalKind} onClose={() => setLegalKind(null)} />
     </AboutModalContext.Provider>
   );
 }
@@ -71,6 +104,9 @@ export function useAboutModal(): AboutModalContextValue {
       privacyOpen: false,
       openPrivacyModal: () => {},
       closePrivacyModal: () => {},
+      termsOpen: false,
+      openTermsModal: () => {},
+      closeTermsModal: () => {},
     };
   }
   return ctx;

@@ -162,7 +162,7 @@ export function LibraryView({
   onNotify,
 }: LibraryViewProps) {
   const { t } = useI18n();
-  const { openAboutModal, openPrivacyModal } = useAboutModal();
+  const { openAboutModal, openPrivacyModal, openTermsModal } = useAboutModal();
   const { canUse, requestUpgrade } = useAppLicense();
   const canUseFolders = canUse('custom_folders');
   const canUseCaptures = canUse('captures_camera');
@@ -1594,6 +1594,14 @@ export function LibraryView({
               RobVox • <span className="font-semibold text-rv-text/85">{DEVELOPER_IDENTITY}</span> • © 2026
             </p>
             <div className="flex flex-wrap items-center justify-center gap-1">
+              <button
+                type="button"
+                onClick={openTermsModal}
+                data-testid="footer-terms-btn"
+                className="min-h-[36px] px-3 rounded-xl text-[11px] font-semibold text-rv-muted hover:text-rv-text hover:bg-rv-surface active:scale-95 transition-transform cursor-pointer touch-manipulation"
+              >
+                Termos de Uso e Reembolso
+              </button>
               <button
                 type="button"
                 onClick={openPrivacyModal}

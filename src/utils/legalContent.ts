@@ -6,12 +6,15 @@
  */
 
 import type { SupportedUiLanguage } from './i18n';
+import { getPlatformChannel, type PlatformChannel } from '../config/platform';
 
 export type LegalDocumentKind = 'terms' | 'privacy';
 
 export interface LegalSection {
   heading: string;
   paragraphs: string[];
+  items?: string[];
+  afterParagraphs?: string[];
 }
 
 export interface LegalDocumentContent {
@@ -27,36 +30,52 @@ const LEGAL_BY_LANG: Record<
 > = {
   pt: {
     terms: {
-      title: 'Termos de Uso — RobVox',
-      updatedLabel: 'Versão 1.0 • Vigência: Dezembro de 2026',
-      intro:
-        'Estes Termos de Uso regulam a utilização do aplicativo RobVox. Ao confirmar as permissões e utilizar o aplicativo, você concorda com as condições abaixo.',
+      title: 'Termos de Uso e Licença Perpétua — RobVox',
+      updatedLabel: 'RWSB Ecossistema de Soluções Inteligentes • Última atualização: 18 de dezembro de 2026',
+      intro: '',
       sections: [
         {
-          heading: '1. Propriedade Intelectual e Autoria',
+          heading: '1. OBJETO',
           paragraphs: [
-            'O aplicativo RobVox, incluindo sua marca, identidade visual, logotipo, interface, arquitetura e código-fonte, é desenvolvido e mantido por RWSB Ecossistema de Soluções Inteligentes (Dezembro de 2026).',
-            'É expressamente proibida a cópia, modificação, engenharia reversa, redistribuição comercial ou extração não autorizada de qualquer parte do aplicativo.',
+            'O RobVox é uma ferramenta de leitura de documentos PDF e narração por voz (TTS) com processamento local (offline-first), desenvolvida pela RWSB Ecossistema de Soluções Inteligentes.',
           ],
         },
         {
-          heading: '2. Uso Fechado de Mídias e Responsabilidade pelos Arquivos',
+          heading: '2. LICENÇA PERPÉTUA (PAGAMENTO ÚNICO)',
           paragraphs: [
-            'Os arquivos em PDF adicionados pelo usuário destinam-se exclusivamente à leitura, anotação, tradução e narração interna dentro do RobVox, sem funções de exportação ou compartilhamento externo de documentos.',
-            'O usuário declara possuir autorização legítima ou direitos sobre os documentos que escolher importar ou fotografar, assumindo integral responsabilidade pela origem lícita e pelos direitos autorais do conteúdo.',
+            'Ao adquirir o plano Basic ou Plus, o usuário recebe uma licença perpétua de uso pessoal, individual e intransferível, vinculada ao seu e-mail/conta autenticada:',
+          ],
+          items: [
+            'Plano Free: gratuito, 1 dispositivo, recursos básicos e limite de acervo local.',
+            'Plano Basic: pagamento único, 1 dispositivo, acervo local ilimitado (no armazenamento do próprio aparelho), leitura TTS offline-first ilimitada, omissão de citações sobrescritas e criação de pastas personalizadas.',
+            'Plano Plus: pagamento único, até 3 dispositivos simultâneos, tudo do plano Basic mais modo de leitura 3D, extração completa de figuras inline, personalização de cores/temas e aba "Capturas" (câmera local isolada).',
+          ],
+          afterParagraphs: [
+            'A licença perpétua refere-se ao uso contínuo dos recursos offline-first do aplicativo e suas atualizações de manutenção e núcleo. Serviços futuros de terceiros que possuam custo variável em nuvem (como APIs externas pagas de voz neural) não estão incluídos nesta licença e poderão ser oferecidos separadamente.',
           ],
         },
         {
-          heading: '3. Pacotes de Voz e Uso Offline',
+          heading: '3. RESPONSABILIDADE SOBRE ARQUIVOS E DIREITOS AUTORAIS',
           paragraphs: [
-            'O download opcional de pacotes de voz offline utiliza conexão de internet apenas durante o download e consome espaço interno no aparelho, podendo ser removido pelo usuário a qualquer momento em Ajustes.',
-            'O funcionamento contínuo depende do espaço disponível e das configurações de energia e áudio do dispositivo utilizado.',
+            'O RobVox não fornece, comercializa nem armazena livros ou artigos de terceiros em seus servidores. Todo arquivo PDF carregado no aplicativo e toda imagem registrada na aba "Capturas" permanecem exclusivamente no armazenamento local do dispositivo do usuário, que é o único responsável por possuir os direitos legais de uso e cópia do material importado.',
           ],
         },
         {
-          heading: '4. Limites de Uso e Atualizações',
+          heading: '4. POLÍTICA DE REEMBOLSO E DIREITO DE ARREPENDIMENTO',
           paragraphs: [
-            'O RobVox oferece acesso gratuito conforme os limites exibidos no aplicativo e poderá disponibilizar recursos adicionais ou planos futuros, preservando sempre o acesso local aos documentos já salvos no aparelho.',
+            'Para compras realizadas pela web (Mercado Pago), o usuário tem direito ao arrependimento e reembolso integral em até 7 (sete) dias corridos a partir da confirmação do pagamento, conforme o art. 49 do Código de Defesa do Consumidor.',
+          ],
+          items: [
+            'A solicitação deve ser enviada para o e-mail oficial de suporte exibido neste aplicativo, informando o e-mail da conta cadastrada.',
+            'Confirmado o reembolso ou estorno (incluindo chargeback), a licença vinculada à conta será revertida automaticamente para o plano Free (1 dispositivo). Em caso de reembolso apenas do Upgrade (Basic → Plus), a conta retornará ao plano Basic (1 dispositivo).',
+            'Os arquivos pessoais salvos localmente no dispositivo não são apagados pelo aplicativo durante a reversão de plano; apenas os recursos pagos voltam a ficar bloqueados.',
+            'Passado o prazo de 7 dias corridos, não há reembolso por desistência, salvo vício ou defeito técnico não sanado nos prazos legais.',
+          ],
+        },
+        {
+          heading: '5. EXCLUSÃO DE CONTA',
+          paragraphs: [
+            'O usuário pode solicitar a exclusão definitiva de sua conta e do vínculo de licença a qualquer momento através do e-mail oficial de suporte do aplicativo.',
           ],
         },
       ],
@@ -71,21 +90,21 @@ const LEGAL_BY_LANG: Record<
           heading: '1. Processamento de PDFs e TTS 100% Offline-First no Aparelho',
           paragraphs: [
             'Todo o processamento de documentos PDF, reconstrução de layout, leitura fluida/3D e síntese de voz (TTS) acontece de forma offline-first diretamente no seu aparelho.',
-            'Seus PDFs importados, capas, pastas personalizadas, grifos, notas e progresso permanecem armazenados localmente no dispositivo. O RobVox não coleta bibliotecas pessoais, não vende dados e não envia seus documentos PDF para servidores de terceiros.',
+            'Seus PDFs importados, capas, pastas personalizadas, cores e temas personalizados, grifos, notas e progresso permanecem 100% locais no dispositivo. O RobVox não coleta bibliotecas pessoais, não vende dados e não envia seus documentos PDF para servidores de terceiros.',
           ],
         },
         {
           heading: '2. Câmera e Aba "Capturas" com Armazenamento Local Isolado',
           paragraphs: [
             'A câmera é ativada apenas quando você solicita explicitamente uma captura de estudo (quadros, slides ou anotações). Na leitura rápida por câmera, o texto extraído é processado em memória temporária (RAM) no aparelho.',
-            'Na aba "Capturas", as fotos salvas ficam exclusivamente no armazenamento local do seu aparelho, em uma área completamente isolada dos seus arquivos PDF. Nenhuma imagem capturada é enviada automaticamente para a nuvem.',
+            'Na aba "Capturas", as fotos salvas ficam 100% locais no armazenamento do seu aparelho, em uma área completamente isolada dos seus arquivos PDF. Nenhuma imagem capturada é enviada automaticamente para a nuvem.',
           ],
         },
         {
           heading: '3. Login e Validação de Licença via Supabase',
           paragraphs: [
-            'No plano Free, você pode utilizar o RobVox localmente sem necessidade de cadastro. Quando você opta por entrar na sua conta para ativar ou reconhecer sua Licença Perpétua (Basic ou Plus), a autenticação (e-mail e identificador técnico da conta) e a leitura do status da licença utilizam o serviço Supabase.',
-            'O reconhecimento de licença via conta permite que uma Licença Perpétua adquirida na Web ou na Google Play Store seja validada nos seus dispositivos autorizados, sem armazenar seus PDFs nem suas fotos de estudo no banco de dados.',
+            'No plano Free, você pode utilizar o RobVox localmente sem necessidade de cadastro. Quando você entra na sua conta para ativar ou reconhecer sua Licença Perpétua (Basic ou Plus), apenas seu e-mail, UID (identificador técnico da conta) e o status da licença passam pelo serviço Supabase.',
+            'A ativação dos planos ocorre automaticamente pelo e-mail autenticado vinculado à licença, sem jamais armazenar seus PDFs, pastas, cores ou fotos da aba Capturas no banco de dados.',
           ],
         },
         {
@@ -100,35 +119,52 @@ const LEGAL_BY_LANG: Record<
   },
   en: {
     terms: {
-      title: 'Terms of Use — RobVox',
-      updatedLabel: 'Version 1.0 • Effective: December 2026',
-      intro:
-        'These Terms of Use govern your use of the RobVox application. By confirming permissions and using the app, you agree to the terms below.',
+      title: 'Terms of Use & Perpetual License — RobVox',
+      updatedLabel: 'RWSB Ecossistema de Soluções Inteligentes • Last updated: December 18, 2026',
+      intro: '',
       sections: [
         {
-          heading: '1. Intellectual Property & Ownership',
+          heading: '1. PURPOSE',
           paragraphs: [
-            'The RobVox application, including its brand, visual identity, logo, interface, and source code, is developed and owned by RWSB Ecossistema de Soluções Inteligentes (December 2026).',
-            'Unauthorized copying, modification, reverse engineering, redistribution, or extraction of any part of the application is strictly prohibited.',
+            'RobVox is a PDF document reader and text-to-speech (TTS) narration tool with local (offline-first) processing, developed by RWSB Ecossistema de Soluções Inteligentes.',
           ],
         },
         {
-          heading: '2. Closed Media Use & User Responsibility',
+          heading: '2. PERPETUAL LICENSE (ONE-TIME PAYMENT)',
           paragraphs: [
-            'Imported PDF files are intended exclusively for private reading, highlighting, note-taking, translation, and narration inside RobVox, with no external file sharing or export features.',
-            'You confirm that you hold lawful rights or authorization for any document you choose to import or photograph and bear full responsibility for its copyright compliance.',
+            'When purchasing the Basic or Plus plan, you receive a personal, individual, non-transferable perpetual license linked to your authenticated account email:',
+          ],
+          items: [
+            'Free Plan: free, 1 device, core features, and local library limit.',
+            'Basic Plan: one-time payment, 1 device, unlimited local library (on your own device storage), unlimited offline-first TTS reading, superscript citation omission, and custom folders.',
+            'Plus Plan: one-time payment, up to 3 simultaneous devices, everything in Basic plus 3D reading mode, full inline figure extraction, custom colors/themes, and the "Capturas" tab (isolated local camera).',
+          ],
+          afterParagraphs: [
+            'The perpetual license covers ongoing use of the app’s offline-first features and core maintenance updates. Future third-party services with variable cloud costs (such as external paid neural voice APIs) are not included in this license and may be offered separately.',
           ],
         },
         {
-          heading: '3. Offline Voice Packs & Device Storage',
+          heading: '3. FILE RESPONSIBILITY & COPYRIGHT',
           paragraphs: [
-            'Optional offline voice packs use an internet connection only during download and occupy local storage that you can remove anytime in Settings.',
+            'RobVox does not provide, sell, or store third-party books or articles on its servers. Every PDF file loaded into the app and every image saved in the "Capturas" tab stays exclusively in your device’s local storage, and you are solely responsible for holding legal rights to use and copy the imported material.',
           ],
         },
         {
-          heading: '4. Usage Limits & Updates',
+          heading: '4. REFUND POLICY & RIGHT OF WITHDRAWAL',
           paragraphs: [
-            'RobVox provides free usage according to the limits shown inside the app and may introduce optional plans in the future while preserving access to documents already stored on your device.',
+            'For web purchases (Mercado Pago), you have the right of withdrawal and a full refund within 7 (seven) calendar days of payment confirmation, in accordance with Art. 49 of the Brazilian Consumer Defense Code (CDC).',
+          ],
+          items: [
+            'Requests must be sent to the official support email displayed in this app, stating your registered account email.',
+            'Once a refund or chargeback is confirmed, the license linked to the account is automatically reverted to the Free plan (1 device). If only the Upgrade (Basic → Plus) is refunded, the account returns to the Basic plan (1 device).',
+            'Personal files stored locally on your device are not deleted by the app during a plan reversion; only paid features return to being locked.',
+            'After the 7-day calendar period, withdrawal refunds are no longer available, except for unresolved technical defects within applicable legal deadlines.',
+          ],
+        },
+        {
+          heading: '5. ACCOUNT DELETION',
+          paragraphs: [
+            'You may request the permanent deletion of your account and license link at any time via the official support email displayed in the app.',
           ],
         },
       ],
@@ -143,21 +179,21 @@ const LEGAL_BY_LANG: Record<
           heading: '1. 100% Offline-First PDF & TTS Processing on Your Device',
           paragraphs: [
             'All PDF parsing, layout reconstruction, 3D/fluid reading, and text-to-speech (TTS) narration run offline-first directly on your device.',
-            'Your imported PDFs, covers, custom folders, highlights, notes, and reading progress stay locally on your device. RobVox does not collect personal libraries, sell data, or upload your PDF documents to third-party servers.',
+            'Your imported PDFs, covers, custom folders, custom colors/themes, highlights, notes, and reading progress remain 100% local on your device. RobVox does not collect personal libraries, sell data, or upload your PDF documents to third-party servers.',
           ],
         },
         {
           heading: '2. Camera & "Capturas" Tab with Isolated Local Storage',
           paragraphs: [
             'Camera access is requested only when you explicitly capture study material (whiteboards, slides, or notes). Instant camera reading processes extracted text in temporary device memory (RAM).',
-            'Images saved in the "Capturas" tab are stored strictly locally on your device in an isolated area separate from your PDFs and are never uploaded automatically to the cloud.',
+            'Images saved in the "Capturas" tab remain 100% local on your device in an isolated area separate from your PDFs and are never uploaded automatically to the cloud.',
           ],
         },
         {
           heading: '3. Sign-In & License Verification via Supabase',
           paragraphs: [
-            'On the Free plan, you can use RobVox locally without creating an account. When you sign in to activate or recognize your Perpetual License (Basic or Plus), account authentication and license status verification use Supabase.',
-            'This allows a Perpetual License purchased on Web or Google Play Store to unlock your plan across your authorized devices without ever storing your PDFs or study photos in the database.',
+            'On the Free plan, you can use RobVox locally without creating an account. When you sign in to activate or recognize your Perpetual License (Basic or Plus), only your email, UID (account identifier), and license status pass through Supabase.',
+            'Plan activation happens automatically via your authenticated email without ever storing your PDFs, folders, colors, or Capturas photos in the database.',
           ],
         },
         {
@@ -386,8 +422,39 @@ const LEGAL_BY_LANG: Record<
 
 export function getLegalDocumentContent(
   lang: SupportedUiLanguage,
-  kind: LegalDocumentKind
+  kind: LegalDocumentKind,
+  channel: PlatformChannel = getPlatformChannel()
 ): LegalDocumentContent {
   const bundle = LEGAL_BY_LANG[lang] ?? LEGAL_BY_LANG.en;
-  return bundle[kind];
+  const baseDoc = bundle[kind];
+
+  if (kind !== 'terms' || channel !== 'play_store') {
+    return baseDoc;
+  }
+
+  // On Google Play Store builds, never display external payment processor references (Mercado Pago).
+  const isPortuguese = lang === 'pt';
+  return {
+    ...baseDoc,
+    sections: baseDoc.sections.map((section) => {
+      if (!section.heading.startsWith('4.')) return section;
+      return {
+        ...section,
+        paragraphs: [
+          isPortuguese
+            ? 'Para compras realizadas pelo aplicativo Android via Google Play, os pedidos de reembolso e cancelamento seguem as políticas e prazos oficiais da Google Play Store e a legislação aplicável de defesa do consumidor.'
+            : 'For Android purchases made through Google Play, refund and cancellation requests follow official Google Play Store policies and applicable consumer protection laws.',
+        ],
+        items: isPortuguese
+          ? [
+              'Confirmado o reembolso ou estorno pela Google Play, a licença vinculada à conta será revertida automaticamente para o plano Free (1 dispositivo). Em caso de reembolso apenas do Upgrade (Basic → Plus), a conta retornará ao plano Basic (1 dispositivo).',
+              'Os arquivos pessoais salvos localmente no dispositivo não são apagados pelo aplicativo durante a reversão de plano; apenas os recursos pagos voltam a ficar bloqueados.',
+            ]
+          : [
+              'Once a refund is confirmed by Google Play, the license linked to the account is automatically reverted to the Free plan (1 device). If only the Upgrade (Basic → Plus) is refunded, the account returns to the Basic plan (1 device).',
+              'Personal files stored locally on your device are not deleted by the app during a plan reversion; only paid features return to being locked.',
+            ],
+      };
+    }),
+  };
 }

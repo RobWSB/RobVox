@@ -741,19 +741,10 @@ export function SettingsModal({
                 <div className="space-y-0.5 min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="text-sm font-bold text-white">{t('plusSettingsCardTitle')}</p>
-                    {isBetaActive && formattedBetaExpiry ? (
-                      <span
-                        data-testid="settings-beta-badge"
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#38BDF8]/15 border border-[#38BDF8]/35 text-[11px] font-semibold text-[#38BDF8]"
-                      >
-                        {t('betaBadgeValidUntil', { date: formattedBetaExpiry })}
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#38BDF8]">
-                        <Lock className="w-3 h-3" aria-hidden="true" />
-                        <span>{t('plusBadgeSoon')}</span>
-                      </span>
-                    )}
+                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#38BDF8]">
+                      <Lock className="w-3 h-3" aria-hidden="true" />
+                      <span>{t('plusBadgeSoon')}</span>
+                    </span>
                   </div>
                   <p className="text-xs text-[#D1D5DB] leading-snug">
                     {t('plusSettingsCardDesc')}
