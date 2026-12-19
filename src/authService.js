@@ -1,5 +1,5 @@
 /**
- * RobVox — Serviço de Autenticação (E-mail + Senha) e Licenças Perpétuas
+ * RobVox — Serviço de Autenticação (E-mail + Senha) e Licenças Perpétuas Offline-First
  * Desenvolvedor: RWSB Ecossistema de Soluções Inteligentes
  *
  * Regras do banco (RLS ativo em `public.licenses`):
@@ -10,7 +10,8 @@
 
 import { supabase } from './supabaseClient.js';
 
-export const LICENSE_CACHE_KEY = 'robvox_license_cache';
+export const LICENSE_CACHE_KEY = 'robvox_license_cache_v1';
+const LEGACY_LICENSE_CACHE_KEY = 'robvox_license_cache';
 
 const VALID_TIERS = new Set(['free', 'basic', 'plus']);
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -20,6 +21,7 @@ export const DEFAULT_INACTIVE_LICENSE = Object.freeze({
   status: 'inactive',
   email: null,
   upgraded_at: null,
+  source: 'default',
 });
 
 /**
@@ -75,7 +77,12 @@ export function validateAuthCredentials(email, password) {
  */
 export function normalizeLicenseRecord(row) {
   if (!row || typeof row !== 'object') {
-    return { ...DEFAULT_INACTIVE_LICENSE };
+    return {
+      tier: 'free',
+      status: 'inactive',
+      email: null,
+      upgraded_at: null,
+    };
   }
 
   const rawTier = typeof row.tier === 'string' ? row.tier.trim().toLowerCase() : 'free';
@@ -119,72 +126,143 @@ export function mapAuthErrorMessage(error) {
   return 'Não foi possível concluir a autenticação. Tente novamente em instantes.';
 }
 
-function clearLocalLicenseCache() {
+function getSafeStorage(storageOverride) {
+  if (storageOverride) return storageOverride;
   try {
-    if (typeof localStorage !== 'undefined') {
-      localStorage.removeItem(LICENSE_CACHE_KEY);
-    }
+    if (typeof localStorage !== 'undefined') return localStorage;
   } catch {
-    // Ignora erro de armazenamento local indisponível
+    // ignora acesso indisponível
+  }
+  return null;
+}
+
+export function salvarLicencaNoCache(licenca, storageOverride) {
+  const storage = getSafeStorage(storageOverride);
+  if (!storage) return;
+  try {
+    storage.setItem(
+      LICENSE_CACHE_KEY,
+      JSON.stringify({
+        ...licenca,
+        cached_at: new Date().toISOString(),
+      })
+    );
+  } catch (err) {
+    console.warn('Não foi possível salvar a licença no localStorage:', err);
   }
 }
 
-function persistLocalLicenseCache(userId, tier) {
+export function lerLicencaDoCache(storageOverride) {
+  const storage = getSafeStorage(storageOverride);
+  if (!storage) return null;
   try {
-    if (typeof localStorage !== 'undefined' && userId) {
-      localStorage.setItem(LICENSE_CACHE_KEY, JSON.stringify({ userId, tier }));
-    }
+    const raw = storage.getItem(LICENSE_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !parsed.tier) return null;
+    const normalized = normalizeLicenseRecord(parsed);
+    return {
+      ...normalized,
+      cached_at: typeof parsed.cached_at === 'string' ? parsed.cached_at : undefined,
+    };
   } catch {
-    // Ignora erro de armazenamento local indisponível
+    return null;
   }
+}
+
+export function limparCacheLicenca(storageOverride) {
+  const storage = getSafeStorage(storageOverride);
+  if (!storage) return;
+  try {
+    storage.removeItem(LICENSE_CACHE_KEY);
+    storage.removeItem(LEGACY_LICENSE_CACHE_KEY);
+  } catch {
+    // ignora erro de acesso ao storage
+  }
+}
+
+function isDeviceOffline(onlineOverride) {
+  if (typeof onlineOverride === 'boolean') return !onlineOverride;
+  if (typeof navigator !== 'undefined' && typeof navigator.onLine === 'boolean') {
+    return !navigator.onLine;
+  }
+  return false;
 }
 
 /**
- * Consulta o usuário autenticado no Supabase Auth e busca sua licença em `public.licenses`.
- * Se não houver sessão ativa ou registro encontrado, retorna `{ tier: 'free', status: 'inactive', email: null }`.
+ * Consulta o plano (tier) no Supabase com fallback para cache offline.
+ * Mantém o usuário no plano basic/plus mesmo quando abre o RobVox sem internet.
  */
-export async function obterLicencaAtual(client = supabase) {
-  try {
-    const { data: userData, error: userError } = await client.auth.getUser();
-    const user = userData?.user ?? null;
+export async function obterLicencaAtual(client = supabase, options = {}) {
+  const storage = options?.storage;
+  const cache = lerLicencaDoCache(storage);
 
-    if (userError || !user?.id) {
-      return {
-        tier: 'free',
-        status: 'inactive',
-        email: null,
-        upgraded_at: null,
-      };
+  // 1. Se o aparelho estiver offline, usa imediatamente o cache salvo
+  if (isDeviceOffline(options?.isOnline) && cache) {
+    return { ...cache, source: 'cache_offline' };
+  }
+
+  try {
+    // getSession() lê do armazenamento local do navegador sem depender de rede imediata
+    const {
+      data: { session },
+      error: sessionError,
+    } = await client.auth.getSession();
+
+    if (sessionError) {
+      if (cache) return { ...cache, source: 'cache_fallback' };
+      return { ...DEFAULT_INACTIVE_LICENSE };
     }
 
+    const user = session?.user ?? null;
+
+    // Se realmente não há usuário logado, limpa cache antigo e volta para free
+    if (!user?.id) {
+      limparCacheLicenca(storage);
+      return { ...DEFAULT_INACTIVE_LICENSE };
+    }
+
+    const normalizedUserEmail = normalizeEmail(user.email);
+
+    // 2. Online e autenticado: busca o tier atualizado no Supabase
     const { data, error } = await client
       .from('licenses')
       .select('tier, status, email, upgraded_at')
       .eq('user_id', user.id)
-      .maybeSingle();
+      .single();
 
     if (error || !data) {
-      return {
+      // Se houve falha de conexão/consulta mas temos cache do mesmo e-mail, preserva o plano
+      if (cache && cache.email && cache.email === normalizedUserEmail) {
+        return { ...cache, source: 'cache_fallback' };
+      }
+
+      const fallbackFree = {
         tier: 'free',
-        status: 'inactive',
-        email: null,
+        status: 'active',
+        email: normalizedUserEmail || null,
         upgraded_at: null,
       };
+      salvarLicencaNoCache(fallbackFree, storage);
+      return { ...fallbackFree, source: 'supabase_default' };
     }
 
-    const licenca = normalizeLicenseRecord({
-      ...data,
-      email: data.email ?? user.email ?? null,
+    // 3. Atualiza o cache com a resposta oficial do banco
+    const licencaAtualizada = normalizeLicenseRecord({
+      tier: data.tier,
+      status: data.status,
+      email: data.email ?? normalizedUserEmail,
+      upgraded_at: data.upgraded_at ?? null,
     });
-    persistLocalLicenseCache(user.id, licenca.tier);
-    return licenca;
+
+    salvarLicencaNoCache(licencaAtualizada, storage);
+    return { ...licencaAtualizada, source: 'supabase_online' };
   } catch {
-    return {
-      tier: 'free',
-      status: 'inactive',
-      email: null,
-      upgraded_at: null,
-    };
+    // Erro inesperado de rede/timeout: preserva o plano salvo no cache
+    if (cache) {
+      return { ...cache, source: 'cache_fallback' };
+    }
+    return { ...DEFAULT_INACTIVE_LICENSE };
   }
 }
 
@@ -193,7 +271,7 @@ export async function obterLicencaAtual(client = supabase) {
  * Retorna `precisaConfirmarEmail: false` quando a sessão já vem ativa,
  * ou `precisaConfirmarEmail: true` quando a confirmação por e-mail está ativada no Supabase.
  */
-export async function cadastrarComSenha(email, password, client = supabase) {
+export async function cadastrarComSenha(email, password, client = supabase, options = {}) {
   const check = validateAuthCredentials(email, password);
   if (!check.valid) {
     throw new Error(check.error);
@@ -212,7 +290,7 @@ export async function cadastrarComSenha(email, password, client = supabase) {
   const session = data?.session ?? null;
 
   if (session) {
-    const licenca = await obterLicencaAtual(client);
+    const licenca = await obterLicencaAtual(client, options);
     return {
       precisaConfirmarEmail: false,
       user,
@@ -233,7 +311,7 @@ export async function cadastrarComSenha(email, password, client = supabase) {
  * Autentica um usuário existente com e-mail + senha no Supabase Auth
  * e retorna `{ user, session, licenca }`.
  */
-export async function entrarComSenha(email, password, client = supabase) {
+export async function entrarComSenha(email, password, client = supabase, options = {}) {
   const check = validateAuthCredentials(email, password);
   if (!check.valid) {
     throw new Error(check.error);
@@ -248,7 +326,7 @@ export async function entrarComSenha(email, password, client = supabase) {
     throw new Error(mapAuthErrorMessage(error));
   }
 
-  const licenca = await obterLicencaAtual(client);
+  const licenca = await obterLicencaAtual(client, options);
 
   return {
     user: data?.user ?? null,
@@ -288,11 +366,11 @@ export async function solicitarRedefinicaoSenha(email, client = supabase) {
 }
 
 /**
- * Encerra a sessão atual no Supabase Auth e limpa o cache local de licença.
+ * Encerra a sessão local e remove o cache da licença.
  */
-export async function sair(client = supabase) {
+export async function sair(client = supabase, options = {}) {
+  limparCacheLicenca(options?.storage);
   const { error } = await client.auth.signOut();
-  clearLocalLicenseCache();
   if (error) {
     throw new Error(mapAuthErrorMessage(error));
   }

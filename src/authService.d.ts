@@ -3,11 +3,25 @@ import type { LicenseTier } from './config/features';
 
 export type LicenseStatus = 'active' | 'suspended' | 'refunded' | 'inactive' | string;
 
+export type LicenseSource =
+  | 'cache_offline'
+  | 'cache_fallback'
+  | 'supabase_online'
+  | 'supabase_default'
+  | 'default';
+
 export interface LicenseSnapshot {
   tier: LicenseTier;
   status: LicenseStatus;
   email: string | null;
   upgraded_at?: string | null;
+  cached_at?: string;
+  source?: LicenseSource;
+}
+
+export interface LicenseLookupOptions {
+  storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+  isOnline?: boolean;
 }
 
 export interface SignUpWithPasswordResult {
@@ -55,19 +69,38 @@ export declare function normalizeLicenseRecord(
 ): LicenseSnapshot;
 export declare function mapAuthErrorMessage(error: unknown): string;
 
-export declare function obterLicencaAtual(client?: SupabaseClient): Promise<LicenseSnapshot>;
+export declare function salvarLicencaNoCache(
+  licenca: LicenseSnapshot,
+  storageOverride?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
+): void;
+export declare function lerLicencaDoCache(
+  storageOverride?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
+): LicenseSnapshot | null;
+export declare function limparCacheLicenca(
+  storageOverride?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
+): void;
+
+export declare function obterLicencaAtual(
+  client?: SupabaseClient,
+  options?: LicenseLookupOptions
+): Promise<LicenseSnapshot>;
 export declare function cadastrarComSenha(
   email: string,
   password: string,
-  client?: SupabaseClient
+  client?: SupabaseClient,
+  options?: LicenseLookupOptions
 ): Promise<SignUpWithPasswordResult>;
 export declare function entrarComSenha(
   email: string,
   password: string,
-  client?: SupabaseClient
+  client?: SupabaseClient,
+  options?: LicenseLookupOptions
 ): Promise<SignInWithPasswordResult>;
 export declare function solicitarRedefinicaoSenha(
   email: string,
   client?: SupabaseClient
 ): Promise<PasswordResetResult>;
-export declare function sair(client?: SupabaseClient): Promise<{ ok: boolean }>;
+export declare function sair(
+  client?: SupabaseClient,
+  options?: LicenseLookupOptions
+): Promise<{ ok: boolean }>;

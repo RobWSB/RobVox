@@ -8,7 +8,12 @@ import {
   type ReactNode,
 } from 'react';
 import { supabase } from '../supabaseClient.js';
-import { obterLicencaAtual, sair, type LicenseSnapshot } from '../authService.js';
+import {
+  lerLicencaDoCache,
+  obterLicencaAtual,
+  sair,
+  type LicenseSnapshot,
+} from '../authService.js';
 import { hasFeature, type FeatureKey, type LicenseTier } from '../config/features';
 import { FeatureUpgradeModal } from '../components/FeatureUpgradeModal';
 import { useAppInstall } from './AppInstallContext';
@@ -47,33 +52,48 @@ const LicenseContext = createContext<LicenseContextValue | null>(null);
 
 export function LicenseProvider({ children }: { children: ReactNode }) {
   const { activePlan, ownerModeActive, openPlusLimitModal } = useAppInstall();
+  const initialCache = useMemo(() => lerLicencaDoCache(), []);
   const [userId, setUserId] = useState<string | null>(null);
-  const [userEmail, setUserEmail] = useState<string | null>(null);
-  const [supabaseLicense, setSupabaseLicense] = useState<LicenseSnapshot>({
-    tier: 'free',
-    status: 'inactive',
-    email: null,
-    upgraded_at: null,
-  });
+  const [userEmail, setUserEmail] = useState<string | null>(initialCache?.email ?? null);
+  const [supabaseLicense, setSupabaseLicense] = useState<LicenseSnapshot>(
+    initialCache ?? {
+      tier: 'free',
+      status: 'inactive',
+      email: null,
+      upgraded_at: null,
+      source: 'default',
+    }
+  );
   const [loading, setLoading] = useState(true);
   const [upgradeFeature, setUpgradeFeature] = useState<FeatureKey | null>(null);
 
   const syncCurrentLicense = useCallback(async (): Promise<LicenseSnapshot> => {
     setLoading(true);
     try {
-      const { data } = await supabase.auth.getUser();
-      const user = data?.user ?? null;
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      const user = session?.user ?? null;
       setUserId(user?.id ?? null);
+
       const licenca = await obterLicencaAtual();
       setSupabaseLicense(licenca);
       setUserEmail(licenca.email ?? user?.email ?? null);
       return licenca;
     } catch {
+      const cached = lerLicencaDoCache();
+      if (cached) {
+        const offlineFallback: LicenseSnapshot = { ...cached, source: 'cache_fallback' };
+        setSupabaseLicense(offlineFallback);
+        setUserEmail(cached.email ?? null);
+        return offlineFallback;
+      }
       const fallback: LicenseSnapshot = {
         tier: 'free',
         status: 'inactive',
         email: null,
         upgraded_at: null,
+        source: 'default',
       };
       setUserId(null);
       setUserEmail(null);
@@ -85,10 +105,16 @@ export function LicenseProvider({ children }: { children: ReactNode }) {
   }, []);
 
   // Verifica sessão ativa e aplica permissões do tier (`free`, `basic`, `plus`) ao abrir o app
+  // (inclusive offline via cache local) e revalida automaticamente ao voltar online
   useEffect(() => {
     let active = true;
 
     void syncCurrentLicense();
+
+    const handleOnline = () => {
+      if (active) void syncCurrentLicense();
+    };
+    window.addEventListener('online', handleOnline);
 
     const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!active) return;
@@ -101,6 +127,7 @@ export function LicenseProvider({ children }: { children: ReactNode }) {
           status: 'inactive',
           email: null,
           upgraded_at: null,
+          source: 'default',
         });
         setLoading(false);
         return;
@@ -115,6 +142,7 @@ export function LicenseProvider({ children }: { children: ReactNode }) {
 
     return () => {
       active = false;
+      window.removeEventListener('online', handleOnline);
       authListener?.subscription?.unsubscribe();
     };
   }, [syncCurrentLicense]);
@@ -128,6 +156,7 @@ export function LicenseProvider({ children }: { children: ReactNode }) {
       status: 'inactive',
       email: null,
       upgraded_at: null,
+      source: 'default',
     });
   }, []);
 

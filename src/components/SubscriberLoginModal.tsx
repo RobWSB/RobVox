@@ -76,23 +76,31 @@ export function SubscriberLoginModal({
     setSuccessMsg(null);
 
     void supabase.auth
-      .getUser()
+      .getSession()
       .then(async ({ data }) => {
         if (!active) return;
-        const user = data?.user ?? null;
-        if (!user?.id) {
+        const sessionUser = data?.session?.user ?? null;
+        const licenca = await obterLicencaAtual();
+        if (!active) return;
+        const resolvedEmail = licenca.email ?? sessionUser?.email ?? null;
+        if (!sessionUser?.id && !resolvedEmail) {
           setSignedInAccount(null);
           return;
         }
-        const licenca = await obterLicencaAtual();
-        if (!active) return;
         setSignedInAccount({
-          email: licenca.email ?? user.email ?? '',
+          email: resolvedEmail ?? '',
           licenca,
         });
       })
-      .catch(() => {
-        if (active) setSignedInAccount(null);
+      .catch(async () => {
+        if (!active) return;
+        const licenca = await obterLicencaAtual();
+        if (!active) return;
+        if (licenca.email) {
+          setSignedInAccount({ email: licenca.email, licenca });
+        } else {
+          setSignedInAccount(null);
+        }
       });
 
     return () => {

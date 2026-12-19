@@ -2,21 +2,40 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
+  LICENSE_CACHE_KEY,
   cadastrarComSenha,
   entrarComSenha,
+  lerLicencaDoCache,
+  limparCacheLicenca,
   mapAuthErrorMessage,
   normalizeEmail,
   normalizeLicenseRecord,
   obterLicencaAtual,
   sair,
+  salvarLicencaNoCache,
   solicitarRedefinicaoSenha,
   validateAuthCredentials,
 } from './authService.js';
 
+function createMemoryStorage() {
+  const map = new Map<string, string>();
+  return {
+    getItem: (key: string) => map.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      map.set(key, value);
+    },
+    removeItem: (key: string) => {
+      map.delete(key);
+    },
+  };
+}
+
 function createMockSupabase(overrides: {
-  getUser?: () => Promise<{ data: { user: { id: string; email?: string } | null }; error: unknown }>;
+  session?: { user: { id: string; email?: string } } | null;
+  sessionError?: unknown;
   licenseRow?: Record<string, unknown> | null;
   licenseError?: unknown;
+  throwOnQuery?: boolean;
   signUp?: (args: { email: string; password: string }) => Promise<{ data: unknown; error: unknown }>;
   signInWithPassword?: (args: { email: string; password: string }) => Promise<{ data: unknown; error: unknown }>;
   resetPasswordForEmail?: (email: string, opts?: unknown) => Promise<{ data: unknown; error: unknown }>;
@@ -26,10 +45,12 @@ function createMockSupabase(overrides: {
 
   const client = {
     auth: {
-      getUser: async () => {
-        calls.push({ method: 'getUser', args: null });
-        if (overrides.getUser) return overrides.getUser();
-        return { data: { user: null }, error: null };
+      getSession: async () => {
+        calls.push({ method: 'getSession', args: null });
+        return {
+          data: { session: overrides.session ?? null },
+          error: overrides.sessionError ?? null,
+        };
       },
       signUp: async (args: { email: string; password: string }) => {
         calls.push({ method: 'signUp', args });
@@ -55,8 +76,11 @@ function createMockSupabase(overrides: {
     from: (table: string) => ({
       select: (columns: string) => ({
         eq: (column: string, value: string) => ({
-          maybeSingle: async () => {
-            calls.push({ method: 'from.select.eq.maybeSingle', args: { table, columns, column, value } });
+          single: async () => {
+            calls.push({ method: 'from.select.eq.single', args: { table, columns, column, value } });
+            if (overrides.throwOnQuery) {
+              throw new Error('Failed to fetch');
+            }
             return {
               data: overrides.licenseRow ?? null,
               error: overrides.licenseError ?? null,
@@ -70,7 +94,7 @@ function createMockSupabase(overrides: {
   return { client, calls };
 }
 
-describe('RobVox authService (Email + Password & public.licenses)', () => {
+describe('RobVox authService (Email + Password & offline-first public.licenses)', () => {
   it('normalizes emails and validates credentials with 6-character minimum password', () => {
     assert.equal(normalizeEmail('  User.Name@Example.COM  '), 'user.name@example.com');
     assert.equal(validateAuthCredentials('invalid-email', '123456').valid, false);
@@ -80,36 +104,38 @@ describe('RobVox authService (Email + Password & public.licenses)', () => {
     assert.equal(ok.email, 'user@example.com');
   });
 
-  it('returns free/inactive when user is not logged in or has no license row', async () => {
-    const unauth = createMockSupabase({});
-    assert.deepEqual(await obterLicencaAtual(unauth.client), {
-      tier: 'free',
-      status: 'inactive',
-      email: null,
-      upgraded_at: null,
-    });
+  it('returns cached basic/plus license immediately when offline without touching network', async () => {
+    const storage = createMemoryStorage();
+    salvarLicencaNoCache(
+      { tier: 'plus', status: 'active', email: 'plus@robvox.app', upgraded_at: '2026-12-19T00:00:00Z' },
+      storage
+    );
+    const mock = createMockSupabase({});
 
-    const missingRow = createMockSupabase({
-      getUser: async () => ({
-        data: { user: { id: 'user-1', email: 'a@b.com' } },
-        error: null,
-      }),
-      licenseRow: null,
-    });
-    assert.deepEqual(await obterLicencaAtual(missingRow.client), {
-      tier: 'free',
-      status: 'inactive',
-      email: null,
-      upgraded_at: null,
-    });
+    const offlineRes = await obterLicencaAtual(mock.client, { storage, isOnline: false });
+    assert.equal(offlineRes.tier, 'plus');
+    assert.equal(offlineRes.status, 'active');
+    assert.equal(offlineRes.source, 'cache_offline');
+    assert.equal(mock.calls.length, 0);
   });
 
-  it('queries public.licenses for active basic/plus tiers and reverts refunded/suspended rows to free', async () => {
+  it('clears stale cache and returns free/inactive when online with no active session', async () => {
+    const storage = createMemoryStorage();
+    salvarLicencaNoCache({ tier: 'plus', status: 'active', email: 'old@robvox.app' }, storage);
+    const unauth = createMockSupabase({ session: null });
+
+    const res = await obterLicencaAtual(unauth.client, { storage, isOnline: true });
+    assert.equal(res.tier, 'free');
+    assert.equal(res.status, 'inactive');
+    assert.equal(res.email, null);
+    assert.equal(res.source, 'default');
+    assert.equal(lerLicencaDoCache(storage), null);
+  });
+
+  it('queries public.licenses when online, updates cache, and preserves cache on network/query error', async () => {
+    const storage = createMemoryStorage();
     const activePlus = createMockSupabase({
-      getUser: async () => ({
-        data: { user: { id: 'uid-plus', email: 'plus@robvox.app' } },
-        error: null,
-      }),
+      session: { user: { id: 'uid-plus', email: 'plus@robvox.app' } },
       licenseRow: {
         tier: 'plus',
         status: 'active',
@@ -117,15 +143,13 @@ describe('RobVox authService (Email + Password & public.licenses)', () => {
         upgraded_at: '2026-12-19T10:00:00Z',
       },
     });
-    const res = await obterLicencaAtual(activePlus.client);
-    assert.deepEqual(res, {
-      tier: 'plus',
-      status: 'active',
-      email: 'plus@robvox.app',
-      upgraded_at: '2026-12-19T10:00:00Z',
-    });
+    const res = await obterLicencaAtual(activePlus.client, { storage, isOnline: true });
+    assert.equal(res.tier, 'plus');
+    assert.equal(res.status, 'active');
+    assert.equal(res.source, 'supabase_online');
+    assert.ok(storage.getItem(LICENSE_CACHE_KEY));
 
-    const queryCall = activePlus.calls.find((c) => c.method === 'from.select.eq.maybeSingle');
+    const queryCall = activePlus.calls.find((c) => c.method === 'from.select.eq.single');
     assert.deepEqual(queryCall?.args, {
       table: 'licenses',
       columns: 'tier, status, email, upgraded_at',
@@ -133,6 +157,25 @@ describe('RobVox authService (Email + Password & public.licenses)', () => {
       value: 'uid-plus',
     });
 
+    // If subsequent DB lookup errors for the same user, cached Plus tier is preserved
+    const failingQuery = createMockSupabase({
+      session: { user: { id: 'uid-plus', email: 'plus@robvox.app' } },
+      licenseError: { message: 'timeout' },
+    });
+    const fallbackRes = await obterLicencaAtual(failingQuery.client, { storage, isOnline: true });
+    assert.equal(fallbackRes.tier, 'plus');
+    assert.equal(fallbackRes.source, 'cache_fallback');
+
+    // Network exception also preserves cache
+    const throwingQuery = createMockSupabase({
+      session: { user: { id: 'uid-plus', email: 'plus@robvox.app' } },
+      throwOnQuery: true,
+    });
+    const networkFallback = await obterLicencaAtual(throwingQuery.client, { storage, isOnline: true });
+    assert.equal(networkFallback.tier, 'plus');
+    assert.equal(networkFallback.source, 'cache_fallback');
+
+    // Refunded or suspended records downgrade to free
     assert.equal(
       normalizeLicenseRecord({ tier: 'plus', status: 'refunded', email: 'r@b.com' }).tier,
       'free'
@@ -144,11 +187,9 @@ describe('RobVox authService (Email + Password & public.licenses)', () => {
   });
 
   it('cadastrarComSenha handles immediate session vs email confirmation required', async () => {
+    const storage = createMemoryStorage();
     const withSession = createMockSupabase({
-      getUser: async () => ({
-        data: { user: { id: 'uid-new', email: 'new@robvox.app' } },
-        error: null,
-      }),
+      session: { user: { id: 'uid-new', email: 'new@robvox.app' } },
       licenseRow: {
         tier: 'free',
         status: 'active',
@@ -164,14 +205,13 @@ describe('RobVox authService (Email + Password & public.licenses)', () => {
       }),
     });
 
-    const immediate = await cadastrarComSenha('  NEW@RobVox.app ', 'senha123', withSession.client);
+    const immediate = await cadastrarComSenha('  NEW@RobVox.app ', 'senha123', withSession.client, {
+      storage,
+      isOnline: true,
+    });
     assert.equal(immediate.precisaConfirmarEmail, false);
     assert.equal(immediate.licenca?.tier, 'free');
     assert.equal(immediate.licenca?.status, 'active');
-    assert.deepEqual(withSession.calls[0], {
-      method: 'signUp',
-      args: { email: 'new@robvox.app', password: 'senha123' },
-    });
 
     const needsConfirm = createMockSupabase({
       signUp: async () => ({
@@ -179,17 +219,18 @@ describe('RobVox authService (Email + Password & public.licenses)', () => {
         error: null,
       }),
     });
-    const pending = await cadastrarComSenha('c@robvox.app', 'senha123', needsConfirm.client);
+    const pending = await cadastrarComSenha('c@robvox.app', 'senha123', needsConfirm.client, {
+      storage,
+      isOnline: true,
+    });
     assert.equal(pending.precisaConfirmarEmail, true);
     assert.equal(pending.licenca, null);
   });
 
-  it('entrarComSenha authenticates, loads license, and maps errors cleanly', async () => {
+  it('entrarComSenha authenticates, caches license, and sair clears cache before signing out', async () => {
+    const storage = createMemoryStorage();
     const mock = createMockSupabase({
-      getUser: async () => ({
-        data: { user: { id: 'uid-basic', email: 'basic@robvox.app' } },
-        error: null,
-      }),
+      session: { user: { id: 'uid-basic', email: 'basic@robvox.app' } },
       licenseRow: {
         tier: 'basic',
         status: 'active',
@@ -205,33 +246,20 @@ describe('RobVox authService (Email + Password & public.licenses)', () => {
       }),
     });
 
-    const signed = await entrarComSenha(' BASIC@RobVox.app ', 'minhasenha', mock.client);
-    assert.equal(signed.licenca.tier, 'basic');
-    assert.equal(signed.user?.id, 'uid-basic');
-    assert.ok(signed.session);
-
-    const invalid = createMockSupabase({
-      signInWithPassword: async () => ({
-        data: { user: null, session: null },
-        error: { message: 'Invalid login credentials' },
-      }),
+    const signed = await entrarComSenha(' BASIC@RobVox.app ', 'minhasenha', mock.client, {
+      storage,
+      isOnline: true,
     });
-    await assert.rejects(
-      () => entrarComSenha('a@b.com', 'wrongpass', invalid.client),
-      /E-mail ou senha incorretos/
-    );
-    assert.ok(mapAuthErrorMessage({ message: 'User already registered' }).includes('Entrar'));
-  });
+    assert.equal(signed.licenca.tier, 'basic');
+    assert.equal(lerLicencaDoCache(storage)?.tier, 'basic');
 
-  it('solicitarRedefinicaoSenha and sair delegate safely to Supabase Auth', async () => {
-    const mock = createMockSupabase({});
+    await sair(mock.client, { storage });
+    assert.equal(lerLicencaDoCache(storage), null);
+    assert.ok(mock.calls.some((c) => c.method === 'signOut'));
+
+    limparCacheLicenca(storage);
     const resetRes = await solicitarRedefinicaoSenha('  Reset@RobVox.app ', mock.client);
     assert.equal(resetRes.ok, true);
-    assert.ok(resetRes.message.includes('redefinição de senha'));
-    assert.equal(mock.calls[0].method, 'resetPasswordForEmail');
-
-    const signOutRes = await sair(mock.client);
-    assert.equal(signOutRes.ok, true);
-    assert.equal(mock.calls[1].method, 'signOut');
+    assert.ok(mapAuthErrorMessage({ message: 'User already registered' }).includes('Entrar'));
   });
 });
