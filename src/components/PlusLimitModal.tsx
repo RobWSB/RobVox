@@ -47,6 +47,7 @@ import {
 } from '../services/licenseCheckout';
 import { DEVELOPER_IDENTITY } from '../utils/appAuthorship';
 import { isAndroidNativeApp } from '../config.js';
+import { PRIVACY_POLICY_ROUTE, handleSpaLinkClick } from '../utils/appRoutes';
 import type { TranslationDictionary } from '../utils/i18n';
 
 interface PlusLimitModalProps {
@@ -499,13 +500,13 @@ export function PlusLimitModal({
               Termos de Uso
             </button>
             ,{' '}
-            <button
-              type="button"
-              onClick={() => setLegalModalKind('privacy')}
+            <a
+              href={PRIVACY_POLICY_ROUTE}
+              onClick={(e) => handleSpaLinkClick(e, PRIVACY_POLICY_ROUTE, onClose)}
               className="font-semibold text-rv-text underline underline-offset-2 hover:text-rv-accent cursor-pointer"
             >
               Política de Privacidade
-            </button>{' '}
+            </a>{' '}
             e garantia legal de 7 dias.
           </p>
         )}
@@ -630,15 +631,15 @@ export function PlusLimitModal({
               <span>Termos de Uso e Reembolso</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => setLegalModalKind('privacy')}
+            <a
+              href={PRIVACY_POLICY_ROUTE}
+              onClick={(e) => handleSpaLinkClick(e, PRIVACY_POLICY_ROUTE, onClose)}
               data-testid="plans-open-privacy-btn"
               className="inline-flex items-center gap-1.5 min-h-[36px] px-2 text-xs font-semibold text-rv-muted hover:text-rv-text hover:underline cursor-pointer"
             >
               <ShieldCheck className="w-3.5 h-3.5 shrink-0 text-rv-accent" aria-hidden="true" />
               <span>Política de Privacidade</span>
-            </button>
+            </a>
           </div>
 
           <button

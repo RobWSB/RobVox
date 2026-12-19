@@ -30,6 +30,7 @@ import {
 import { BottomSheet } from './BottomSheet';
 import { useI18n } from '../contexts/I18nContext';
 import { supabase } from '../supabaseClient.js';
+import { PRIVACY_POLICY_ROUTE, handleSpaLinkClick } from '../utils/appRoutes';
 import {
   cadastrarComSenha,
   entrarComSenha,
@@ -823,7 +824,16 @@ export function SubscriberLoginModal({
                   <ShieldCheck className="w-4 h-4 text-rv-accent shrink-0 mt-0.5" aria-hidden="true" />
                   <p className="text-[11px] text-rv-muted leading-relaxed">
                     Apenas seu e-mail e status da licença são sincronizados. Seus PDFs, pastas,
-                    cores e fotos da aba Capturas permanecem 100% locais no aparelho.
+                    cores e fotos da aba Capturas permanecem 100% locais no aparelho. Consulte nossa{' '}
+                    <a
+                      href={PRIVACY_POLICY_ROUTE}
+                      onClick={(e) => handleSpaLinkClick(e, PRIVACY_POLICY_ROUTE, onClose)}
+                      data-testid="login-privacy-link"
+                      className="font-semibold text-rv-accent underline underline-offset-2 hover:opacity-90"
+                    >
+                      Política de Privacidade
+                    </a>
+                    .
                   </p>
                 </div>
 

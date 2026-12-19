@@ -2,8 +2,9 @@ import { BookOpen, ExternalLink, FileText, Layers, Mail, ShieldCheck, Sparkles, 
 import { BottomSheet } from './BottomSheet';
 import { RobVoxLogo } from './RobVoxLogo';
 import { APP_AUTHORSHIP, DEVELOPER_IDENTITY } from '../utils/appAuthorship';
-import { APP_VERSION, PRIVACY_POLICY_URL } from '../config.js';
+import { APP_VERSION } from '../config.js';
 import { SUPPORT_EMAIL } from '../utils/supportDiagnostics';
+import { PRIVACY_POLICY_ROUTE, handleSpaLinkClick } from '../utils/appRoutes';
 
 interface AboutRobVoxModalProps {
   open: boolean;
@@ -143,14 +144,13 @@ export function AboutRobVoxModal({
             </button>
           )}
           <a
-            href={PRIVACY_POLICY_URL}
-            target="_blank"
-            rel="noopener noreferrer"
+            href={PRIVACY_POLICY_ROUTE}
+            onClick={(e) => handleSpaLinkClick(e, PRIVACY_POLICY_ROUTE, onClose)}
             data-testid="about-privacy-url-link"
             className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-xl bg-rv-surface border border-rv-accent/35 text-xs font-semibold text-rv-accent hover:bg-rv-hover active:scale-95 transition-transform"
           >
             <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            <span>Política de Privacidade (Online)</span>
+            <span>Política de Privacidade (Completa)</span>
             <ExternalLink className="w-3 h-3 shrink-0" aria-hidden="true" />
           </a>
         </section>

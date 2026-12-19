@@ -5,11 +5,34 @@
  * Copyright (c) 2026 Robert Wagner Santos Barbosa. Todos os direitos reservados.
  */
 
+import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
+import { PrivacyPolicyPage } from './components/PrivacyPolicyPage';
+import { isPrivacyPolicyPath } from './utils/appRoutes';
 import { logAppAuthorshipSignature } from './utils/appAuthorship';
 import './index.css';
 
 logAppAuthorshipSignature();
 
-createRoot(document.getElementById('root')!).render(<App />);
+function RootRouter() {
+  const [pathname, setPathname] = useState<string>(() =>
+    typeof window !== 'undefined' ? window.location.pathname : '/'
+  );
+
+  useEffect(() => {
+    const syncPath = () => {
+      setPathname(window.location.pathname);
+    };
+    window.addEventListener('popstate', syncPath);
+    return () => window.removeEventListener('popstate', syncPath);
+  }, []);
+
+  if (isPrivacyPolicyPath(pathname)) {
+    return <PrivacyPolicyPage />;
+  }
+
+  return <App />;
+}
+
+createRoot(document.getElementById('root')!).render(<RootRouter />);

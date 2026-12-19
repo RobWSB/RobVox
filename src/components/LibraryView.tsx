@@ -48,6 +48,7 @@ import { useAboutModal } from '../contexts/AboutModalContext';
 import { useAppLicense } from '../contexts/LicenseContext';
 import { DEVELOPER_IDENTITY } from '../utils/appAuthorship';
 import { APP_VERSION } from '../config.js';
+import { PRIVACY_POLICY_ROUTE, handleSpaLinkClick } from '../utils/appRoutes';
 import { ThemeSwitcher } from './ThemeSwitcher';
 import { BottomSheet } from './BottomSheet';
 import { FreePlanUsageCard } from './FreePlanUsageCard';
@@ -163,7 +164,7 @@ export function LibraryView({
   onNotify,
 }: LibraryViewProps) {
   const { t } = useI18n();
-  const { openAboutModal, openPrivacyModal, openTermsModal } = useAboutModal();
+  const { openAboutModal, openTermsModal } = useAboutModal();
   const { canUse, requestUpgrade } = useAppLicense();
   const canUseFolders = canUse('custom_folders');
   const canUseCaptures = canUse('captures_camera');
@@ -1604,14 +1605,14 @@ export function LibraryView({
               >
                 Termos de Uso e Reembolso
               </button>
-              <button
-                type="button"
-                onClick={openPrivacyModal}
+              <a
+                href={PRIVACY_POLICY_ROUTE}
+                onClick={(e) => handleSpaLinkClick(e, PRIVACY_POLICY_ROUTE)}
                 data-testid="footer-privacy-btn"
-                className="min-h-[36px] px-3 rounded-xl text-[11px] font-semibold text-rv-muted hover:text-rv-text hover:bg-rv-surface active:scale-95 transition-transform cursor-pointer touch-manipulation"
+                className="inline-flex items-center min-h-[36px] px-3 rounded-xl text-[11px] font-semibold text-rv-muted hover:text-rv-text hover:bg-rv-surface active:scale-95 transition-transform cursor-pointer touch-manipulation"
               >
                 Política de Privacidade
-              </button>
+              </a>
               <button
                 type="button"
                 onClick={openAboutModal}

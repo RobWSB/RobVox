@@ -1,7 +1,15 @@
 {
   "rewrites": [
     {
-      "source": "/((?!assets/|onnx/|\\.well-known/|pwa-|apple-touch-icon|logo-robvox\\.png|icon\\.svg|manifest\\.|sw\\.js).*)",
+      "source": "/privacidade",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/politica-de-privacidade",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/((?!api/|assets/|onnx/|\\.well-known/|pwa-|apple-touch-icon|logo-robvox\\.png|icon\\.svg|manifest\\.|sw\\.js|privacidade\\.html).*)",
       "destination": "/index.html"
     }
   ],

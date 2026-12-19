@@ -28,7 +28,8 @@ import {
 import { BottomSheet } from './BottomSheet';
 import { RobVoxLogo } from './RobVoxLogo';
 import { DEVELOPER_IDENTITY } from '../utils/appAuthorship';
-import { APP_VERSION, PRIVACY_POLICY_URL } from '../config.js';
+import { APP_VERSION } from '../config.js';
+import { PRIVACY_POLICY_ROUTE, handleSpaLinkClick } from '../utils/appRoutes';
 import { AdminPinGeneratorModal } from './AdminPinGeneratorModal';
 import { useAppInstall } from '../contexts/AppInstallContext';
 import { useAppLicense } from '../contexts/LicenseContext';
@@ -793,9 +794,8 @@ export function ProfileModal({
             </button>
 
             <a
-              href={PRIVACY_POLICY_URL}
-              target="_blank"
-              rel="noopener noreferrer"
+              href={PRIVACY_POLICY_ROUTE}
+              onClick={(e) => handleSpaLinkClick(e, PRIVACY_POLICY_ROUTE, onClose)}
               data-testid="profile-privacy-url-link"
               className="w-full min-h-[48px] px-4 rounded-2xl bg-rv-surface border border-rv-border hover:bg-rv-hover flex items-center justify-between gap-3 text-left active:scale-[0.99] transition-transform"
             >

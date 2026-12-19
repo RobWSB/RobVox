@@ -1,0 +1,456 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Política de Privacidade (LGPD) — RobVox</title>
+    <meta
+      name="description"
+      content="Política de Privacidade do RobVox em conformidade com a LGPD (Lei nº 13.709/2018): processamento local de PDFs, autenticação via Supabase e pagamentos via Mercado Pago."
+    />
+    <meta name="theme-color" content="#0E1117" />
+    <link rel="icon" type="image/png" href="/logo-robvox.png" />
+    <style>
+      :root {
+        --bg: #0e1117;
+        --surface: #1a1f2c;
+        --elevated: #22293a;
+        --border: #2c354a;
+        --text: #f3f4f6;
+        --muted: #a7b1c4;
+        --accent: #38bdf8;
+        --teal: #0f766e;
+      }
+      @media (prefers-color-scheme: light) {
+        :root {
+          --bg: #faf8f5;
+          --surface: #ffffff;
+          --elevated: #f1ede4;
+          --border: #e2dacb;
+          --text: #22201e;
+          --muted: #5c554c;
+          --accent: #0f766e;
+          --teal: #0f766e;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html {
+        scroll-behavior: smooth;
+      }
+      body {
+        margin: 0;
+        font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        line-height: 1.65;
+        -webkit-font-smoothing: antialiased;
+      }
+      header {
+        position: sticky;
+        top: 0;
+        z-index: 20;
+        backdrop-filter: blur(12px);
+        background: color-mix(in srgb, var(--bg) 90%, transparent);
+        border-bottom: 1px solid var(--border);
+      }
+      .header-inner {
+        max-width: 880px;
+        margin: 0 auto;
+        padding: 12px 20px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        text-decoration: none;
+        color: var(--text);
+      }
+      .brand img {
+        width: 38px;
+        height: 38px;
+        border-radius: 10px;
+        object-fit: cover;
+      }
+      .brand-title {
+        font-size: 15px;
+        font-weight: 700;
+        margin: 0;
+      }
+      .brand-sub {
+        font-size: 11px;
+        color: var(--muted);
+        margin: 0;
+      }
+      .btn-primary {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 10px 16px;
+        border-radius: 12px;
+        background: linear-gradient(135deg, #0f766e 0%, #0e7490 55%, #0284c7 100%);
+        color: #ffffff;
+        font-size: 13px;
+        font-weight: 600;
+        text-decoration: none;
+        white-space: nowrap;
+      }
+      .btn-primary:hover {
+        opacity: 0.94;
+      }
+      main {
+        max-width: 880px;
+        margin: 0 auto;
+        padding: 32px 20px 56px;
+      }
+      .hero {
+        background: linear-gradient(145deg, #0e1117 0%, #132234 60%, #0f3a42 100%);
+        border: 1px solid rgba(56, 189, 248, 0.28);
+        border-radius: 24px;
+        padding: 28px 24px;
+        color: #f8fafc;
+        margin-bottom: 24px;
+      }
+      .hero-meta {
+        font-size: 12px;
+        font-weight: 600;
+        color: #38bdf8;
+        margin: 0 0 10px;
+      }
+      .hero h1 {
+        font-size: clamp(1.5rem, 3.2vw, 2.1rem);
+        line-height: 1.2;
+        margin: 0 0 12px;
+      }
+      .hero p {
+        margin: 0;
+        color: #e2e8f0;
+        font-size: 15px;
+      }
+      .pillars {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+        gap: 12px;
+        margin-top: 20px;
+      }
+      .pillar {
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 14px;
+        padding: 14px;
+      }
+      .pillar strong {
+        display: block;
+        font-size: 13px;
+        color: #38bdf8;
+        margin-bottom: 4px;
+      }
+      .pillar span {
+        font-size: 12.5px;
+        color: #cbd5e1;
+      }
+      section.card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 18px;
+        padding: 22px 24px;
+        margin-bottom: 16px;
+      }
+      section.card h2 {
+        margin: 0 0 10px;
+        font-size: 17px;
+        line-height: 1.35;
+        color: var(--text);
+      }
+      section.card p {
+        margin: 0 0 10px;
+        font-size: 14.5px;
+        color: var(--muted);
+      }
+      section.card p:last-child {
+        margin-bottom: 0;
+      }
+      section.card ul {
+        margin: 8px 0 0;
+        padding-left: 20px;
+        color: var(--muted);
+        font-size: 14.5px;
+      }
+      section.card li {
+        margin-bottom: 8px;
+      }
+      section.card li:last-child {
+        margin-bottom: 0;
+      }
+      .contact-box {
+        background: var(--elevated);
+        border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--border));
+        border-radius: 18px;
+        padding: 22px 24px;
+        margin-top: 24px;
+      }
+      .contact-box h2 {
+        margin: 0 0 8px;
+        font-size: 17px;
+      }
+      .contact-box p {
+        margin: 0 0 10px;
+        font-size: 14.5px;
+        color: var(--muted);
+      }
+      a.inline-link {
+        color: var(--accent);
+        font-weight: 600;
+        text-decoration: none;
+      }
+      a.inline-link:hover {
+        text-decoration: underline;
+      }
+      footer {
+        border-top: 1px solid var(--border);
+        padding: 24px 20px;
+        text-align: center;
+        font-size: 12.5px;
+        color: var(--muted);
+      }
+      @media print {
+        header,
+        .btn-primary {
+          display: none !important;
+        }
+        body {
+          background: #ffffff;
+          color: #111827;
+        }
+        .hero,
+        section.card,
+        .contact-box {
+          background: #ffffff !important;
+          color: #111827 !important;
+          border-color: #d1d5db !important;
+        }
+        .hero p,
+        section.card p,
+        section.card li,
+        .contact-box p {
+          color: #374151 !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="header-inner">
+        <a class="brand" href="/">
+          <img src="/logo-robvox.png" alt="Logo RobVox" />
+          <div>
+            <p class="brand-title">RobVox v6.0</p>
+            <p class="brand-sub">Política de Privacidade • LGPD</p>
+          </div>
+        </a>
+        <a class="btn-primary" href="/">← Voltar ao RobVox</a>
+      </div>
+    </header>
+
+    <main>
+      <div class="hero">
+        <p class="hero-meta">Última atualização: 19 de dezembro de 2026 • Versão 2.1 (LGPD)</p>
+        <h1>Política de Privacidade — RobVox</h1>
+        <p>
+          Transparência total sobre como seus documentos PDF, capturas de estudo, conta no Supabase
+          e pagamentos de Licença Perpétua via Mercado Pago são tratados em conformidade com a Lei
+          Geral de Proteção de Dados Pessoais (Lei nº 13.709/2018 — LGPD).
+        </p>
+        <div class="pillars">
+          <div class="pillar">
+            <strong>PDFs e Capturas Locais</strong>
+            <span>Arquivos, pastas e fotos ficam 100% no seu aparelho e nunca vão para a nuvem.</span>
+          </div>
+          <div class="pillar">
+            <strong>Conta via Supabase</strong>
+            <span>Apenas e-mail, UID e status da Licença Perpétua são sincronizados com segurança.</span>
+          </div>
+          <div class="pillar">
+            <strong>Pagamentos Seguros</strong>
+            <span>Processados por Mercado Pago (Web) ou Google Play, sem armazenar dados de cartão.</span>
+          </div>
+        </div>
+      </div>
+
+      <section class="card" id="escopo">
+        <h2>1. Controlador, Escopo e Conformidade com a LGPD</h2>
+        <p>
+          Esta Política de Privacidade explica como o aplicativo <strong>RobVox (v6.0)</strong>,
+          desenvolvido e mantido por <strong>RWSB Ecossistema de Soluções Inteligentes</strong>
+          ("Controlador"), trata dados pessoais em conformidade com a Lei nº 13.709/2018 (LGPD), o
+          Código de Defesa do Consumidor e as diretrizes da Google Play Store.
+        </p>
+      </section>
+
+      <section class="card" id="processamento-local">
+        <h2>2. Processamento Local (Offline-First): PDFs, Narração TTS e Aba "Capturas"</h2>
+        <p>
+          O RobVox opera sob arquitetura offline-first e privacidade por padrão. Todo processamento
+          de documentos PDF, leitura fluida/3D, extração de figuras e síntese de voz (TTS) ocorre
+          diretamente no seu dispositivo.
+        </p>
+        <ul>
+          <li>
+            <strong>Acervo pessoal 100% local:</strong> seus PDFs, capas, pastas, grifos,
+            anotações, cores e progresso ficam gravados apenas no armazenamento local do aparelho. O
+            RobVox nunca faz upload dos seus documentos para servidores externos.
+          </li>
+          <li>
+            <strong>Câmera e aba "Capturas":</strong> a câmera só é acionada por iniciativa sua. As
+            fotos salvas na aba "Capturas" ficam isoladas localmente no dispositivo e jamais são
+            enviadas automaticamente para a nuvem.
+          </li>
+          <li>
+            <strong>Tradução opcional:</strong> ao solicitar a tradução online de um trecho
+            específico, apenas o texto selecionado é enviado ao provedor de tradução para retornar o
+            resultado na tela, sem envio do PDF completo.
+          </li>
+        </ul>
+      </section>
+
+      <section class="card" id="conta-supabase">
+        <h2>3. Dados de Conta, Autenticação e Licença Perpétua (Supabase)</h2>
+        <p>
+          No plano Free, você pode usar o RobVox localmente sem cadastro. Ao criar conta ou entrar
+          para vincular sua Licença Perpétua (Basic ou Plus), utilizamos o
+          <strong>Supabase</strong> como serviço seguro de autenticação e validação de licença.
+        </p>
+        <ul>
+          <li>
+            <strong>Dados mínimos tratados:</strong> e-mail cadastrado, identificador técnico (UID),
+            nível/status da licença (Free, Basic ou Plus) e identificadores técnicos de dispositivos
+            vinculados (1 dispositivo no Basic; até 3 dispositivos simultâneos no Plus).
+          </li>
+          <li>
+            <strong>Zero armazenamento de conteúdo pessoal:</strong> o Supabase nunca armazena seus
+            PDFs, nomes de arquivos, histórico de leitura ou imagens da aba Capturas.
+          </li>
+          <li>
+            <strong>Senhas criptografadas:</strong> senhas são tratadas diretamente pelo sistema de
+            autenticação do Supabase com hash criptográfico seguro e nunca são legíveis pela equipe
+            do RobVox.
+          </li>
+        </ul>
+      </section>
+
+      <section class="card" id="pagamentos-mercadopago">
+        <h2>4. Pagamentos (Mercado Pago / Google Play) e Direito de Arrependimento</h2>
+        <p>
+          As Licenças Perpétuas (Basic e Plus) são adquiridas por pagamento único, sem mensalidade.
+          Os pagamentos são processados exclusivamente por intermediadores certificados:
+        </p>
+        <ul>
+          <li>
+            <strong>Web — Mercado Pago:</strong> Pix, cartão e demais meios são processados no
+            ambiente seguro do Mercado Pago. O RobVox <strong>não</strong> coleta, acessa nem
+            armazena dados de cartão de crédito ou bancários.
+          </li>
+          <li>
+            <strong>Ativação segura via webhook:</strong> recebemos do Mercado Pago apenas a
+            notificação autenticada (validada por assinatura HMAC-SHA256) com identificador da
+            transação e confirmação de aprovação para liberar sua licença automaticamente.
+          </li>
+          <li>
+            <strong>Android — Google Play:</strong> compras realizadas no app Android passam
+            exclusivamente pelo Google Play Billing.
+          </li>
+          <li>
+            <strong>Reembolso em 7 dias (art. 49 do CDC):</strong> em compras na Web, você tem
+            direito ao arrependimento e reembolso integral em até 7 dias corridos após a confirmação
+            do pagamento. Em caso de reembolso ou estorno, a licença retorna automaticamente ao
+            plano anterior sem apagar seus arquivos locais.
+          </li>
+        </ul>
+      </section>
+
+      <section class="card" id="bases-legais-seguranca">
+        <h2>5. Bases Legais, Compartilhamento e Segurança da Informação</h2>
+        <p>
+          O tratamento de dados ocorre estritamente para execução de contrato (art. 7º, V da LGPD —
+          entrega e validação da Licença Perpétua) e cumprimento de obrigação legal ou regulatória
+          (art. 7º, II — registros fiscais e prevenção a fraudes).
+        </p>
+        <ul>
+          <li>
+            <strong>Zero venda de dados:</strong> não comercializamos dados pessoais e não usamos
+            rastreadores de publicidade comportamental.
+          </li>
+          <li>
+            <strong>Suboperadores essenciais:</strong> Supabase (autenticação/licenças), Mercado
+            Pago (pagamentos Web) e Vercel (hospedagem segura).
+          </li>
+          <li>
+            <strong>Proteção técnica:</strong> tráfego criptografado HTTPS/TLS (HSTS), políticas
+            CSP, controle de acesso em nível de linha (RLS) e segregação estrita de chaves privadas
+            no servidor.
+          </li>
+        </ul>
+      </section>
+
+      <section class="card" id="direitos-exclusao">
+        <h2>6. Direitos do Titular (Art. 18 da LGPD) e Exclusão de Conta</h2>
+        <p>
+          Você pode solicitar a qualquer momento a confirmação de tratamento, acesso, correção ou
+          eliminação de seus dados pessoais:
+        </p>
+        <ul>
+          <li>
+            <strong>Dados locais:</strong> podem ser apagados imediatamente por você nas
+            configurações do aplicativo ou do navegador.
+          </li>
+          <li>
+            <strong>Exclusão definitiva da conta:</strong> disponível dentro do aplicativo (Perfil /
+            Configurações → "Excluir minha conta") ou por solicitação direta no e-mail oficial
+            abaixo.
+          </li>
+        </ul>
+      </section>
+
+      <section class="card" id="cookies">
+        <h2>7. Armazenamento Local, Cookies e Atualizações</h2>
+        <p>
+          O RobVox utiliza armazenamento local do navegador (localStorage, IndexedDB e Service
+          Worker) apenas para recursos funcionais essenciais (preferências visuais, sessão e uso
+          offline). Esta política pode ser atualizada periodicamente, mantendo sempre a data da
+          última revisão no topo desta página.
+        </p>
+      </section>
+
+      <div class="contact-box" id="contato">
+        <h2>Canal Oficial de Privacidade, LGPD e Exclusão de Conta</h2>
+        <p>
+          <strong>Controlador / Desenvolvedor:</strong> RWSB Ecossistema de Soluções Inteligentes
+        </p>
+        <p>
+          <strong>E-mail oficial de suporte e privacidade:</strong>
+          <a
+            class="inline-link"
+            href="mailto:robvoxsuporte@gmail.com?subject=Solicita%C3%A7%C3%A3o%20LGPD%20%2F%20Exclus%C3%A3o%20de%20conta%20%E2%80%94%20RobVox"
+            >robvoxsuporte@gmail.com</a
+          >
+        </p>
+        <a
+          class="btn-primary"
+          href="mailto:robvoxsuporte@gmail.com?subject=Solicita%C3%A7%C3%A3o%20LGPD%20%2F%20Exclus%C3%A3o%20de%20conta%20%E2%80%94%20RobVox"
+        >
+          Solicitar exclusão de conta / LGPD
+        </a>
+      </div>
+    </main>
+
+    <footer>
+      RobVox v6.0 • RWSB Ecossistema de Soluções Inteligentes • © 2026 •
+      <a class="inline-link" href="/">Voltar para o aplicativo</a>
+    </footer>
+  </body>
+</html>

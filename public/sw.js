@@ -2,13 +2,14 @@
  * Autor, Programador e Proprietário: Robert Wagner Santos Barbosa • Dezembro de 2026
  */
 
-const STATIC_CACHE = 'robvox-static-v11';
+const STATIC_CACHE = 'robvox-static-v12';
 const FONT_CACHE = 'robvox-fonts-v1';
 const SHARE_CACHE = 'robvox-share-target-v1';
 const VOICE_MODELS_CACHE = 'robvox-voice-models-v1';
 
 const APP_SHELL_URLS = [
   '/',
+  '/privacidade.html',
   '/manifest.webmanifest',
   '/manifest.json',
   '/pwa-192x192.png',

@@ -6,11 +6,12 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import { Check, Copy, FileText, Mail, ShieldCheck, Trash2, X } from 'lucide-react';
+import { Check, Copy, ExternalLink, FileText, Mail, ShieldCheck, Trash2, X } from 'lucide-react';
 import { useI18n } from '../contexts/I18nContext';
 import { getLegalDocumentContent, type LegalDocumentKind } from '../utils/legalContent';
 import { SUPPORT_EMAIL } from '../utils/supportDiagnostics';
 import { DEVELOPER_IDENTITY } from '../utils/appAuthorship';
+import { PRIVACY_POLICY_ROUTE, handleSpaLinkClick } from '../utils/appRoutes';
 
 interface LegalDocumentModalProps {
   kind: LegalDocumentKind | null;
@@ -167,7 +168,20 @@ export const LegalDocumentModal: React.FC<LegalDocumentModalProps> = ({ kind, on
           <p className="text-[11px] text-[var(--rv-text-muted)] pt-1">{controllerLabel}</p>
         </div>
 
-        <div className="shrink-0 px-5 py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] border-t border-[var(--rv-border)] flex justify-end">
+        <div className="shrink-0 px-5 py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] border-t border-[var(--rv-border)] flex flex-wrap items-center justify-between gap-2">
+          {kind === 'privacy' ? (
+            <a
+              href={PRIVACY_POLICY_ROUTE}
+              onClick={(e) => handleSpaLinkClick(e, PRIVACY_POLICY_ROUTE, onClose)}
+              data-testid="legal-modal-full-privacy-link"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--rv-accent)] hover:underline"
+            >
+              <span>Abrir página completa (/privacidade)</span>
+              <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            </a>
+          ) : (
+            <span />
+          )}
           <button
             type="button"
             data-testid="legal-modal-close-btn"

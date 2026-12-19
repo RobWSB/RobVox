@@ -43,6 +43,7 @@ import { RobVoxLogo } from './RobVoxLogo';
 import { useAboutModal } from '../contexts/AboutModalContext';
 import { PLAN_CONFIG } from '../config/planConfig';
 import { APP_VERSION } from '../config.js';
+import { PRIVACY_POLICY_ROUTE, handleSpaLinkClick } from '../utils/appRoutes';
 import { useAppInstall } from '../contexts/AppInstallContext';
 import { useAppLicense } from '../contexts/LicenseContext';
 import { useI18n } from '../contexts/I18nContext';
@@ -1367,15 +1368,15 @@ export function SettingsModal({
                 <FileText className="w-3.5 h-3.5 text-rv-accent" aria-hidden="true" />
                 <span>{t('settingsReadTermsBtn')}</span>
               </button>
-              <button
-                type="button"
+              <a
+                href={PRIVACY_POLICY_ROUTE}
                 data-testid="settings-open-privacy-btn"
-                onClick={() => setOpenLegalKind('privacy')}
+                onClick={(e) => handleSpaLinkClick(e, PRIVACY_POLICY_ROUTE, onClose)}
                 className="min-h-[40px] px-3.5 rounded-xl border border-rv-border bg-rv-elevated hover:bg-rv-hover text-xs font-semibold text-rv-text inline-flex items-center gap-1.5 cursor-pointer active:scale-95 transition-transform"
               >
                 <ShieldCheck className="w-3.5 h-3.5 text-rv-accent" aria-hidden="true" />
                 <span>{t('settingsReadPrivacyBtn')}</span>
-              </button>
+              </a>
               {(authEmail || authUserId) && (
                 <button
                   type="button"
