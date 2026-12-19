@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { BottomSheet } from './BottomSheet';
 import { RobVoxLogo } from './RobVoxLogo';
+import { DEVELOPER_IDENTITY } from '../utils/appAuthorship';
 import { AdminPinGeneratorModal } from './AdminPinGeneratorModal';
 import { useAppInstall } from '../contexts/AppInstallContext';
 import { useI18n } from '../contexts/I18nContext';
@@ -152,14 +153,14 @@ export function ProfileModal({
 
   const planHeading = onlineLicense
     ? onlineLicense.plan === 'plus'
-      ? `${t('planPlusName')} • Licença 3 Dispositivos`
-      : `${t('planBasicName')} • Licença 3 Dispositivos`
+      ? `${t('planPlusName')} • Licença Perpétua (3 Dispositivos)`
+      : `${t('planBasicName')} • Licença Perpétua (1 Dispositivo)`
     : isBetaActive
       ? t('betaBadgeValidUntil', { date: betaExpiryStr })
       : activePlan === 'plus'
-        ? t('planPlusName')
+        ? `${t('planPlusName')} • Licença Perpétua (3 Dispositivos)`
         : activePlan === 'basic'
-          ? t('planBasicName')
+          ? `${t('planBasicName')} • Licença Perpétua (1 Dispositivo)`
           : t('profileFreeNoRegBadge');
 
   const slotItems = buildLicenseSlotsViewModel(
@@ -181,7 +182,12 @@ export function ProfileModal({
           {/* Plan & Identity Hero Card */}
           <section className="rounded-3xl rv-brand-surface border border-[#38BDF8]/25 p-4 sm:p-5 space-y-4">
             <div className="flex items-center gap-3.5">
-              <RobVoxLogo size={48} className="shrink-0 rounded-2xl shadow-md" />
+              <RobVoxLogo
+                size={48}
+                interactive
+                ariaLabel="Sobre o RobVox"
+                className="shrink-0 rounded-2xl shadow-md"
+              />
               <div className="min-w-0 flex-1 space-y-1">
                 <p className="text-base font-bold text-white truncate">
                   {userRegistration ? userRegistration.fullName : 'RobVox'}
@@ -462,15 +468,16 @@ export function ProfileModal({
           </section>
 
           {/* Discreet App Version Footer (7 consecutive taps opens Secret PIN 2026 Admin Generator) */}
-          <div className="pt-2 text-center select-none">
+          <div className="pt-2 text-center select-none space-y-0.5">
             <button
               type="button"
               onClick={handleVersionTap}
               data-testid="profile-app-version"
-              className="text-[11px] font-medium text-rv-muted/75 hover:text-rv-muted px-3 py-1.5 rounded-lg cursor-default"
+              className="text-[11px] font-medium text-rv-muted/75 hover:text-rv-muted px-3 py-1 rounded-lg cursor-default"
             >
               RobVox v{ROBVOX_APP_VERSION}
             </button>
+            <p className="text-[10px] text-rv-muted/70">{DEVELOPER_IDENTITY}</p>
           </div>
         </div>
       </BottomSheet>

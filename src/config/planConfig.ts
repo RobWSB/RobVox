@@ -1,8 +1,8 @@
 /**
  * RobVox — Aplicativo de Leitura e Narração
- * Autor, Programador e Proprietário: Robert Wagner Santos Barbosa
+ * Desenvolvedor: RWSB Ecossistema de Soluções Inteligentes
  * Produzido em: Dezembro de 2026
- * Copyright (c) 2026 Robert Wagner Santos Barbosa. Todos os direitos reservados.
+ * Copyright (c) 2026 RWSB Ecossistema de Soluções Inteligentes. Todos os direitos reservados.
  */
 
 export type CommercialPlanId = 'free' | 'basic' | 'plus';
@@ -64,18 +64,18 @@ export const PLAN_CONFIG = {
   browserImportLimit: 1,
   /** Free plan browser total trial PDFs limit (1st file + 1 swap = 2 PDFs total) */
   browserTrialTotalLimit: 2,
-  /** Free plan installed mobile app import limit (5 PDFs preserved) */
-  installedImportLimit: 5,
+  /** Free plan installed mobile app import limit (up to 3 PDFs) */
+  installedImportLimit: 3,
   /** Free plan narration tasting limit per PDF */
   freeNarrationPagesPerBook: 2,
-  /** Basic plan simultaneous Shelf slots */
+  /** Legacy Basic slots field retained for schema compatibility (Basic now has unlimited local library) */
   basicSimultaneousSlots: 10,
-  /** Basic plan monthly replacements per slot */
+  /** Legacy Basic swaps field retained for schema compatibility (Basic has no slot rotation) */
   basicMonthlySwapsPerSlot: 2,
   /** Basic plan monthly offline narrated pages */
   basicMonthlyOfflinePages: 20,
-  /** Basic plan monthly Camera Reading captures */
-  basicMonthlyCameraCaptures: 10,
+  /** Legacy camera captures quota (Camera / Capturas is now Plus-exclusive) */
+  basicMonthlyCameraCaptures: 0,
   /** Basic plan monthly translated pages */
   basicMonthlyTranslatedPages: 20,
   /** Current commercial app release version */
@@ -106,18 +106,18 @@ export const COMMERCIAL_PLAN_MATRIX: Record<CommercialPlanId, PlanCapabilities> 
     id: 'basic',
     browserImportLimit: null,
     browserTrialTotalLimit: null,
-    installedImportLimit: PLAN_CONFIG.basicSimultaneousSlots,
-    monthlySwapsPerSlot: PLAN_CONFIG.basicMonthlySwapsPerSlot,
+    installedImportLimit: null,
+    monthlySwapsPerSlot: null,
     maxNarratedPagesPerBook: null,
-    monthlyOfflinePagesLimit: PLAN_CONFIG.basicMonthlyOfflinePages,
-    monthlyCameraCapturesLimit: PLAN_CONFIG.basicMonthlyCameraCaptures,
+    monthlyOfflinePagesLimit: null,
+    monthlyCameraCapturesLimit: 0,
     monthlyTranslatedPagesLimit: PLAN_CONFIG.basicMonthlyTranslatedPages,
-    allowThemeCustomization: true,
+    allowThemeCustomization: false,
     allowHighlightsAndNotes: true,
     allowContinuousNarration: true,
     allowPiperVoice: true,
     allowKokoroVoice: false,
-    allowCameraReading: true,
+    allowCameraReading: false,
     allowTranslation: true,
     allowOfflineNarration: true,
   },

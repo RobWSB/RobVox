@@ -193,12 +193,12 @@ export function getEffectivePlan(params: {
 export function getRequiredPlanForFeature(feature: CommercialFeatureId): 'basic' | 'plus' {
   switch (feature) {
     case 'kokoro-voice':
-      return 'plus';
     case 'theme-customization':
+    case 'camera-reading':
+      return 'plus';
     case 'highlights-notes':
     case 'narration-continuous':
     case 'piper-voice':
-    case 'camera-reading':
     case 'translation':
     case 'offline-narration':
     case 'pdf-import':
@@ -221,7 +221,7 @@ export function evaluateFeatureAccess(
     case 'theme-customization':
       return caps.allowThemeCustomization
         ? { allowed: true, requiredPlan: null }
-        : { allowed: false, requiredPlan: 'basic' };
+        : { allowed: false, requiredPlan: 'plus' };
     case 'highlights-notes':
       return caps.allowHighlightsAndNotes
         ? { allowed: true, requiredPlan: null }
@@ -241,7 +241,7 @@ export function evaluateFeatureAccess(
     case 'camera-reading':
       return caps.allowCameraReading
         ? { allowed: true, requiredPlan: null }
-        : { allowed: false, requiredPlan: 'basic' };
+        : { allowed: false, requiredPlan: 'plus' };
     case 'translation':
       return caps.allowTranslation
         ? { allowed: true, requiredPlan: null }
@@ -304,18 +304,15 @@ export function evaluateBasicSlotAvailability(
 }
 
 /**
- * Checks whether deleting `bookId` under the Basic plan will leave its slot locked
- * until the next monthly renewal (all 2 monthly swaps already exhausted).
+ * Basic & Plus plans have unlimited local library with zero slot rotation,
+ * so deleting a book never locks a slot.
  */
 export function shouldWarnBeforeDeletingBookInBasic(
-  plan: CommercialPlanId,
-  state: MonthlyPlanUsageState,
-  bookId: string
+  _plan: CommercialPlanId,
+  _state: MonthlyPlanUsageState,
+  _bookId: string
 ): boolean {
-  if (plan !== 'basic') return false;
-  const slot = state.slots.find((s) => s.bookId === bookId);
-  if (!slot) return false;
-  return slot.initialUsedThisMonth && slot.swapsUsedThisMonth >= PLAN_CONFIG.basicMonthlySwapsPerSlot;
+  return false;
 }
 
 /**
@@ -539,57 +536,21 @@ export function hasReachedFreeNarrationLimitForNextPage(
 }
 
 /**
- * Consumes 1 offline narrated page for Basic plan (max 20/month across books).
- * Free plan blocks offline narration; Plus plan is unlimited.
+ * Consumes 1 offline narrated page (Basic & Plus: unlimited offline-first TTS; Free: locked).
  */
 export function checkAndConsumeOfflineNarrationPage(
   plan: CommercialPlanId,
   state: MonthlyPlanUsageState,
-  pageKey: string
+  _pageKey: string
 ): QuotaConsumptionResult {
-  if (plan === 'plus') {
+  if (plan === 'plus' || plan === 'basic') {
     return { allowed: true, alreadyCounted: false, used: 0, limit: null, updatedState: state };
   }
-  if (plan === 'free') {
-    return { allowed: false, alreadyCounted: false, used: 0, limit: 0, updatedState: state };
-  }
-
-  const limit = PLAN_CONFIG.basicMonthlyOfflinePages;
-  if (state.offlineNarratedPageKeysThisMonth.includes(pageKey)) {
-    return {
-      allowed: true,
-      alreadyCounted: true,
-      used: state.offlineNarratedPageKeysThisMonth.length,
-      limit,
-      updatedState: state,
-    };
-  }
-
-  if (state.offlineNarratedPageKeysThisMonth.length >= limit) {
-    return {
-      allowed: false,
-      alreadyCounted: false,
-      used: state.offlineNarratedPageKeysThisMonth.length,
-      limit,
-      updatedState: state,
-    };
-  }
-
-  const nextKeys = [...state.offlineNarratedPageKeysThisMonth, pageKey];
-  return {
-    allowed: true,
-    alreadyCounted: false,
-    used: nextKeys.length,
-    limit,
-    updatedState: {
-      ...state,
-      offlineNarratedPageKeysThisMonth: nextKeys,
-    },
-  };
+  return { allowed: false, alreadyCounted: false, used: 0, limit: 0, updatedState: state };
 }
 
 /**
- * Consumes 1 Camera Reading capture (Basic: 10/month, Plus: unlimited, Free: locked).
+ * Consumes 1 Camera / Capturas use (Plus: unlimited; Free & Basic: locked).
  */
 export function checkAndConsumeCameraCapture(
   plan: CommercialPlanId,
@@ -598,32 +559,7 @@ export function checkAndConsumeCameraCapture(
   if (plan === 'plus') {
     return { allowed: true, alreadyCounted: false, used: 0, limit: null, updatedState: state };
   }
-  if (plan === 'free') {
-    return { allowed: false, alreadyCounted: false, used: 0, limit: 0, updatedState: state };
-  }
-
-  const limit = PLAN_CONFIG.basicMonthlyCameraCaptures;
-  if (state.cameraUsesThisMonth >= limit) {
-    return {
-      allowed: false,
-      alreadyCounted: false,
-      used: state.cameraUsesThisMonth,
-      limit,
-      updatedState: state,
-    };
-  }
-
-  const nextUsed = state.cameraUsesThisMonth + 1;
-  return {
-    allowed: true,
-    alreadyCounted: false,
-    used: nextUsed,
-    limit,
-    updatedState: {
-      ...state,
-      cameraUsesThisMonth: nextUsed,
-    },
-  };
+  return { allowed: false, alreadyCounted: false, used: 0, limit: 0, updatedState: state };
 }
 
 /**

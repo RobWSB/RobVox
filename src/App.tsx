@@ -34,7 +34,12 @@ const LazyCameraReaderModal = lazy(() =>
   import('./components/CameraReaderModal').then((m) => ({ default: m.CameraReaderModal }))
 );
 import { AppInstallProvider, useAppInstall } from './contexts/AppInstallContext';
-import { LicenseProvider } from './contexts/LicenseContext';
+import { AboutModalProvider } from './contexts/AboutModalContext';
+import { LicenseProvider, useAppLicense } from './contexts/LicenseContext';
+import {
+  applyCustomAccentToDocument,
+  loadSavedCustomAccentHex,
+} from './utils/customAccentColor';
 import { usePagePaper } from './hooks/usePagePaper';
 import { I18nProvider, useI18n } from './contexts/I18nContext';
 import { TranslationProvider } from './contexts/TranslationContext';
@@ -197,7 +202,17 @@ function RobVoxShell({
 }: RobVoxShellProps) {
   const tts = useTTS();
   const appInstall = useAppInstall();
+  const license = useAppLicense();
   const { t } = useI18n();
+  const canUseCustomAccent = license.canUse('custom_accent_color');
+
+  // Apply persisted Plus custom accent color on app boot and whenever theme or tier changes
+  useEffect(() => {
+    applyCustomAccentToDocument(
+      canUseCustomAccent ? loadSavedCustomAccentHex() : null,
+      preferences.theme
+    );
+  }, [canUseCustomAccent, preferences.theme]);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const cloudProgressSyncRef = useRef<DebouncedCloudProgressSync | null>(null);
   if (!cloudProgressSyncRef.current) {
@@ -283,15 +298,14 @@ function RobVoxShell({
   ]);
 
   const handleRequestOpenCamera = useCallback(() => {
-    const camAccess = appInstall.canAccessFeature('camera-reading');
-    if (!camAccess.allowed) {
-      appInstall.openPlusLimitModal('camera-reading');
+    if (!license.canUse('captures_camera')) {
+      license.requestUpgrade('captures_camera');
       return;
     }
     handleAuthorizeBasicModule('camera', () => {
       setCameraReaderOpen(true);
     });
-  }, [appInstall, handleAuthorizeBasicModule]);
+  }, [handleAuthorizeBasicModule, license]);
 
   const handleOpenSupportFromShelf = useCallback(() => {
     void appInstall.openSupportModal({
@@ -558,6 +572,7 @@ function RobVoxShell({
             onOpenCameraReader={handleRequestOpenCamera}
             onUpgradeToFullEdition={handleRequestFullEditionUpgrade}
             onDismissFullEditionInvite={handleDismissFullEditionInvite}
+            onNotify={onShowToast}
           />
 
           {/* Spotify-style Floating Mini-Player when returning to Shelf with active/paused audio */}
@@ -1258,6 +1273,7 @@ export default function App() {
       onChangeLanguagePreference={handleChangeUiLanguage}
       onDetectedLanguageChange={handleDetectedDeviceLanguage}
     >
+      <AboutModalProvider>
       <InstallBridge
         hasValidConsent={hasValidConsent}
         onRequestInstallConsent={handleRequestInstallConsent}
@@ -1323,6 +1339,7 @@ export default function App() {
         </TranslationProvider>
         </LicenseProvider>
       </InstallBridge>
+      </AboutModalProvider>
     </I18nProvider>
   );
 }

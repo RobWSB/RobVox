@@ -39,6 +39,7 @@ import { FreePlanUsageCard } from './FreePlanUsageCard';
 import { OfflineVoiceCenter } from './OfflineVoiceCenter';
 import { PWAInstallButton } from './PWAInstallButton';
 import { RobVoxLogo } from './RobVoxLogo';
+import { useAboutModal } from '../contexts/AboutModalContext';
 import { PLAN_CONFIG } from '../config/planConfig';
 import { useAppInstall } from '../contexts/AppInstallContext';
 import { useI18n } from '../contexts/I18nContext';
@@ -140,6 +141,7 @@ export function SettingsModal({
   onRequestFullUpgrade,
 }: SettingsModalProps) {
   const { language, languagePreference, setLanguagePreference, t } = useI18n();
+  const { openAboutModal } = useAboutModal();
   const tts = useTTS();
   const translation = useTranslation();
   const {
@@ -1639,7 +1641,12 @@ export function SettingsModal({
             data-testid="about-authorship-card"
             className="rounded-3xl rv-brand-surface p-6 flex flex-col items-center gap-4 rv-card-shadow"
           >
-            <RobVoxLogo size={88} className="rounded-[22px] shadow-2xl" />
+            <RobVoxLogo
+              size={88}
+              interactive
+              ariaLabel="Sobre o RobVox"
+              className="rounded-[22px] shadow-2xl"
+            />
 
             <div className="space-y-1.5 max-w-md text-center">
               <h3 className="text-2xl font-bold tracking-tight rv-brand-text-gradient">
@@ -1782,9 +1789,17 @@ export function SettingsModal({
       {/* Discreet Authorship Footer at the bottom of Ajustes */}
       <footer
         data-testid="settings-authorship-footer"
-        className="mt-6 pt-4 border-t border-rv-border/70 text-center"
+        className="mt-6 pt-4 border-t border-rv-border/70 flex flex-col sm:flex-row items-center justify-between gap-2 text-center sm:text-left"
       >
         <p className="text-[11px] text-rv-muted/85">{t('aboutFooterSignature')}</p>
+        <button
+          type="button"
+          onClick={openAboutModal}
+          data-testid="settings-footer-about-btn"
+          className="text-[11px] font-semibold text-rv-accent hover:underline cursor-pointer touch-manipulation"
+        >
+          Sobre o RobVox
+        </button>
       </footer>
     </BottomSheet>
 

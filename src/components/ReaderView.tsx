@@ -27,6 +27,7 @@ import {
   StickyNote,
   Image as ImageIcon,
   Table2,
+  Lock,
 } from 'lucide-react';
 import { PdfOriginalCanvas } from './PdfOriginalCanvas';
 import {
@@ -1716,6 +1717,30 @@ export function ReaderView({
         <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
+            data-testid="reader-inline-figures-btn"
+            onClick={() => {
+              setMobileControlsOpen(false);
+              if (!canInlineFigures) {
+                requestUpgrade('inline_figures');
+                return;
+              }
+              const firstCaption = activeStructuredPage?.captions?.[0];
+              if (firstCaption) {
+                void handleOpenFigureCaption(firstCaption);
+              } else {
+                onShowToast?.('info', 'Nenhuma figura ou tabela detectada nesta página.');
+              }
+            }}
+            className="col-span-2 min-h-[44px] px-3 rounded-xl border border-rv-border bg-rv-surface hover:bg-rv-hover text-xs font-semibold text-rv-text inline-flex items-center justify-between gap-2 active:scale-95 transition-transform cursor-pointer touch-manipulation"
+          >
+            <span className="inline-flex items-center gap-1.5 min-w-0">
+              <ImageIcon className="w-4 h-4 text-rv-accent shrink-0" aria-hidden="true" />
+              <span className="truncate">Extração de figuras inline</span>
+            </span>
+            {!canInlineFigures && <PlusBadge />}
+          </button>
+          <button
+            type="button"
             data-testid="reader-glossary-btn"
             onClick={() => {
               setMobileControlsOpen(false);
@@ -1859,7 +1884,13 @@ export function ReaderView({
             </button>
 
             <div className="hidden sm:flex items-center gap-2.5 min-w-0 pl-0.5 sm:pl-1">
-              <RobVoxLogo size={28} className="hidden sm:block shrink-0" />
+              <RobVoxLogo
+                size={28}
+                interactive
+                ariaLabel="Sobre o RobVox"
+                testId="reader-brand-logo-btn"
+                className="hidden sm:inline-flex shrink-0 rounded-lg"
+              />
               <div className="min-w-0">
                 <h1 className="text-sm sm:text-base font-semibold text-rv-text truncate leading-tight">
                   {book.title}
@@ -1991,9 +2022,10 @@ export function ReaderView({
                     </span>
                     <span
                       data-testid="plus-feature-badge"
-                      className="sm:hidden absolute -top-1.5 -right-1 px-1 py-[1px] rounded bg-[#0B0E14] border border-[#38BDF8]/50 text-[#38BDF8] text-[7px] font-bold uppercase leading-none pointer-events-none"
+                      className="sm:hidden absolute -top-1.5 -right-1 inline-flex items-center gap-0.5 px-1 py-[1px] rounded bg-[#0B0E14] border border-[#38BDF8]/50 text-[#38BDF8] text-[7px] font-bold uppercase leading-none pointer-events-none"
                     >
-                      Plus
+                      <Lock className="w-2 h-2 shrink-0" aria-hidden="true" />
+                      <span>Plus</span>
                     </span>
                   </>
                 )}
@@ -2043,9 +2075,10 @@ export function ReaderView({
               {mode === 'original' && !canReading3D && (
                 <span
                   data-testid="plus-feature-badge"
-                  className="absolute -top-1.5 -right-1 px-1 py-[1px] rounded bg-[#0B0E14] border border-[#38BDF8]/50 text-[#38BDF8] text-[7px] font-bold uppercase leading-none pointer-events-none"
+                  className="absolute -top-1.5 -right-1 inline-flex items-center gap-0.5 px-1 py-[1px] rounded bg-[#0B0E14] border border-[#38BDF8]/50 text-[#38BDF8] text-[7px] font-bold uppercase leading-none pointer-events-none"
                 >
-                  Plus
+                  <Lock className="w-2 h-2 shrink-0" aria-hidden="true" />
+                  <span>Plus</span>
                 </span>
               )}
             </button>

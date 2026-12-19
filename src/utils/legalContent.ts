@@ -1,8 +1,8 @@
 /**
  * RobVox — Aplicativo de Leitura e Narração
- * Autor, Programador e Proprietário: Robert Wagner Santos Barbosa
+ * Desenvolvedor: RWSB Ecossistema de Soluções Inteligentes
  * Produzido em: Dezembro de 2026
- * Copyright (c) 2026 Robert Wagner Santos Barbosa. Todos os direitos reservados.
+ * Copyright (c) 2026 RWSB Ecossistema de Soluções Inteligentes. Todos os direitos reservados.
  */
 
 import type { SupportedUiLanguage } from './i18n';
@@ -35,7 +35,7 @@ const LEGAL_BY_LANG: Record<
         {
           heading: '1. Propriedade Intelectual e Autoria',
           paragraphs: [
-            'O aplicativo RobVox, incluindo sua marca, identidade visual, logotipo, interface, arquitetura e código-fonte, é de autoria, programação e propriedade exclusiva de Robert Wagner Santos Barbosa (Dezembro de 2026).',
+            'O aplicativo RobVox, incluindo sua marca, identidade visual, logotipo, interface, arquitetura e código-fonte, é desenvolvido e mantido por RWSB Ecossistema de Soluções Inteligentes (Dezembro de 2026).',
             'É expressamente proibida a cópia, modificação, engenharia reversa, redistribuição comercial ou extração não autorizada de qualquer parte do aplicativo.',
           ],
         },
@@ -65,7 +65,7 @@ const LEGAL_BY_LANG: Record<
       title: 'Política de Privacidade — RobVox',
       updatedLabel: 'Versão 1.0 • Conformidade LGPD • Dezembro de 2026',
       intro:
-        'A privacidade é um princípio central do RobVox, desenvolvido e de propriedade exclusiva de Robert Wagner Santos Barbosa. Esta política descreve com clareza como seus dados são tratados no aparelho.',
+        'A privacidade é um princípio central do RobVox, parte de RWSB Ecossistema de Soluções Inteligentes. Esta política descreve com clareza como seus dados são tratados no aparelho.',
       sections: [
         {
           heading: '1. Armazenamento Local, Cofre Criptografado e Câmera Volátil',
@@ -94,8 +94,8 @@ const LEGAL_BY_LANG: Record<
           heading: '4. Cadastro Condicional, Número de Série e Transição Web / Play Store',
           paragraphs: [
             'No plano Free, você usa o RobVox sem precisar criar conta ou informar nome e e-mail. O aplicativo gera automaticamente um Número de Série técnico local (formato RVX-XXXX-XXXX) exclusivamente para atendimento de suporte e liberação opcional de acesso Beta vinculado ao aparelho.',
-            'O mini cadastro (Nome e E-mail) só é solicitado caso você ative os planos Básico, Plus ou acesso Beta Tester, sendo utilizado estritamente para identificação da assinatura, atendimento de suporte e futura sincronização do seu plano entre a versão Web e o aplicativo oficial na Google Play Store.',
-            'Seus PDFs, grifos e anotações permanecem exclusivamente no armazenamento criptografado local e nunca são enviados para servidores. Por esse motivo, caso você migre do navegador para o app oficial da Play Store, apenas sua assinatura poderá ser reconhecida pelo e-mail — seus arquivos PDF locais continuam privados no aparelho e não são migrados automaticamente pela internet.',
+            'O mini cadastro (Nome e E-mail) só é solicitado caso você ative os planos Basic, Plus ou acesso Beta Tester, sendo utilizado estritamente para identificação da Licença Perpétua (pagamento único), atendimento de suporte e sincronização do seu plano entre a versão Web e o aplicativo oficial na Google Play Store.',
+            'Seus PDFs, grifos e anotações permanecem exclusivamente no armazenamento criptografado local e nunca são enviados para servidores. Por esse motivo, caso você migre do navegador para o app oficial da Play Store, apenas sua licença poderá ser reconhecida pelo e-mail — seus arquivos PDF locais continuam privados no aparelho e não são migrados automaticamente pela internet.',
           ],
         },
         {
@@ -118,7 +118,7 @@ const LEGAL_BY_LANG: Record<
         {
           heading: '1. Intellectual Property & Ownership',
           paragraphs: [
-            'The RobVox application, including its brand, visual identity, logo, interface, and source code, is conceived, developed, and exclusively owned by Robert Wagner Santos Barbosa (December 2026).',
+            'The RobVox application, including its brand, visual identity, logo, interface, and source code, is developed and owned by RWSB Ecossistema de Soluções Inteligentes (December 2026).',
             'Unauthorized copying, modification, reverse engineering, redistribution, or extraction of any part of the application is strictly prohibited.',
           ],
         },
@@ -147,7 +147,7 @@ const LEGAL_BY_LANG: Record<
       title: 'Privacy Policy — RobVox',
       updatedLabel: 'Version 1.0 • LGPD & Global Privacy • December 2026',
       intro:
-        'Privacy is a core foundation of RobVox, owned by Robert Wagner Santos Barbosa. This policy clearly explains how your data is handled on your device.',
+        'Privacy is a core foundation of RobVox, part of RWSB Ecossistema de Soluções Inteligentes. This policy clearly explains how your data is handled on your device.',
       sections: [
         {
           heading: '1. Local Encrypted Vault & Volatile Camera Reading',
@@ -176,8 +176,8 @@ const LEGAL_BY_LANG: Record<
           heading: '4. Optional Registration, Serial Number & Web / Play Store Sync',
           paragraphs: [
             'On the Free plan, you can use RobVox with zero registration. The app generates a local technical Serial Number (RVX-XXXX-XXXX) strictly for support assistance and optional device-bound Beta Tester access.',
-            'Name and Email are only requested if you activate Basic, Plus, or Beta Tester access, and are used strictly for account identification, support, and recognizing your subscription across Web and the official Google Play Store app.',
-            'Your PDFs, highlights, and notes never leave your device’s encrypted local vault. When transitioning from the browser version to the official Play Store app, only your subscription status can be synced via email — local PDF files remain private on your device and are never uploaded or auto-migrated.',
+            'Name and Email are only requested if you activate Basic, Plus, or Beta Tester access, and are used strictly for account identification, support, and recognizing your Perpetual License (one-time payment) across Web and the official Google Play Store app.',
+            'Your PDFs, highlights, and notes never leave your device’s encrypted local vault. When transitioning from the browser version to the official Play Store app, only your license status can be synced via email — local PDF files remain private on your device and are never uploaded or auto-migrated.',
           ],
         },
         {
@@ -200,7 +200,7 @@ const LEGAL_BY_LANG: Record<
         {
           heading: '1. Propiedad Intelectual y Autoría',
           paragraphs: [
-            'La aplicación RobVox, su marca, logotipo, interfaz y código fuente son de autoría y propiedad exclusiva de Robert Wagner Santos Barbosa (Diciembre de 2026).',
+            'La aplicación RobVox, su marca, logotipo, interfaz y código fuente son desarrollados y propiedad de RWSB Ecossistema de Soluções Inteligentes (Diciembre de 2026).',
             'Queda prohibida la copia, ingeniería inversa, redistribución o extracción no autorizada de cualquier parte de la aplicación.',
           ],
         },
@@ -223,7 +223,7 @@ const LEGAL_BY_LANG: Record<
       title: 'Política de Privacidad — RobVox',
       updatedLabel: 'Versión 1.0 • Estándar Comercial y LGPD • Diciembre de 2026',
       intro:
-        'RobVox, propiedad de Robert Wagner Santos Barbosa, protege tus documentos y notas directamente en tu dispositivo.',
+        'RobVox, parte de RWSB Ecossistema de Soluções Inteligentes, protege tus documentos y notas directamente en tu dispositivo.',
       sections: [
         {
           heading: '1. Almacenamiento Local Cifrado y Cámara Volátil',
@@ -259,7 +259,7 @@ const LEGAL_BY_LANG: Record<
         {
           heading: '1. Propriété intellectuelle',
           paragraphs: [
-            'RobVox, sa marque, son interface et son code sont la propriété exclusive de Robert Wagner Santos Barbosa (Décembre 2026). Toute copie, rétro-ingénierie ou redistribution non autorisée est interdite.',
+            'RobVox, sa marque, son interface et son code sont développés et propriété de RWSB Ecossistema de Soluções Inteligentes (Décembre 2026). Toute copie, rétro-ingénierie ou redistribution non autorisée est interdite.',
           ],
         },
         {
@@ -280,7 +280,7 @@ const LEGAL_BY_LANG: Record<
       title: 'Politique de confidentialité — RobVox',
       updatedLabel: 'Version 1.0 • Décembre 2026',
       intro:
-        'RobVox (propriété de Robert Wagner Santos Barbosa) protège l’ensemble de vos documents directement sur votre appareil.',
+        'RobVox (RWSB Ecossistema de Soluções Inteligentes) protège l’ensemble de vos documents directement sur votre appareil.',
       sections: [
         {
           heading: '1. Coffre local chiffré et caméra volatile',
@@ -310,7 +310,7 @@ const LEGAL_BY_LANG: Record<
         {
           heading: '1. Proprietà Intellettuale',
           paragraphs: [
-            'RobVox, il marchio, l’interfaccia e il codice sono di proprietà esclusiva di Robert Wagner Santos Barbosa (Dicembre 2026). È vietata ogni copia, ingegneria inversa o ridistribuzione non autorizzata.',
+            'RobVox, il marchio, l’interfaccia e il codice sono sviluppati e di proprietà di RWSB Ecossistema de Soluções Inteligentes (Dicembre 2026). È vietata ogni copia, ingegneria inversa o ridistribuzione non autorizzata.',
           ],
         },
         {
@@ -331,7 +331,7 @@ const LEGAL_BY_LANG: Record<
       title: 'Informativa sulla Privacy — RobVox',
       updatedLabel: 'Versione 1.0 • Dicembre 2026',
       intro:
-        'RobVox, di proprietà di Robert Wagner Santos Barbosa, custodisce tutti i tuoi file localmente sul dispositivo.',
+        'RobVox, parte di RWSB Ecossistema de Soluções Inteligentes, custodisce tutti i tuoi file localmente sul dispositivo.',
       sections: [
         {
           heading: '1. Spazio Locale Crittografato e Fotocamera Volatile',
@@ -361,7 +361,7 @@ const LEGAL_BY_LANG: Record<
         {
           heading: '1. Geistiges Eigentum',
           paragraphs: [
-            'RobVox, einschließlich Marke, Design und Quellcode, ist alleiniges Eigentum von Robert Wagner Santos Barbosa (Dezember 2026). Unbefugtes Kopieren, Reverse Engineering oder Weiterverbreiten ist untersagt.',
+            'RobVox, einschließlich Marke, Design und Quellcode, wird entwickelt und gehalten von RWSB Ecossistema de Soluções Inteligentes (Dezember 2026). Unbefugtes Kopieren, Reverse Engineering oder Weiterverbreiten ist untersagt.',
           ],
         },
         {
@@ -382,7 +382,7 @@ const LEGAL_BY_LANG: Record<
       title: 'Datenschutzerklärung — RobVox',
       updatedLabel: 'Version 1.0 • Dezember 2026',
       intro:
-        'RobVox (Eigentum von Robert Wagner Santos Barbosa) speichert deine Dokumente privat und verschlüsselt auf deinem Gerät.',
+        'RobVox (RWSB Ecossistema de Soluções Inteligentes) speichert deine Dokumente privat und verschlüsselt auf deinem Gerät.',
       sections: [
         {
           heading: '1. Lokaler verschlüsselter Speicher & Flüchtige Kamera',

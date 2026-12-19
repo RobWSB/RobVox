@@ -11,10 +11,7 @@ import {
   type CommercialPlanId,
   type PlanStatus,
 } from '../config/planConfig';
-import {
-  evaluateBasicSlotAvailability,
-  type MonthlyPlanUsageState,
-} from '../services/planManager';
+import type { MonthlyPlanUsageState } from '../services/planManager';
 
 export type { CommercialPlanId, PlanStatus };
 
@@ -123,10 +120,9 @@ export interface ImportAccessEvaluation {
 
 /**
  * Centralized 3-plan import limit evaluator:
- * - Plus (or legacy 'pro'): unlimited imports in both browser and installed app.
- * - Basic: 10 simultaneous Shelf slots with up to 2 monthly swaps per slot (never deletes existing books on downgrade).
- * - Free (Browser): up to 1 user-imported PDF; 2nd+ triggers install modal.
- * - Free (Installed): up to 5 user-imported PDFs; 6th+ triggers commercial Plans modal.
+ * - Basic & Plus (or legacy 'pro'): unlimited local library (on device storage) with zero slot rotation.
+ * - Free (Browser): up to 1 active PDF at a time (2 cumulative trial imports).
+ * - Free (Installed): up to 3 user-imported PDFs; 4th+ triggers commercial Plans modal.
  */
 export function evaluateImportAccess(params: {
   planStatus: PlanStatus;
@@ -142,58 +138,14 @@ export function evaluateImportAccess(params: {
   const incoming = Math.max(1, Math.floor(params.incomingFileCount ?? 1));
   const normalized = normalizePlanId(params.planStatus);
 
-  if (normalized === 'plus') {
+  // Paid plans (Basic & Plus) have unlimited local library in device storage (no slot limits or rotation)
+  if (normalized === 'plus' || normalized === 'basic') {
     return {
       allowed: true,
       maxFilesToProcess: incoming,
       gateReason: 'none',
       gateAfterBatch: 'none',
       remainingSlots: null,
-    };
-  }
-
-  if (normalized === 'basic') {
-    if (params.monthlyUsage) {
-      const slotInfo = evaluateBasicSlotAvailability(
-        params.monthlyUsage,
-        params.currentShelfBookCount
-      );
-      if (slotInfo.availableSlotsToImport <= 0) {
-        return {
-          allowed: false,
-          maxFilesToProcess: 0,
-          gateReason: 'basic-slots-limit-reached',
-          gateAfterBatch: 'basic-slots-limit-reached',
-          remainingSlots: 0,
-        };
-      }
-      return {
-        allowed: true,
-        maxFilesToProcess: Math.min(slotInfo.availableSlotsToImport, incoming),
-        gateReason: 'none',
-        gateAfterBatch:
-          incoming > slotInfo.availableSlotsToImport ? 'basic-slots-limit-reached' : 'none',
-        remainingSlots: slotInfo.availableSlotsToImport,
-      };
-    }
-
-    const usedBasic = Math.max(0, params.currentShelfBookCount ?? 0);
-    const remainingBasic = Math.max(0, PLAN_LIMITS_CONFIG.basicSimultaneousSlots - usedBasic);
-    if (remainingBasic <= 0) {
-      return {
-        allowed: false,
-        maxFilesToProcess: 0,
-        gateReason: 'basic-slots-limit-reached',
-        gateAfterBatch: 'basic-slots-limit-reached',
-        remainingSlots: 0,
-      };
-    }
-    return {
-      allowed: true,
-      maxFilesToProcess: Math.min(remainingBasic, incoming),
-      gateReason: 'none',
-      gateAfterBatch: incoming > remainingBasic ? 'basic-slots-limit-reached' : 'none',
-      remainingSlots: remainingBasic,
     };
   }
 

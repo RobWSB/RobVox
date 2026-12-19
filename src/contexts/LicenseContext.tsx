@@ -9,7 +9,7 @@ import {
 } from 'react';
 import { getSupabaseClient } from '../services/supabaseClient';
 import { useLicense } from '../hooks/useLicense';
-import type { FeatureKey, LicenseTier } from '../config/features';
+import { hasFeature, type FeatureKey, type LicenseTier } from '../config/features';
 import { FeatureUpgradeModal } from '../components/FeatureUpgradeModal';
 import { useAppInstall } from './AppInstallContext';
 
@@ -23,10 +23,25 @@ interface LicenseContextValue {
   requestUpgrade: (feature: FeatureKey) => void;
 }
 
+const TIER_RANK: Record<LicenseTier, number> = {
+  free: 0,
+  basic: 1,
+  plus: 2,
+};
+
+function resolveEffectiveTier(
+  supabaseTier: LicenseTier,
+  appPlan: LicenseTier,
+  ownerModeActive: boolean
+): LicenseTier {
+  if (ownerModeActive) return appPlan;
+  return TIER_RANK[appPlan] > TIER_RANK[supabaseTier] ? appPlan : supabaseTier;
+}
+
 const LicenseContext = createContext<LicenseContextValue | null>(null);
 
 export function LicenseProvider({ children }: { children: ReactNode }) {
-  const { openPlusLimitModal } = useAppInstall();
+  const { activePlan, ownerModeActive, openPlusLimitModal } = useAppInstall();
   const [userId, setUserId] = useState<string | null>(null);
   const [upgradeFeature, setUpgradeFeature] = useState<FeatureKey | null>(null);
 
@@ -56,6 +71,12 @@ export function LicenseProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const license = useLicense(userId);
+  const effectiveTier = resolveEffectiveTier(license.tier, activePlan, ownerModeActive);
+
+  const canUse = useCallback(
+    (feature: FeatureKey) => hasFeature(effectiveTier, feature),
+    [effectiveTier]
+  );
 
   const requestUpgrade = useCallback((feature: FeatureKey) => {
     setUpgradeFeature(feature);
@@ -64,22 +85,14 @@ export function LicenseProvider({ children }: { children: ReactNode }) {
   const value = useMemo<LicenseContextValue>(
     () => ({
       userId,
-      tier: license.tier,
+      tier: effectiveTier,
       loading: license.loading,
-      canUse: license.canUse,
-      isPlus: license.isPlus,
-      isBasicOrAbove: license.isBasicOrAbove,
+      canUse,
+      isPlus: effectiveTier === 'plus',
+      isBasicOrAbove: effectiveTier === 'basic' || effectiveTier === 'plus',
       requestUpgrade,
     }),
-    [
-      license.canUse,
-      license.isBasicOrAbove,
-      license.isPlus,
-      license.loading,
-      license.tier,
-      requestUpgrade,
-      userId,
-    ]
+    [canUse, effectiveTier, license.loading, requestUpgrade, userId]
   );
 
   return (
@@ -88,7 +101,7 @@ export function LicenseProvider({ children }: { children: ReactNode }) {
       <FeatureUpgradeModal
         open={upgradeFeature !== null}
         feature={upgradeFeature}
-        tier={license.tier}
+        tier={effectiveTier}
         onClose={() => setUpgradeFeature(null)}
         onProceedToPlans={() => openPlusLimitModal()}
       />

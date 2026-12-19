@@ -15,7 +15,7 @@ test('PLAN_CONFIG enforces official 3-plan commercial lock defaults', () => {
   assert.equal(PLAN_CONFIG.plusSubscriptionEnabled, false);
   assert.equal(PLAN_CONFIG.allowPlusVoicePreview, false);
   assert.equal(PLAN_CONFIG.browserImportLimit, 1);
-  assert.equal(PLAN_CONFIG.installedImportLimit, 5);
+  assert.equal(PLAN_CONFIG.installedImportLimit, 3);
   assert.equal(PLAN_CONFIG.basicSimultaneousSlots, 10);
   assert.equal(PLAN_CONFIG.basicMonthlySwapsPerSlot, 2);
   assert.equal(PLAN_CONFIG.appVersion, '1.3.0');

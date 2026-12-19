@@ -44,15 +44,19 @@ test('evaluateFeatureAccess enforces 3-plan permissions across Free, Basic, and 
   assert.equal(evaluateFeatureAccess('free', 'translation').allowed, false);
   assert.equal(evaluateFeatureAccess('free', 'offline-narration').allowed, false);
 
-  assert.equal(evaluateFeatureAccess('basic', 'theme-customization').allowed, true);
+  assert.equal(evaluateFeatureAccess('basic', 'theme-customization').allowed, false);
+  assert.equal(evaluateFeatureAccess('basic', 'theme-customization').requiredPlan, 'plus');
   assert.equal(evaluateFeatureAccess('basic', 'highlights-notes').allowed, true);
   assert.equal(evaluateFeatureAccess('basic', 'piper-voice').allowed, true);
-  assert.equal(evaluateFeatureAccess('basic', 'camera-reading').allowed, true);
+  assert.equal(evaluateFeatureAccess('basic', 'camera-reading').allowed, false);
+  assert.equal(evaluateFeatureAccess('basic', 'camera-reading').requiredPlan, 'plus');
   assert.equal(evaluateFeatureAccess('basic', 'translation').allowed, true);
   assert.equal(evaluateFeatureAccess('basic', 'offline-narration').allowed, true);
   assert.equal(evaluateFeatureAccess('basic', 'kokoro-voice').allowed, false);
   assert.equal(evaluateFeatureAccess('basic', 'kokoro-voice').requiredPlan, 'plus');
 
+  assert.equal(evaluateFeatureAccess('plus', 'theme-customization').allowed, true);
+  assert.equal(evaluateFeatureAccess('plus', 'camera-reading').allowed, true);
   assert.equal(evaluateFeatureAccess('plus', 'kokoro-voice').allowed, true);
 });
 
@@ -112,51 +116,31 @@ test('Basic plan enforces 10 simultaneous slots, 2 monthly swaps per slot, prote
   assert.equal(swap2.assignedSlotId, 1);
   state = swap2.updated;
 
-  // Now slot 1 has used both monthly swaps -> deleting b12 MUST show protective warning!
-  assert.equal(shouldWarnBeforeDeletingBookInBasic('basic', state, 'b12'), true);
+  // Basic now has unlimited local library — never shows slot swap delete warning
+  assert.equal(shouldWarnBeforeDeletingBookInBasic('basic', state, 'b12'), false);
   assert.equal(shouldWarnBeforeDeletingBookInBasic('plus', state, 'b12'), false);
 
-  // If user still deletes b12, slot 1 becomes empty & locked until next month
-  state = recordBookDeletedFromBasicSlot(state, 'b12');
-  avail = evaluateBasicSlotAvailability(state, 9);
-  assert.equal(avail.availableSlotsToImport, 0);
-  assert.equal(avail.lockedEmptySlots, 1);
-
-  const blockedSwap3 = recordBookImportedIntoBasicSlot(state, 'b13');
-  assert.equal(blockedSwap3.assignedSlotId, null);
-
-  // Monthly rollover resets swap counters while preserving remaining 9 books
+  // Monthly rollover resets counters cleanly
   state = rolloverMonthlyUsageIfNeeded(state, '2027-01');
   assert.equal(state.cycleKey, '2027-01');
   avail = evaluateBasicSlotAvailability(state, 9);
-  assert.equal(avail.availableSlotsToImport, 1);
   assert.equal(avail.lockedEmptySlots, 0);
-  assert.equal(avail.totalSwapsRemainingThisMonth, 20);
 });
 
-test('Basic monthly quotas enforce 20 offline pages, 10 camera captures, and 20 translated pages without double-charging same page', () => {
+test('Basic unlocks unlimited offline narration, keeps camera Plus-only, and respects translation cache', () => {
   let state = createInitialMonthlyUsage('2026-12');
 
-  // 20 offline pages
-  for (let i = 1; i <= 20; i += 1) {
+  // Offline narration is unlimited on Basic and Plus, blocked on Free
+  for (let i = 1; i <= 25; i += 1) {
     const res = checkAndConsumeOfflineNarrationPage('basic', state, `book1:${i}`);
     assert.equal(res.allowed, true);
     state = res.updatedState;
   }
-  // Same page does not double-charge
-  assert.equal(checkAndConsumeOfflineNarrationPage('basic', state, 'book1:1').allowed, true);
-  // 21st distinct page is blocked
-  assert.equal(checkAndConsumeOfflineNarrationPage('basic', state, 'book1:21').allowed, false);
-  // Free is always blocked; Plus is always allowed
   assert.equal(checkAndConsumeOfflineNarrationPage('free', state, 'book1:99').allowed, false);
   assert.equal(checkAndConsumeOfflineNarrationPage('plus', state, 'book1:99').allowed, true);
 
-  // 10 camera captures
-  for (let i = 1; i <= 10; i += 1) {
-    const res = checkAndConsumeCameraCapture('basic', state);
-    assert.equal(res.allowed, true);
-    state = res.updatedState;
-  }
+  // Camera / Capturas is strictly Plus-only
+  assert.equal(checkAndConsumeCameraCapture('free', state).allowed, false);
   assert.equal(checkAndConsumeCameraCapture('basic', state).allowed, false);
   assert.equal(checkAndConsumeCameraCapture('plus', state).allowed, true);
 

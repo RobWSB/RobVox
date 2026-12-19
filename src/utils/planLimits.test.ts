@@ -153,8 +153,8 @@ test('Stage 1 (Browser, Free): enforces 1 active PDF at a time and max 2 PDFs to
   assert.equal(exhausted.swapsRemaining, 0);
 });
 
-test('Stage 2 & 3 (Installed, Free): grants 5 independent new files regardless of browser count, then blocks 6th+', () => {
-  assert.equal(PLAN_LIMITS_CONFIG.installedImportLimit, 5);
+test('Stage 2 & 3 (Installed, Free): enforces up to 3 PDFs limit, then blocks 4th+', () => {
+  assert.equal(PLAN_LIMITS_CONFIG.installedImportLimit, 3);
 
   assert.deepEqual(
     evaluateImportAccess({
@@ -169,7 +169,7 @@ test('Stage 2 & 3 (Installed, Free): grants 5 independent new files regardless o
       maxFilesToProcess: 2,
       gateReason: 'none',
       gateAfterBatch: 'none',
-      remainingSlots: 5,
+      remainingSlots: 3,
     }
   );
 
@@ -178,7 +178,7 @@ test('Stage 2 & 3 (Installed, Free): grants 5 independent new files regardless o
       planStatus: 'free',
       isInstalled: true,
       browserImportsCount: 1,
-      installedImportsCount: 4,
+      installedImportsCount: 2,
       incomingFileCount: 3,
     }),
     {
@@ -195,7 +195,7 @@ test('Stage 2 & 3 (Installed, Free): grants 5 independent new files regardless o
       planStatus: 'free',
       isInstalled: true,
       browserImportsCount: 1,
-      installedImportsCount: 5,
+      installedImportsCount: 3,
       incomingFileCount: 1,
     }),
     {
@@ -208,42 +208,22 @@ test('Stage 2 & 3 (Installed, Free): grants 5 independent new files regardless o
   );
 });
 
-test('Basic plan allows up to 10 simultaneous shelf slots and blocks 11th without deleting existing books', () => {
-  assert.equal(PLAN_LIMITS_CONFIG.basicSimultaneousSlots, 10);
-
+test('Basic plan provides unlimited local library with zero slot limits or rotation', () => {
   assert.deepEqual(
     evaluateImportAccess({
       planStatus: 'basic',
       isInstalled: true,
       browserImportsCount: 1,
-      installedImportsCount: 5,
-      currentShelfBookCount: 8,
-      incomingFileCount: 4,
+      installedImportsCount: 50,
+      currentShelfBookCount: 40,
+      incomingFileCount: 12,
     }),
     {
       allowed: true,
-      maxFilesToProcess: 2,
+      maxFilesToProcess: 12,
       gateReason: 'none',
-      gateAfterBatch: 'basic-slots-limit-reached',
-      remainingSlots: 2,
-    }
-  );
-
-  assert.deepEqual(
-    evaluateImportAccess({
-      planStatus: 'basic',
-      isInstalled: true,
-      browserImportsCount: 1,
-      installedImportsCount: 5,
-      currentShelfBookCount: 10,
-      incomingFileCount: 1,
-    }),
-    {
-      allowed: false,
-      maxFilesToProcess: 0,
-      gateReason: 'basic-slots-limit-reached',
-      gateAfterBatch: 'basic-slots-limit-reached',
-      remainingSlots: 0,
+      gateAfterBatch: 'none',
+      remainingSlots: null,
     }
   );
 });
@@ -313,20 +293,20 @@ test('getInstalledFreeUsage displays indicator only when installed on free plan'
   });
   assert.equal(installedFreeUsage.visible, true);
   assert.equal(installedFreeUsage.used, 2);
-  assert.equal(installedFreeUsage.limit, 5);
-  assert.equal(installedFreeUsage.percent, 40);
+  assert.equal(installedFreeUsage.limit, 3);
+  assert.equal(installedFreeUsage.percent, 67);
   assert.equal(installedFreeUsage.isLimitReached, false);
-  assert.equal(installedFreeUsage.label, 'Plano Free • 2 de 5 arquivos usados');
+  assert.equal(installedFreeUsage.label, 'Plano Free • 2 de 3 arquivos usados');
 
   const fullUsage = getInstalledFreeUsage({
     planStatus: 'free',
     isInstalled: true,
-    installedImportsCount: 7,
+    installedImportsCount: 5,
   });
-  assert.equal(fullUsage.used, 5);
+  assert.equal(fullUsage.used, 3);
   assert.equal(fullUsage.percent, 100);
   assert.equal(fullUsage.isLimitReached, true);
-  assert.equal(fullUsage.label, 'Plano Free • 5 de 5 arquivos usados');
+  assert.equal(fullUsage.label, 'Plano Free • 3 de 3 arquivos usados');
 });
 
 test('evaluatePiperVoiceAccess unlocks on Basic and Plus, locks on Free', () => {

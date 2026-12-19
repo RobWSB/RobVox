@@ -19,9 +19,14 @@ import {
   Camera,
   Check,
   ChevronDown,
+  ChevronRight,
   FileText,
   FileUp,
+  Folder,
+  FolderInput,
+  FolderPlus,
   HelpCircle,
+  Home,
   Info,
   LayoutGrid,
   List,
@@ -39,11 +44,31 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import { RobVoxLogo } from './RobVoxLogo';
+import { useAboutModal } from '../contexts/AboutModalContext';
+import { useAppLicense } from '../contexts/LicenseContext';
+import { DEVELOPER_IDENTITY } from '../utils/appAuthorship';
 import { ThemeSwitcher } from './ThemeSwitcher';
 import { BottomSheet } from './BottomSheet';
 import { FreePlanUsageCard } from './FreePlanUsageCard';
 import { FullEditionInviteCard } from './FullEditionInviteCard';
 import { PWAInstallButton, OfflineIndicator } from './PWAInstallButton';
+import { CapturesTabPanel } from './CapturesTabPanel';
+import {
+  DeleteFolderConfirmModal,
+  FolderEditorModal,
+  MoveBookToFolderModal,
+} from './FolderOrganizerModals';
+import {
+  createLibraryFolder,
+  deleteLibraryFolderCascade,
+  getChildFolders,
+  getFolderBreadcrumb,
+  isBookInFolderTree,
+  loadLibraryFolders,
+  renameLibraryFolder,
+  saveLibraryFolders,
+  type LibraryFolder,
+} from '../utils/libraryFolders';
 import {
   filterAndSortBooks,
   formatBytesPt,
@@ -61,7 +86,6 @@ import {
 import { useAppInstall } from '../contexts/AppInstallContext';
 import { useI18n } from '../contexts/I18nContext';
 import { useViewportOrientation } from '../hooks/useViewportOrientation';
-import { COMMERCIAL_PLAN_MATRIX } from '../config/planConfig';
 import type {
   BookRecord,
   LibraryFilter,
@@ -89,6 +113,7 @@ interface LibraryViewProps {
   onOpenCameraReader: () => void;
   onUpgradeToFullEdition: () => void;
   onDismissFullEditionInvite: () => void;
+  onNotify?: (type: 'success' | 'info' | 'error', message: string) => void;
 }
 
 type CardMenuState =
@@ -96,7 +121,8 @@ type CardMenuState =
   | { book: BookRecord; mode: 'floating'; x: number; y: number };
 
 const FLOATING_MENU_WIDTH = 240;
-const FLOATING_MENU_HEIGHT = 272;
+const FLOATING_MENU_HEIGHT = 316;
+const BOOK_DRAG_MIME = 'application/x-robvox-book-id';
 
 const SHELF_GRID_COLS_CLASS: Record<2 | 3 | 4 | 5 | 6, string> = {
   2: 'grid-cols-2',
@@ -133,20 +159,35 @@ export function LibraryView({
   onOpenCameraReader,
   onUpgradeToFullEdition,
   onDismissFullEditionInvite,
+  onNotify,
 }: LibraryViewProps) {
   const { t } = useI18n();
+  const { openAboutModal } = useAboutModal();
+  const { canUse, requestUpgrade } = useAppLicense();
+  const canUseFolders = canUse('custom_folders');
+  const canUseCaptures = canUse('captures_camera');
   const {
-    activePlan,
-    monthlyUsage,
     browserTrialUsage,
-    canAccessFeature,
     checkDeleteSlotSwapWarning,
     getBrowserTrialDeleteWarningKind,
   } = useAppInstall();
-  const cameraAllowed = canAccessFeature('camera-reading').allowed;
   const viewport = useViewportOrientation();
   const shelfScrollRef = useRef<HTMLElement | null>(null);
   const [filter, setFilter] = useState<LibraryFilter>('all');
+  const [capturesTabActive, setCapturesTabActive] = useState(false);
+
+  // Offline-persisted custom folders & subfolders (Basic & Plus)
+  const [folders, setFolders] = useState<LibraryFolder[]>(() => loadLibraryFolders());
+  const [activeFolderId, setActiveFolderId] = useState<string | null>(null);
+  const [folderEditor, setFolderEditor] = useState<{
+    mode: 'create' | 'rename';
+    parentId: string | null;
+    targetFolder?: LibraryFolder;
+  } | null>(null);
+  const [folderEditorError, setFolderEditorError] = useState<string | null>(null);
+  const [movingBook, setMovingBook] = useState<BookRecord | null>(null);
+  const [pendingDeleteFolder, setPendingDeleteFolder] = useState<LibraryFolder | null>(null);
+  const [dragOverFolderId, setDragOverFolderId] = useState<string | null>(null);
 
   const filterTabs: Array<{ id: LibraryFilter; label: string; isFavorites?: boolean }> = [
     { id: 'all', label: t('shelfFilterAll') },
@@ -180,7 +221,7 @@ export function LibraryView({
   const [renameTitle, setRenameTitle] = useState('');
   const renameInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Lean Edit modal state (no Pasta, no Assuntos)
+  // Lean Edit modal state
   const [editingBook, setEditingBook] = useState<BookRecord | null>(null);
   const [editTitle, setEditTitle] = useState('');
   const [editFavorite, setEditFavorite] = useState(false);
@@ -202,10 +243,34 @@ export function LibraryView({
   } | null>(null);
   const suppressNextClickRef = useRef<{ bookId: string; at: number } | null>(null);
 
-  const visibleBooks = useMemo(
-    () => filterAndSortBooks(books, filter, searchQuery, null, null),
-    [books, filter, searchQuery]
+  const visibleBooks = useMemo(() => {
+    const base = filterAndSortBooks(books, filter, searchQuery, null, null);
+    if (!activeFolderId) return base;
+    return base.filter((b) => isBookInFolderTree(b.folder, activeFolderId, folders));
+  }, [books, filter, searchQuery, activeFolderId, folders]);
+
+  const folderBreadcrumb = useMemo(
+    () => getFolderBreadcrumb(folders, activeFolderId),
+    [folders, activeFolderId]
   );
+
+  const childFolders = useMemo(
+    () => getChildFolders(folders, activeFolderId),
+    [folders, activeFolderId]
+  );
+
+  const activeFolderRecord = useMemo(
+    () => (activeFolderId ? folders.find((f) => f.id === activeFolderId) ?? null : null),
+    [folders, activeFolderId]
+  );
+
+  const folderNameById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const f of folders) {
+      map.set(f.id, f.name);
+    }
+    return map;
+  }, [folders]);
 
   // Pick the most recently read document for "Continuar de onde parou" hero card
   const continueReadingBook = useMemo(() => {
@@ -408,12 +473,14 @@ export function LibraryView({
   };
 
   const handleDragEnter = (e: DragEvent<HTMLDivElement>) => {
+    if (e.dataTransfer.types.includes(BOOK_DRAG_MIME)) return;
     e.preventDefault();
     dragDepthRef.current += 1;
     setIsDragging(true);
   };
 
   const handleDragLeave = (e: DragEvent<HTMLDivElement>) => {
+    if (e.dataTransfer.types.includes(BOOK_DRAG_MIME)) return;
     e.preventDefault();
     dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
     if (dragDepthRef.current === 0) {
@@ -422,15 +489,127 @@ export function LibraryView({
   };
 
   const handleDragOver = (e: DragEvent<HTMLDivElement>) => {
+    if (e.dataTransfer.types.includes(BOOK_DRAG_MIME)) return;
     e.preventDefault();
   };
 
   const handleDrop = (e: DragEvent<HTMLDivElement>) => {
+    if (e.dataTransfer.types.includes(BOOK_DRAG_MIME)) {
+      setDragOverFolderId(null);
+      return;
+    }
     e.preventDefault();
     dragDepthRef.current = 0;
     setIsDragging(false);
     if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
       onImportFiles(e.dataTransfer.files);
+    }
+  };
+
+  const handleRequestCreateFolder = (parentId: string | null) => {
+    if (!canUseFolders) {
+      requestUpgrade('custom_folders');
+      return;
+    }
+    setFolderEditorError(null);
+    setFolderEditor({ mode: 'create', parentId });
+  };
+
+  const handleRequestRenameFolder = (folder: LibraryFolder) => {
+    if (!canUseFolders) {
+      requestUpgrade('custom_folders');
+      return;
+    }
+    setFolderEditorError(null);
+    setFolderEditor({ mode: 'rename', parentId: folder.parentId, targetFolder: folder });
+  };
+
+  const handleFolderEditorSubmit = (rawName: string) => {
+    if (!folderEditor) return;
+    if (folderEditor.mode === 'create') {
+      const result = createLibraryFolder(folders, rawName, folderEditor.parentId);
+      if (!result.ok) {
+        setFolderEditorError(result.error);
+        return;
+      }
+      saveLibraryFolders(result.folders);
+      setFolders(result.folders);
+      setFolderEditor(null);
+      setFolderEditorError(null);
+      onNotify?.('success', `Pasta "${result.folder.name}" criada.`);
+      return;
+    }
+
+    if (folderEditor.targetFolder) {
+      const result = renameLibraryFolder(folders, folderEditor.targetFolder.id, rawName);
+      if (!result.ok) {
+        setFolderEditorError(result.error);
+        return;
+      }
+      saveLibraryFolders(result.folders);
+      setFolders(result.folders);
+      setFolderEditor(null);
+      setFolderEditorError(null);
+      onNotify?.('success', 'Nome da pasta atualizado.');
+    }
+  };
+
+  const handleConfirmDeleteFolder = (folder: LibraryFolder) => {
+    const { folders: remaining, removedFolderIds } = deleteLibraryFolderCascade(folders, folder.id);
+    saveLibraryFolders(remaining);
+    setFolders(remaining);
+
+    // CRITICAL: Never delete any PDF when deleting a folder; return affected books to Pasta Geral
+    for (const book of books) {
+      if (book.folder && removedFolderIds.has(book.folder)) {
+        onUpdateBook({ ...book, folder: '' });
+      }
+    }
+
+    if (activeFolderId && removedFolderIds.has(activeFolderId)) {
+      setActiveFolderId(folder.parentId);
+    }
+    onNotify?.('info', 'Pasta excluída. Todos os PDFs foram mantidos na Pasta Geral.');
+  };
+
+  const handleMoveBookToFolder = (book: BookRecord, targetFolderId: string) => {
+    if (!canUseFolders) {
+      requestUpgrade('custom_folders');
+      return;
+    }
+    if (book.folder === targetFolderId) return;
+    onUpdateBook({ ...book, folder: targetFolderId });
+    const destination = targetFolderId
+      ? folderNameById.get(targetFolderId) ?? 'pasta selecionada'
+      : 'Pasta Geral';
+    onNotify?.('success', `"${book.title}" movido para ${destination}.`);
+  };
+
+  const handleRequestMoveBook = (book: BookRecord) => {
+    setCardMenu(null);
+    if (!canUseFolders) {
+      requestUpgrade('custom_folders');
+      return;
+    }
+    setMovingBook(book);
+  };
+
+  const handleBookDragStart = (book: BookRecord, e: DragEvent<HTMLElement>) => {
+    if (!canUseFolders) return;
+    cancelLongPress();
+    e.dataTransfer.setData(BOOK_DRAG_MIME, book.id);
+    e.dataTransfer.effectAllowed = 'move';
+  };
+
+  const handleFolderDrop = (targetFolderId: string, e: DragEvent<HTMLElement>) => {
+    const bookId = e.dataTransfer.getData(BOOK_DRAG_MIME);
+    if (!bookId) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setDragOverFolderId(null);
+    const draggedBook = books.find((b) => b.id === bookId);
+    if (draggedBook) {
+      handleMoveBookToFolder(draggedBook, targetFolderId);
     }
   };
 
@@ -461,7 +640,7 @@ export function LibraryView({
     if (!editingBook) return;
     const cleanedTitle = sanitizePlainLabel(editTitle, 120) || editingBook.title;
 
-    // Preserve legacy fields (folder, tags) untouched so saved records remain compatible
+    // Preserve folder & tags untouched so saved records remain compatible
     onUpdateBook({
       ...editingBook,
       title: cleanedTitle,
@@ -478,9 +657,11 @@ export function LibraryView({
   const clearAllFilters = () => {
     setFilter('all');
     setSearchQuery('');
+    setActiveFolderId(null);
   };
 
-  const hasActiveFilters = filter !== 'all' || searchQuery.trim().length > 0;
+  const hasActiveFilters =
+    filter !== 'all' || searchQuery.trim().length > 0 || activeFolderId !== null;
 
   const bottomPaddingClass = hasMiniPlayer
     ? 'pb-[calc(6.5rem+env(safe-area-inset-bottom))] md:pb-20'
@@ -505,16 +686,28 @@ export function LibraryView({
         className="md:hidden shrink-0 z-30 mt-0 pt-[env(safe-area-inset-top)] px-safe bg-rv-bg border-b border-rv-border/70"
       >
         <div className="h-14 px-4 flex items-center justify-between gap-3">
-          <button
-            type="button"
-            onClick={() => shelfScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' })}
-            aria-label="RobVox"
+          <div
+            role="button"
+            tabIndex={0}
+            onClick={() => openAboutModal()}
+            onTouchEnd={(e) => {
+              e.preventDefault();
+              openAboutModal();
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                openAboutModal();
+              }
+            }}
+            aria-label="Sobre o RobVox"
+            title="Sobre o RobVox"
             data-testid="mobile-header-logo"
-            className="flex items-center gap-2.5 cursor-pointer active:opacity-80 transition-opacity"
+            className="flex items-center gap-2.5 cursor-pointer touch-manipulation select-none active:opacity-80 transition-opacity rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rv-accent"
           >
             <RobVoxLogo size={32} className="shrink-0 rounded-lg" />
             <span className="text-lg font-bold tracking-tight text-rv-text">RobVox</span>
-          </button>
+          </div>
 
           <div
             className="flex items-center gap-1 -mr-1.5"
@@ -698,13 +891,8 @@ export function LibraryView({
               >
                 <Camera className="w-4 h-4 text-rv-accent shrink-0" aria-hidden="true" />
                 <span>{t('cameraReadBtn')}</span>
-                {!cameraAllowed && (
+                {!canUseCaptures && (
                   <Lock className="w-3 h-3 text-rv-accent shrink-0" aria-hidden="true" />
-                )}
-                {activePlan === 'basic' && (
-                  <span className="text-[10px] font-semibold text-rv-muted tabular-nums">
-                    {monthlyUsage.cameraUsesThisMonth}/{COMMERCIAL_PLAN_MATRIX.basic.monthlyCameraCapturesLimit ?? 10}
-                  </span>
                 )}
               </button>
               <PWAInstallButton variant="header" />
@@ -767,7 +955,12 @@ export function LibraryView({
             data-testid="empty-shelf-welcome"
             className="rounded-3xl border border-rv-border bg-rv-elevated rv-card-shadow px-6 py-16 sm:py-20 text-center flex flex-col items-center justify-center gap-5"
           >
-            <RobVoxLogo size={76} className="rv-float-shadow rounded-[20px]" />
+            <RobVoxLogo
+              size={76}
+              interactive
+              ariaLabel="Sobre o RobVox"
+              className="rv-float-shadow rounded-[20px]"
+            />
 
             <div className="space-y-2 max-w-md">
               <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-rv-text text-balance">
@@ -801,7 +994,7 @@ export function LibraryView({
         ) : (
           <>
             {/* HERO SHOWCASE CARD: "Continuar de onde parou" */}
-            {continueReadingBook && !hasActiveFilters && (
+            {continueReadingBook && !hasActiveFilters && !capturesTabActive && (
               <section aria-label={t('shelfContinueLabel')}>
                 <div
                   data-testid="continue-reading-card"
@@ -896,19 +1089,19 @@ export function LibraryView({
               </section>
             )}
 
-            {/* Clean Main Filter Row Only */}
+            {/* Clean Main Filter Row + Plus-exclusive Capturas Tab */}
             <section
               className="flex flex-wrap items-center justify-between gap-3"
               aria-label={t('shelfTitle')}
             >
               <div
-                className="flex items-center gap-1 p-1 rounded-2xl bg-rv-surface border border-rv-border overflow-x-auto rv-no-scrollbar"
+                className="flex items-center gap-1 p-1 rounded-2xl bg-rv-surface border border-rv-border overflow-x-auto rv-no-scrollbar max-w-full"
                 role="tablist"
                 aria-label={t('shelfTitle')}
                 data-testid="shelf-filter-tabs"
               >
                 {filterTabs.map((tab) => {
-                  const active = filter === tab.id;
+                  const active = !capturesTabActive && filter === tab.id;
                   return (
                     <button
                       key={tab.id}
@@ -916,7 +1109,10 @@ export function LibraryView({
                       role="tab"
                       aria-selected={active}
                       data-testid={`shelf-filter-${tab.id}`}
-                      onClick={() => setFilter(tab.id)}
+                      onClick={() => {
+                        setCapturesTabActive(false);
+                        setFilter(tab.id);
+                      }}
                       className={`inline-flex items-center gap-1.5 min-h-[38px] px-3.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 active:scale-95 transition-transform cursor-pointer ${
                         active
                           ? 'bg-rv-accent text-rv-accent-contrast shadow-xs'
@@ -935,9 +1131,34 @@ export function LibraryView({
                     </button>
                   );
                 })}
+
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={capturesTabActive}
+                  data-testid="shelf-filter-captures"
+                  onClick={() => {
+                    if (!canUseCaptures) {
+                      requestUpgrade('captures_camera');
+                      return;
+                    }
+                    setCapturesTabActive(true);
+                  }}
+                  className={`inline-flex items-center gap-1.5 min-h-[38px] px-3.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 active:scale-95 transition-transform cursor-pointer ${
+                    capturesTabActive
+                      ? 'bg-rv-accent text-rv-accent-contrast shadow-xs'
+                      : 'text-rv-muted hover:text-rv-text hover:bg-rv-hover/60'
+                  }`}
+                >
+                  <Camera className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>Capturas</span>
+                  {!canUseCaptures && (
+                    <Lock className="w-3 h-3 text-rv-accent shrink-0" aria-hidden="true" />
+                  )}
+                </button>
               </div>
 
-              {hasActiveFilters && (
+              {!capturesTabActive && hasActiveFilters && (
                 <button
                   type="button"
                   onClick={clearAllFilters}
@@ -948,7 +1169,151 @@ export function LibraryView({
               )}
             </section>
 
-            {/* Book Collection Showcase (directly below main filters) */}
+            {/* Custom Folders & Subfolders Strip (Basic & Plus; locked with Lock icon on Free) */}
+            {!capturesTabActive && (
+              <section
+                aria-label="Pastas personalizadas"
+                data-testid="shelf-folders-bar"
+                className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl bg-rv-surface/75 border border-rv-border px-3 py-2.5"
+              >
+                <div className="flex items-center gap-1.5 overflow-x-auto rv-no-scrollbar max-w-full min-w-0 flex-1">
+                  {/* Pasta Geral (Root) */}
+                  <button
+                    type="button"
+                    data-testid="folder-chip-general"
+                    onClick={() => setActiveFolderId(null)}
+                    onDragOver={(e) => {
+                      if (e.dataTransfer.types.includes(BOOK_DRAG_MIME)) {
+                        e.preventDefault();
+                        setDragOverFolderId('__general__');
+                      }
+                    }}
+                    onDragLeave={() => setDragOverFolderId(null)}
+                    onDrop={(e) => handleFolderDrop('', e)}
+                    className={`inline-flex items-center gap-1.5 min-h-[34px] px-3 rounded-xl text-xs font-semibold border whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                      dragOverFolderId === '__general__'
+                        ? 'border-rv-accent bg-rv-accent-soft text-rv-accent ring-2 ring-rv-accent/40'
+                        : activeFolderId === null
+                          ? 'bg-rv-accent text-rv-accent-contrast border-rv-accent'
+                          : 'bg-rv-elevated border-rv-border text-rv-text hover:bg-rv-hover'
+                    }`}
+                  >
+                    <Home className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>Pasta Geral</span>
+                  </button>
+
+                  {/* Active breadcrumb trail */}
+                  {folderBreadcrumb.map((crumb) => {
+                    const isCurrent = crumb.id === activeFolderId;
+                    return (
+                      <div key={crumb.id} className="inline-flex items-center gap-1 shrink-0">
+                        <ChevronRight className="w-3.5 h-3.5 text-rv-muted" aria-hidden="true" />
+                        <button
+                          type="button"
+                          data-testid={`folder-crumb-${crumb.id}`}
+                          onClick={() => setActiveFolderId(crumb.id)}
+                          onDragOver={(e) => {
+                            if (e.dataTransfer.types.includes(BOOK_DRAG_MIME)) {
+                              e.preventDefault();
+                              setDragOverFolderId(crumb.id);
+                            }
+                          }}
+                          onDragLeave={() => setDragOverFolderId(null)}
+                          onDrop={(e) => handleFolderDrop(crumb.id, e)}
+                          className={`inline-flex items-center gap-1.5 min-h-[34px] px-3 rounded-xl text-xs font-semibold border whitespace-nowrap transition-colors cursor-pointer ${
+                            dragOverFolderId === crumb.id
+                              ? 'border-rv-accent bg-rv-accent-soft text-rv-accent ring-2 ring-rv-accent/40'
+                              : isCurrent
+                                ? 'bg-rv-accent text-rv-accent-contrast border-rv-accent'
+                                : 'bg-rv-elevated border-rv-border text-rv-text hover:bg-rv-hover'
+                          }`}
+                        >
+                          <Folder className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          <span>{crumb.name}</span>
+                        </button>
+                      </div>
+                    );
+                  })}
+
+                  {/* Child folders of current location */}
+                  {childFolders.map((folder) => {
+                    const count = books.filter((b) =>
+                      isBookInFolderTree(b.folder, folder.id, folders)
+                    ).length;
+                    return (
+                      <button
+                        key={folder.id}
+                        type="button"
+                        data-testid={`folder-chip-${folder.id}`}
+                        onClick={() => setActiveFolderId(folder.id)}
+                        onDragOver={(e) => {
+                          if (e.dataTransfer.types.includes(BOOK_DRAG_MIME)) {
+                            e.preventDefault();
+                            setDragOverFolderId(folder.id);
+                          }
+                        }}
+                        onDragLeave={() => setDragOverFolderId(null)}
+                        onDrop={(e) => handleFolderDrop(folder.id, e)}
+                        className={`inline-flex items-center gap-1.5 min-h-[34px] px-3 rounded-xl text-xs font-semibold border whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                          dragOverFolderId === folder.id
+                            ? 'border-rv-accent bg-rv-accent-soft text-rv-accent ring-2 ring-rv-accent/40'
+                            : 'bg-rv-elevated border-rv-border text-rv-text hover:border-rv-accent/55 hover:bg-rv-hover'
+                        }`}
+                      >
+                        <Folder className="w-3.5 h-3.5 text-rv-accent shrink-0" aria-hidden="true" />
+                        <span>{folder.name}</span>
+                        <span className="text-[11px] text-rv-muted tabular-nums">{count}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {activeFolderRecord && canUseFolders && (
+                    <>
+                      <button
+                        type="button"
+                        data-testid="rename-active-folder-btn"
+                        onClick={() => handleRequestRenameFolder(activeFolderRecord)}
+                        aria-label={`Renomear pasta ${activeFolderRecord.name}`}
+                        title="Renomear pasta"
+                        className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-xl bg-rv-elevated border border-rv-border text-rv-muted hover:text-rv-text hover:bg-rv-hover cursor-pointer"
+                      >
+                        <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="delete-active-folder-btn"
+                        onClick={() => setPendingDeleteFolder(activeFolderRecord)}
+                        aria-label={`Excluir pasta ${activeFolderRecord.name}`}
+                        title="Excluir pasta (mantém os PDFs)"
+                        className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-xl bg-rv-elevated border border-rv-border text-rv-muted hover:text-rv-danger hover:bg-rv-danger-soft/50 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
+                    </>
+                  )}
+
+                  <button
+                    type="button"
+                    data-testid="create-folder-btn"
+                    onClick={() => handleRequestCreateFolder(activeFolderId)}
+                    className="inline-flex items-center gap-1.5 min-h-[34px] px-3 rounded-xl bg-rv-elevated border border-rv-border text-xs font-semibold text-rv-text hover:border-rv-accent/55 hover:bg-rv-hover active:scale-95 transition-transform cursor-pointer whitespace-nowrap"
+                  >
+                    <FolderPlus className="w-3.5 h-3.5 text-rv-accent shrink-0" aria-hidden="true" />
+                    <span>{activeFolderId ? 'Nova subpasta' : 'Nova pasta'}</span>
+                    {!canUseFolders && (
+                      <Lock className="w-3 h-3 text-rv-accent shrink-0" aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
+              </section>
+            )}
+
+            {/* Capturas Isolated Tab Panel (Plus) OR Book Collection Showcase */}
+            {capturesTabActive && canUseCaptures ? (
+              <CapturesTabPanel onNotify={onNotify} />
+            ) : (
             <section aria-label={t('shelfTitle')}>
               {visibleBooks.length === 0 ? (
                 filter === 'favorites' && !searchQuery.trim() ? (
@@ -993,6 +1358,8 @@ export function LibraryView({
                         key={book.id}
                         data-testid="book-card"
                         data-book-id={book.id}
+                        draggable={canUseFolders}
+                        onDragStart={(e) => handleBookDragStart(book, e)}
                         onPointerDown={(e) => handleCardPointerDown(book, e)}
                         onPointerMove={handleCardPointerMove}
                         onPointerUp={handleCardPointerEnd}
@@ -1112,6 +1479,8 @@ export function LibraryView({
                         key={book.id}
                         data-testid="book-row"
                         data-book-id={book.id}
+                        draggable={canUseFolders}
+                        onDragStart={(e) => handleBookDragStart(book, e)}
                         onPointerDown={(e) => handleCardPointerDown(book, e)}
                         onPointerMove={handleCardPointerMove}
                         onPointerUp={handleCardPointerEnd}
@@ -1212,8 +1581,27 @@ export function LibraryView({
                 </div>
               )}
             </section>
+            )}
           </>
         )}
+
+          {/* Discreet App Footer with Developer Identity & "Sobre o RobVox" trigger */}
+          <footer
+            data-testid="app-main-footer"
+            className="pt-8 pb-4 border-t border-rv-border/60 flex flex-col sm:flex-row items-center justify-between gap-2 text-center sm:text-left"
+          >
+            <p className="text-[11px] text-rv-muted leading-relaxed">
+              RobVox • <span className="font-semibold text-rv-text/85">{DEVELOPER_IDENTITY}</span> • © 2026
+            </p>
+            <button
+              type="button"
+              onClick={openAboutModal}
+              data-testid="footer-about-btn"
+              className="min-h-[36px] px-3 rounded-xl text-[11px] font-semibold text-rv-accent hover:bg-rv-surface active:scale-95 transition-transform cursor-pointer touch-manipulation"
+            >
+              Sobre o RobVox
+            </button>
+          </footer>
         </div>
       </main>
 
@@ -1278,6 +1666,19 @@ export function LibraryView({
             >
               <TextCursorInput className="w-4 h-4 text-rv-accent shrink-0" aria-hidden="true" />
               <span>{t('cardActionRename')}</span>
+            </button>
+
+            <button
+              type="button"
+              data-testid="card-action-move-folder"
+              onClick={() => handleRequestMoveBook(cardMenu.book)}
+              className="w-full min-h-[50px] px-4 rounded-2xl bg-rv-surface border border-rv-border hover:bg-rv-hover flex items-center gap-3 text-sm font-semibold text-rv-text active:scale-[0.99] transition-transform cursor-pointer"
+            >
+              <FolderInput className="w-4 h-4 text-rv-accent shrink-0" aria-hidden="true" />
+              <span className="flex-1 text-left">Mover para pasta...</span>
+              {!canUseFolders && (
+                <Lock className="w-3.5 h-3.5 text-rv-accent shrink-0" aria-hidden="true" />
+              )}
             </button>
 
             <button
@@ -1371,6 +1772,20 @@ export function LibraryView({
             >
               <TextCursorInput className="w-4 h-4 text-rv-accent shrink-0" aria-hidden="true" />
               <span>{t('cardActionRename')}</span>
+            </button>
+
+            <button
+              type="button"
+              role="menuitem"
+              data-testid="card-action-move-folder"
+              onClick={() => handleRequestMoveBook(cardMenu.book)}
+              className="w-full min-h-[40px] px-3 rounded-xl flex items-center gap-2.5 text-xs font-semibold text-rv-text hover:bg-rv-surface cursor-pointer transition-colors"
+            >
+              <FolderInput className="w-4 h-4 text-rv-accent shrink-0" aria-hidden="true" />
+              <span className="flex-1 text-left">Mover para pasta...</span>
+              {!canUseFolders && (
+                <Lock className="w-3.5 h-3.5 text-rv-accent shrink-0" aria-hidden="true" />
+              )}
             </button>
 
             <button
@@ -1647,6 +2062,42 @@ export function LibraryView({
           </div>
         )}
       </BottomSheet>
+
+      {/* Custom Folders Modals (Create/Rename, Move PDF, Safe Delete preserving PDFs) */}
+      <FolderEditorModal
+        open={folderEditor !== null}
+        mode={folderEditor?.mode ?? 'create'}
+        parentFolderName={
+          folderEditor?.parentId ? folderNameById.get(folderEditor.parentId) ?? null : null
+        }
+        initialName={folderEditor?.targetFolder?.name ?? ''}
+        errorMessage={folderEditorError}
+        onClose={() => {
+          setFolderEditor(null);
+          setFolderEditorError(null);
+        }}
+        onSubmit={handleFolderEditorSubmit}
+      />
+
+      <MoveBookToFolderModal
+        book={movingBook}
+        folders={folders}
+        onClose={() => setMovingBook(null)}
+        onMoveBook={handleMoveBookToFolder}
+        onCreateFolder={() => handleRequestCreateFolder(activeFolderId)}
+      />
+
+      <DeleteFolderConfirmModal
+        folder={pendingDeleteFolder}
+        affectedBooksCount={
+          pendingDeleteFolder
+            ? books.filter((b) => isBookInFolderTree(b.folder, pendingDeleteFolder.id, folders))
+                .length
+            : 0
+        }
+        onClose={() => setPendingDeleteFolder(null)}
+        onConfirmDelete={handleConfirmDeleteFolder}
+      />
 
       <OfflineIndicator />
     </div>

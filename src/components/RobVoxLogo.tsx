@@ -1,4 +1,5 @@
-import { useId } from 'react';
+import { useId, useRef, type KeyboardEvent, type MouseEvent, type TouchEvent } from 'react';
+import { useAboutModal } from '../contexts/AboutModalContext';
 
 interface RobVoxLogoProps {
   className?: string;
@@ -10,6 +11,14 @@ interface RobVoxLogoProps {
    */
   variant?: 'badge' | 'mark';
   animateWaves?: boolean;
+  /**
+   * Makes the logo directly interactive (mouse click, single touch tap without delay,
+   * and keyboard Enter/Space) to open the "Sobre o RobVox" modal (or a custom handler).
+   */
+  interactive?: boolean;
+  onActivate?: () => void;
+  ariaLabel?: string;
+  testId?: string;
 }
 
 /**
@@ -22,15 +31,56 @@ export function RobVoxLogo({
   size = 32,
   variant = 'badge',
   animateWaves = false,
+  interactive = false,
+  onActivate,
+  ariaLabel = 'Sobre o RobVox',
+  testId,
 }: RobVoxLogoProps) {
   const uid = useId().replace(/:/g, '');
+  const { openAboutModal } = useAboutModal();
+  const lastTouchActivationRef = useRef<number>(0);
+
   const brandGradId = `rv-brand-grad-${uid}`;
   const bgGradId = `rv-bg-grad-${uid}`;
   const borderGradId = `rv-border-grad-${uid}`;
 
   const viewBox = variant === 'badge' ? '0 0 512 512' : '88 116 336 282';
 
-  return (
+  const triggerAbout = () => {
+    if (onActivate) {
+      onActivate();
+    } else {
+      openAboutModal();
+    }
+  };
+
+  const handleTouchEnd = (e: TouchEvent<HTMLSpanElement>) => {
+    if (!interactive) return;
+    e.stopPropagation();
+    lastTouchActivationRef.current = Date.now();
+    triggerAbout();
+  };
+
+  const handleClick = (e: MouseEvent<HTMLSpanElement>) => {
+    if (!interactive) return;
+    e.stopPropagation();
+    // Avoid synthetic click double-fire right after touchEnd on touchscreens
+    if (Date.now() - lastTouchActivationRef.current < 450) {
+      return;
+    }
+    triggerAbout();
+  };
+
+  const handleKeyDown = (e: KeyboardEvent<HTMLSpanElement>) => {
+    if (!interactive) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      e.stopPropagation();
+      triggerAbout();
+    }
+  };
+
+  const svgElement = (
     <svg
       width={size}
       height={size}
@@ -38,7 +88,7 @@ export function RobVoxLogo({
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       aria-hidden="true"
-      className={className}
+      className={interactive ? 'block' : className}
     >
       <defs>
         <radialGradient
@@ -153,5 +203,25 @@ export function RobVoxLogo({
         className={animateWaves ? 'rv-logo-wave-bar rv-logo-wave-5' : undefined}
       />
     </svg>
+  );
+
+  if (!interactive) {
+    return svgElement;
+  }
+
+  return (
+    <span
+      role="button"
+      tabIndex={0}
+      aria-label={ariaLabel}
+      title={ariaLabel}
+      data-testid={testId}
+      onClick={handleClick}
+      onTouchEnd={handleTouchEnd}
+      onKeyDown={handleKeyDown}
+      className={`inline-flex items-center justify-center cursor-pointer touch-manipulation select-none hover:scale-105 active:scale-95 transition-transform focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rv-accent ${className}`}
+    >
+      {svgElement}
+    </span>
   );
 }

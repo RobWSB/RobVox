@@ -1,12 +1,13 @@
 /**
  * RobVox — Aplicativo de Leitura e Narração
- * Autor, Programador e Proprietário: Robert Wagner Santos Barbosa
+ * Desenvolvedor: RWSB Ecossistema de Soluções Inteligentes
  * Produzido em: Dezembro de 2026
- * Copyright (c) 2026 Robert Wagner Santos Barbosa. Todos os direitos reservados.
+ * Copyright (c) 2026 RWSB Ecossistema de Soluções Inteligentes. Todos os direitos reservados.
  */
 
 import { useState } from 'react';
 import {
+  ArrowUpRight,
   Check,
   Crown,
   ExternalLink,
@@ -24,10 +25,17 @@ import { useI18n } from '../contexts/I18nContext';
 import { getRequiredPlanForFeature, type CommercialFeatureId } from '../services/planManager';
 import type { CommercialPlanId } from '../config/planConfig';
 import {
+  LAUNCH_BATCH_LABEL,
+  PERPETUAL_LICENSE_MODEL_LABEL,
+  PERPETUAL_PLANS,
+  getAvailableUpgradeOffer,
+} from '../config/planPricing';
+import {
   DISTRIBUTION_CONFIG,
   shouldAllowExternalWebCheckout,
   type DistributionChannel,
 } from '../config/distributionConfig';
+import { DEVELOPER_IDENTITY } from '../utils/appAuthorship';
 import type { TranslationDictionary } from '../utils/i18n';
 
 interface PlusLimitModalProps {
@@ -100,13 +108,18 @@ export function PlusLimitModal({
   const featureBanner =
     customBannerText ?? (highlightedFeature ? t(FEATURE_REASON_KEY[highlightedFeature]) : null);
   const allowExternalWebFlows = shouldAllowExternalWebCheckout(distributionChannel);
+  const basicUpgradeOffer = getAvailableUpgradeOffer(activePlan);
+
+  const freePlan = PERPETUAL_PLANS.free;
+  const basicPlan = PERPETUAL_PLANS.basic;
+  const plusPlan = PERPETUAL_PLANS.plus;
 
   return (
     <BottomSheet
       open={open}
       onClose={onClose}
-      title={t('plansModalTitle')}
-      subtitle={t('plansModalSubtitle')}
+      title="Planos e Licença Perpétua"
+      subtitle={`${PERPETUAL_LICENSE_MODEL_LABEL} • Sem mensalidades`}
       maxWidthClass="md:max-w-3xl"
       zIndexClass="z-[70]"
     >
@@ -115,6 +128,7 @@ export function PlusLimitModal({
         data-testid="plus-limit-modal"
         data-channel={distributionChannel}
         data-desktop={isDesktopDevice ? 'true' : 'false'}
+        data-active-plan={activePlan}
       >
         {/* Branded Hero Header */}
         <div className="relative overflow-hidden rounded-2xl bg-[#0E1117] border border-white/10 p-4 flex items-center gap-3.5">
@@ -125,23 +139,74 @@ export function PlusLimitModal({
             }}
             aria-hidden="true"
           />
-          <RobVoxLogo size={46} className="shrink-0 rounded-xl shadow-md" />
+          <RobVoxLogo size={46} interactive className="shrink-0 rounded-xl shadow-md" />
           <div className="min-w-0 relative">
-            <h4 className="text-sm font-bold text-white leading-snug">
-              {t('plansHeroHeading')}
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-[#38BDF8]">
+              {PERPETUAL_LICENSE_MODEL_LABEL}
+            </p>
+            <h4 className="text-sm font-bold text-white leading-snug mt-0.5">
+              Pague uma única vez — acesso perpétuo sem mensalidades
             </h4>
             <p
               className="text-xs text-[#94A3B8] mt-0.5 leading-relaxed"
               data-testid="plans-hero-banner-text"
             >
-              {featureBanner ?? t('plansHeroSubheading')}
+              {featureBanner ??
+                'Seus arquivos PDF continuam protegidos localmente no aparelho em qualquer plano.'}
             </p>
           </div>
         </div>
 
-        {/* 3-Plan Comparison Grid */}
+        {/* Subtle Launch Batch Banner */}
+        <div className="flex items-center justify-center sm:justify-start">
+          <p
+            data-testid="plans-launch-batch-badge"
+            className="inline-flex flex-wrap items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rv-accent-soft/80 border border-[#38BDF8]/40 text-xs font-semibold text-rv-text leading-snug"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" aria-hidden="true" />
+            <span>{LAUNCH_BATCH_LABEL}</span>
+          </p>
+        </div>
+
+        {/* Dedicated Upgrade Banner: Displayed ONLY for Basic users (de R$ 50,00 por R$ 40,00 — pagamento único, 1 -> 3 dispositivos) */}
+        {basicUpgradeOffer && (
+          <section
+            data-testid="plan-upgrade-basic-to-plus"
+            className="rounded-2xl p-4 bg-gradient-to-r from-[#0F766E]/25 via-[#0E1117] to-[#38BDF8]/20 border border-[#38BDF8]/60 space-y-2"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Crown className="w-4 h-4 text-[#38BDF8] shrink-0" aria-hidden="true" />
+                <span className="text-sm font-bold text-white">{basicUpgradeOffer.title}</span>
+              </div>
+              <span className="inline-flex flex-wrap items-baseline gap-1.5 px-2.5 py-1 rounded-lg bg-[#38BDF8]/20 border border-[#38BDF8]/45 text-xs text-white">
+                <span className="text-[11px] text-[#CBD5E1]">de</span>
+                <del
+                  className="text-[11px] text-[#CBD5E1] line-through decoration-[#CBD5E1]/90"
+                  aria-label={`Preço oficial ${basicUpgradeOffer.officialPriceLabel}`}
+                >
+                  {basicUpgradeOffer.officialPriceLabel}
+                </del>
+                <span className="text-[11px] text-[#CBD5E1]">por</span>
+                <strong className="font-extrabold text-[#38BDF8]">
+                  {basicUpgradeOffer.priceLabel}
+                </strong>
+                <span className="text-[11px] font-semibold text-[#E2E8F0]">
+                  — {basicUpgradeOffer.billingLabel}
+                </span>
+              </span>
+            </div>
+            <p className="text-xs text-[#E2E8F0] leading-relaxed">{basicUpgradeOffer.summary}</p>
+            <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-[#38BDF8]">
+              <ArrowUpRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>{basicUpgradeOffer.devicesTransitionLabel}</span>
+            </div>
+          </section>
+        )}
+
+        {/* 3-Plan Perpetual License Comparison Grid */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
-          {/* 1. Plano Free */}
+          {/* 1. Free — R$ 0 (1 dispositivo) */}
           <div
             className={`rounded-2xl p-4 border flex flex-col justify-between gap-3 ${
               activePlan === 'free'
@@ -152,32 +217,41 @@ export function PlusLimitModal({
           >
             <div className="space-y-2.5">
               <div className="flex items-start justify-between gap-2">
-                <span className="text-sm font-bold text-rv-text leading-snug">{t('planFreeName')}</span>
+                <span className="text-sm font-bold text-rv-text leading-snug">{freePlan.name}</span>
                 {activePlan === 'free' && (
                   <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-rv-accent-soft text-rv-accent whitespace-nowrap shrink-0">
                     {t('planCurrentBadge')}
                   </span>
                 )}
               </div>
-              <p className="text-[11px] text-rv-muted leading-snug">{t('planFreeTagline')}</p>
+
+              <div className="space-y-0.5">
+                <p className="text-xl font-extrabold tracking-tight text-rv-text">
+                  {freePlan.priceLabel}
+                </p>
+                <p className="text-[11px] font-semibold text-rv-muted">
+                  {freePlan.billingLabel} • {freePlan.devicesLabel}
+                </p>
+              </div>
+
               <ul className="space-y-1.5 text-[11px] text-rv-text pt-1">
-                <li className="flex items-start gap-2">
-                  <Check className="w-3.5 h-3.5 text-rv-muted shrink-0 mt-0.5" />
-                  <span>{t('planFreeFeat1')}</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <Check className="w-3.5 h-3.5 text-rv-muted shrink-0 mt-0.5" />
-                  <span>{t('planFreeFeat2')}</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <Check className="w-3.5 h-3.5 text-rv-muted shrink-0 mt-0.5" />
-                  <span>{t('planFreeFeat3')}</span>
-                </li>
+                {freePlan.includedFeatures.map((feat) => (
+                  <li key={feat} className="flex items-start gap-2">
+                    <Check className="w-3.5 h-3.5 text-rv-muted shrink-0 mt-0.5" aria-hidden="true" />
+                    <span>{feat}</span>
+                  </li>
+                ))}
+                {freePlan.excludedFeatures.map((feat) => (
+                  <li key={feat} className="flex items-start gap-2 text-rv-muted/85">
+                    <Lock className="w-3 h-3 text-rv-muted shrink-0 mt-0.5" aria-hidden="true" />
+                    <span>{feat}</span>
+                  </li>
+                ))}
               </ul>
             </div>
           </div>
 
-          {/* 2. Plano Básico Mensal */}
+          {/* 2. Basic — R$ 69,90 pagamento único (1 dispositivo) */}
           <div
             className={`rounded-2xl p-4 border flex flex-col justify-between gap-3 ${
               recommendedPlan === 'basic'
@@ -191,8 +265,8 @@ export function PlusLimitModal({
             <div className="space-y-2.5">
               <div className="flex items-start justify-between gap-2">
                 <span className="text-sm font-bold text-rv-text flex items-center gap-1.5 leading-snug">
-                  <Star className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
-                  <span>{t('planBasicName')}</span>
+                  <Star className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" aria-hidden="true" />
+                  <span>{basicPlan.name}</span>
                 </span>
                 {activePlan === 'basic' ? (
                   <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-[#0F766E]/25 text-[#38BDF8] whitespace-nowrap shrink-0">
@@ -204,33 +278,51 @@ export function PlusLimitModal({
                   </span>
                 ) : null}
               </div>
-              <p className="text-[11px] text-rv-muted leading-snug">{t('planBasicTagline')}</p>
+
+              <div className="space-y-1">
+                {basicPlan.officialPriceLabel && (
+                  <p className="flex flex-wrap items-baseline gap-1 text-xs text-rv-muted leading-snug">
+                    <span>de</span>
+                    <del
+                      className="line-through decoration-rv-muted font-medium"
+                      aria-label={`Preço oficial ${basicPlan.officialPriceLabel}`}
+                    >
+                      {basicPlan.officialPriceLabel}
+                    </del>
+                    <span>por</span>
+                  </p>
+                )}
+                <p className="text-2xl font-extrabold tracking-tight text-rv-text leading-tight">
+                  {basicPlan.priceLabel}
+                </p>
+                <p className="text-[11px] font-semibold text-rv-accent leading-snug">
+                  {basicPlan.billingLabel} • {basicPlan.devicesLabel}
+                </p>
+                {basicPlan.launchBatchLabel && (
+                  <p className="text-[11px] font-medium text-rv-muted leading-snug">
+                    {basicPlan.launchBatchLabel}
+                  </p>
+                )}
+              </div>
+
               <ul className="space-y-1.5 text-[11px] text-rv-text pt-1">
-                <li className="flex items-start gap-2">
-                  <Check className="w-3.5 h-3.5 text-[#38BDF8] shrink-0 mt-0.5" />
-                  <span>{t('planBasicFeat1')}</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <Check className="w-3.5 h-3.5 text-[#38BDF8] shrink-0 mt-0.5" />
-                  <span>{t('planBasicFeat2')}</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <Check className="w-3.5 h-3.5 text-[#38BDF8] shrink-0 mt-0.5" />
-                  <span>{t('planBasicFeat3')}</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <Check className="w-3.5 h-3.5 text-[#38BDF8] shrink-0 mt-0.5" />
-                  <span>{t('planBasicFeat4')}</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <Check className="w-3.5 h-3.5 text-[#38BDF8] shrink-0 mt-0.5" />
-                  <span>{t('planBasicFeat5')}</span>
-                </li>
+                {basicPlan.includedFeatures.map((feat) => (
+                  <li key={feat} className="flex items-start gap-2">
+                    <Check className="w-3.5 h-3.5 text-[#38BDF8] shrink-0 mt-0.5" aria-hidden="true" />
+                    <span>{feat}</span>
+                  </li>
+                ))}
+                {basicPlan.excludedFeatures.map((feat) => (
+                  <li key={feat} className="flex items-start gap-2 text-rv-muted/85">
+                    <Lock className="w-3 h-3 text-rv-muted shrink-0 mt-0.5" aria-hidden="true" />
+                    <span>{feat}</span>
+                  </li>
+                ))}
               </ul>
             </div>
           </div>
 
-          {/* 3. Plano Plus Mensal */}
+          {/* 3. Plus — R$ 119,90 pagamento único (3 dispositivos) */}
           <div
             className={`rounded-2xl p-4 border flex flex-col justify-between gap-3 ${
               recommendedPlan === 'plus'
@@ -242,8 +334,8 @@ export function PlusLimitModal({
             <div className="space-y-2.5">
               <div className="flex items-start justify-between gap-2">
                 <span className="text-sm font-bold text-white flex items-center gap-1.5 leading-snug">
-                  <Crown className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
-                  <span>{t('planPlusName')}</span>
+                  <Crown className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" aria-hidden="true" />
+                  <span>{plusPlan.name}</span>
                 </span>
                 {activePlan === 'plus' ? (
                   <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-[#38BDF8]/20 text-[#38BDF8] whitespace-nowrap shrink-0">
@@ -251,28 +343,50 @@ export function PlusLimitModal({
                   </span>
                 ) : (
                   <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-gradient-to-r from-[#0F766E] to-[#38BDF8] text-white whitespace-nowrap shrink-0">
-                    {t('planCompleteBadge')}
+                    Completo
                   </span>
                 )}
               </div>
-              <p className="text-[11px] text-[#94A3B8] leading-snug">{t('planPlusTagline')}</p>
+
+              <div className="space-y-1">
+                <p className="flex flex-wrap items-baseline gap-1 text-xs text-[#CBD5E1] leading-snug">
+                  <span>de</span>
+                  <del
+                    className="line-through decoration-[#CBD5E1] font-medium"
+                    aria-label={`Preço oficial ${
+                      basicUpgradeOffer
+                        ? basicUpgradeOffer.officialPriceLabel
+                        : plusPlan.officialPriceLabel
+                    }`}
+                  >
+                    {basicUpgradeOffer
+                      ? basicUpgradeOffer.officialPriceLabel
+                      : plusPlan.officialPriceLabel}
+                  </del>
+                  <span>por</span>
+                </p>
+                <p className="text-2xl font-extrabold tracking-tight text-white leading-tight">
+                  {basicUpgradeOffer ? basicUpgradeOffer.priceLabel : plusPlan.priceLabel}
+                </p>
+                <p className="text-[11px] font-semibold text-[#38BDF8] leading-snug">
+                  {basicUpgradeOffer
+                    ? `Upgrade Basic → Plus • ${basicUpgradeOffer.billingLabel} • ${plusPlan.devicesLabel}`
+                    : `${plusPlan.billingLabel} • ${plusPlan.devicesLabel}`}
+                </p>
+                {!basicUpgradeOffer && plusPlan.launchBatchLabel && (
+                  <p className="text-[11px] font-medium text-[#CBD5E1] leading-snug">
+                    {plusPlan.launchBatchLabel}
+                  </p>
+                )}
+              </div>
+
               <ul className="space-y-1.5 text-[11px] text-[#E2E8F0] pt-1">
-                <li className="flex items-start gap-2">
-                  <Sparkles className="w-3.5 h-3.5 text-[#38BDF8] shrink-0 mt-0.5" />
-                  <span>{t('planPlusFeat1')}</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <Sparkles className="w-3.5 h-3.5 text-[#38BDF8] shrink-0 mt-0.5" />
-                  <span>{t('planPlusFeat2')}</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <Sparkles className="w-3.5 h-3.5 text-[#38BDF8] shrink-0 mt-0.5" />
-                  <span>{t('planPlusFeat3')}</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <Sparkles className="w-3.5 h-3.5 text-[#38BDF8] shrink-0 mt-0.5" />
-                  <span>{t('planPlusFeat4')}</span>
-                </li>
+                {plusPlan.includedFeatures.map((feat) => (
+                  <li key={feat} className="flex items-start gap-2">
+                    <Sparkles className="w-3.5 h-3.5 text-[#38BDF8] shrink-0 mt-0.5" aria-hidden="true" />
+                    <span>{feat}</span>
+                  </li>
+                ))}
               </ul>
             </div>
           </div>
@@ -317,7 +431,8 @@ export function PlusLimitModal({
             <div className="space-y-1 min-w-0">
               <p className="text-xs font-semibold text-rv-text">{t('plansDesktopWebTitle')}</p>
               <p className="text-[11px] text-rv-muted leading-relaxed">
-                {t('plansDesktopWebDesc')}
+                Use o RobVox no navegador ou no app instalado. Sua Licença Perpétua (pagamento único)
+                acompanha sua conta com privacidade local dos seus PDFs.
               </p>
             </div>
           </div>
@@ -376,19 +491,23 @@ export function PlusLimitModal({
           </div>
         )}
 
-        {/* Channel-aware primary CTA (Play Billing locked in Play Store; Web Checkout locked on Web) */}
+        {/* Channel-aware primary CTA */}
         <div className="pt-1 space-y-2.5">
           <div
-            className="w-full min-h-[48px] px-4 rounded-2xl bg-gradient-to-r from-[#0F766E]/80 to-[#38BDF8]/80 text-white text-sm font-semibold flex items-center justify-center gap-2 opacity-90 select-none"
+            className="w-full min-h-[48px] px-4 rounded-2xl bg-gradient-to-r from-[#0F766E]/80 to-[#38BDF8]/80 text-white text-sm font-semibold flex items-center justify-center gap-2 opacity-95 select-none text-center"
             data-testid="plans-coming-soon-cta"
           >
-            <Lock className="w-4 h-4 shrink-0" />
-            {distributionChannel === 'play_store'
-              ? t('plansPlayBillingSoonCta')
-              : t('plansComingSoonCta')}
+            <Crown className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>
+              {basicUpgradeOffer
+                ? basicUpgradeOffer.ctaLabel
+                : distributionChannel === 'play_store'
+                  ? 'Licença Perpétua (pagamento único) via Google Play'
+                  : `${PERPETUAL_LICENSE_MODEL_LABEL} • Basic ${basicPlan.priceLabel} | Plus ${plusPlan.priceLabel}`}
+            </span>
           </div>
 
-          {/* Discreet footer actions: Already a subscriber + Beta Tester activation */}
+          {/* Discreet footer actions */}
           <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 pt-1">
             {onOpenSubscriberLogin && (
               <button
@@ -429,6 +548,10 @@ export function PlusLimitModal({
           >
             {t('commonBack')}
           </button>
+
+          <p className="text-[10px] text-center text-rv-muted/80 pt-1">
+            RobVox • {DEVELOPER_IDENTITY}
+          </p>
         </div>
       </div>
     </BottomSheet>

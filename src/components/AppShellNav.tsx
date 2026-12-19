@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Library,
   BookOpen,
@@ -8,11 +9,11 @@ import {
   SunMedium,
   Headphones,
   GraduationCap,
-  Lock,
   User,
 } from 'lucide-react';
 import { RobVoxLogo } from './RobVoxLogo';
-import { useAppInstall } from '../contexts/AppInstallContext';
+import { AccentColorPickerSection } from './AccentColorPickerSection';
+import { useAboutModal } from '../contexts/AboutModalContext';
 import { useI18n } from '../contexts/I18nContext';
 import type { ThemeProfile } from '../types/robvox';
 
@@ -47,9 +48,9 @@ export function AppShellNav({
   onToggleSepia,
 }: AppShellNavProps) {
   const { t } = useI18n();
-  const { canAccessFeature, openPlusLimitModal } = useAppInstall();
-  const themeLocked = !canAccessFeature('theme-customization').allowed;
+  const { openAboutModal } = useAboutModal();
   const [themePopoverOpen, setThemePopoverOpen] = useState(false);
+  const themeTriggerRef = useRef<HTMLButtonElement | null>(null);
   const popoverRef = useRef<HTMLDivElement | null>(null);
 
   // Left Sidebar Rail main list strictly shows Estante, Leitor, and Perfil (Settings gear lives in footer above Theme)
@@ -81,7 +82,12 @@ export function AppShellNav({
   useEffect(() => {
     if (!themePopoverOpen) return;
     const handleOutside = (e: MouseEvent) => {
-      if (popoverRef.current && !popoverRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (
+        popoverRef.current &&
+        !popoverRef.current.contains(target) &&
+        (!themeTriggerRef.current || !themeTriggerRef.current.contains(target))
+      ) {
         setThemePopoverOpen(false);
       }
     };
@@ -105,15 +111,17 @@ export function AppShellNav({
         className="hidden md:flex fixed inset-y-0 left-0 z-40 h-full w-[calc(84px+env(safe-area-inset-left))] pl-[env(safe-area-inset-left)] pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] flex-col items-center justify-between gap-3 overflow-y-auto overscroll-y-contain rv-no-scrollbar border-r border-rv-border bg-rv-elevated/95 backdrop-blur-xl select-none"
       >
         <div className="flex flex-col items-center gap-3.5 w-full shrink-0">
-          {/* Brand Emblem */}
-          <button
-            type="button"
-            onClick={() => onSelectTab('shelf')}
-            aria-label={`RobVox — ${t('navShelf')}`}
-            className="w-12 h-12 rounded-2xl flex items-center justify-center hover:scale-105 active:scale-95 transition-transform cursor-pointer"
-          >
-            <RobVoxLogo size={42} className="rv-card-shadow rounded-xl" />
-          </button>
+          {/* Brand Emblem — Click / single touch / keyboard opens "Sobre o RobVox" */}
+          <div className="w-12 h-12 rounded-2xl flex items-center justify-center">
+            <RobVoxLogo
+              size={42}
+              interactive
+              onActivate={openAboutModal}
+              ariaLabel="Sobre o RobVox"
+              testId="rail-brand-logo-btn"
+              className="rv-card-shadow rounded-xl"
+            />
+          </div>
 
           {/* Primary FAB (+) */}
           <button
@@ -186,8 +194,9 @@ export function AppShellNav({
           >
             <Settings className="w-5 h-5" aria-hidden="true" />
           </button>
-          <div className="relative" ref={popoverRef}>
+          <div className="relative">
           <button
+            ref={themeTriggerRef}
             type="button"
             onClick={() => setThemePopoverOpen((v) => !v)}
             aria-expanded={themePopoverOpen}
@@ -203,8 +212,11 @@ export function AppShellNav({
             <Palette className="w-5 h-5" aria-hidden="true" />
           </button>
 
-          {themePopoverOpen && (
+          {themePopoverOpen &&
+            typeof document !== 'undefined' &&
+            createPortal(
             <div
+              ref={popoverRef}
               role="dialog"
               aria-label={t('navVisualStyle')}
               data-testid="theme-popover"
@@ -214,20 +226,12 @@ export function AppShellNav({
               <div className="space-y-1.5">
                 {themeQuickItems.map(({ id, label, desc, swatch, Icon }) => {
                   const active = theme === id;
-                  const lockedOption = themeLocked && id !== 'audio-dark';
                   return (
                     <button
                       key={id}
                       type="button"
                       aria-pressed={active}
-                      onClick={() => {
-                        if (lockedOption) {
-                          setThemePopoverOpen(false);
-                          openPlusLimitModal('theme-customization');
-                          return;
-                        }
-                        onChangeTheme(id);
-                      }}
+                      onClick={() => onChangeTheme(id)}
                       className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-left border active:scale-[0.98] transition-transform cursor-pointer ${
                         active
                           ? 'bg-rv-accent-soft/75 border-rv-accent text-rv-text'
@@ -243,9 +247,6 @@ export function AppShellNav({
                       <div className="min-w-0 flex-1">
                         <p className="text-xs font-semibold leading-tight inline-flex items-center gap-1.5">
                           <span>{label}</span>
-                          {lockedOption && (
-                            <Lock className="w-3 h-3 text-rv-accent shrink-0" aria-hidden="true" />
-                          )}
                         </p>
                         <p className="text-[11px] text-rv-muted truncate">{desc}</p>
                       </div>
@@ -258,14 +259,7 @@ export function AppShellNav({
                 <button
                   type="button"
                   aria-pressed={editorialSepia}
-                  onClick={() => {
-                    if (themeLocked) {
-                      setThemePopoverOpen(false);
-                      openPlusLimitModal('theme-customization');
-                      return;
-                    }
-                    onToggleSepia();
-                  }}
+                  onClick={onToggleSepia}
                   className={`w-full mt-1 flex items-center justify-between gap-2 px-3 py-2.5 rounded-2xl border text-xs font-semibold active:scale-[0.98] transition-transform cursor-pointer ${
                     editorialSepia
                       ? 'bg-[#F4ECD8] text-[#22201E] border-rv-accent'
@@ -281,7 +275,16 @@ export function AppShellNav({
                   </span>
                 </button>
               )}
-            </div>
+
+              <div className="pt-1">
+                <AccentColorPickerSection
+                  theme={theme}
+                  compact
+                  onLockedAction={() => setThemePopoverOpen(false)}
+                />
+              </div>
+            </div>,
+            document.body
           )}
           </div>
         </div>

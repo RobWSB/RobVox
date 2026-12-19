@@ -25,11 +25,12 @@ import {
 test('APP_AUTHORSHIP is immutable and holds official creator & ownership fields', () => {
   assert.equal(Object.isFrozen(APP_AUTHORSHIP), true);
   assert.equal(APP_AUTHORSHIP.appName, 'RobVox');
-  assert.equal(APP_AUTHORSHIP.author, 'Robert Wagner Santos Barbosa');
-  assert.equal(APP_AUTHORSHIP.programmer, 'Robert Wagner Santos Barbosa');
-  assert.equal(APP_AUTHORSHIP.owner, 'Robert Wagner Santos Barbosa');
+  assert.equal(APP_AUTHORSHIP.author, 'RWSB Ecossistema de Soluções Inteligentes');
+  assert.equal(APP_AUTHORSHIP.programmer, 'RWSB Ecossistema de Soluções Inteligentes');
+  assert.equal(APP_AUTHORSHIP.owner, 'RWSB Ecossistema de Soluções Inteligentes');
+  assert.equal(APP_AUTHORSHIP.ecosystem, 'RWSB Ecossistema de Soluções Inteligentes');
   assert.equal(APP_AUTHORSHIP.producedAt, 'Dezembro de 2026');
-  assert.match(APP_AUTHORSHIP.copyright, /2026 Robert Wagner Santos Barbosa/);
+  assert.match(APP_AUTHORSHIP.copyright, /2026 RWSB Ecossistema de Soluções Inteligentes/);
 });
 
 test('mediaAccessPolicy enforces closed vault and blocks external share/export/filesystem writes', () => {

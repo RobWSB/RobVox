@@ -2,8 +2,8 @@
   "name": "react-example",
   "private": true,
   "version": "0.0.0",
-  "author": "Robert Wagner Santos Barbosa",
-  "copyright": "© 2026 Robert Wagner Santos Barbosa",
+  "author": "RWSB Ecossistema de Soluções Inteligentes",
+  "copyright": "© 2026 RWSB Ecossistema de Soluções Inteligentes",
   "type": "module",
   "scripts": {
     "dev": "vite --port=3000 --host=0.0.0.0",

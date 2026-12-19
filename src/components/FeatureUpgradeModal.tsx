@@ -1,6 +1,14 @@
-import { Crown, Sparkles } from 'lucide-react';
+import { Crown, Lock, Sparkles } from 'lucide-react';
 import { BottomSheet } from './BottomSheet';
 import type { FeatureKey, LicenseTier } from '../config/features';
+import {
+  BASIC_TO_PLUS_UPGRADE,
+  LAUNCH_BATCH_LABEL,
+  PERPETUAL_LICENSE_MODEL_LABEL,
+  PERPETUAL_PLANS,
+  getUpgradeModalCtaLabel,
+  getUpgradeModalSubtitle,
+} from '../config/planPricing';
 
 interface FeatureMeta {
   title: string;
@@ -16,15 +24,30 @@ const FEATURE_META: Record<FeatureKey, FeatureMeta> = {
     title: 'Narração com Texto Limpo',
     description: 'Ouça seus PDFs com limpeza automática de hifenizações e pausas naturais.',
   },
-  reading_3d: {
-    title: 'Modo Leitura 3D',
+  custom_folders: {
+    title: 'Pastas e Subpastas Personalizadas',
     description:
-      'Reorganiza automaticamente colunas, remove cabeçalhos/rodapés e oferece virada de página 3D com Leitura Limpa.',
+      'Crie pastas e subpastas personalizadas na sua biblioteca e organize seus PDFs offline do seu jeito — sem limites no acervo local.',
+  },
+  reading_3d: {
+    title: 'Modo de Leitura 3D',
+    description:
+      'Reorganiza automaticamente colunas, remove cabeçalhos/rodapés e oferece virada de página 3D com Leitura Fluida.',
   },
   inline_figures: {
-    title: 'Figuras e Tabelas na Leitura',
+    title: 'Extração de Figuras Inline',
     description:
       'Recorta figuras, gráficos e tabelas do PDF original sob demanda com zoom instantâneo dentro do leitor.',
+  },
+  custom_accent_color: {
+    title: 'Cor Personalizada do Aplicativo',
+    description:
+      'Escolha a cor principal do RobVox em tempo real com barra de gradiente/matiz, seletor de cor e presets, preservando contraste e legibilidade.',
+  },
+  captures_camera: {
+    title: 'Câmera e Aba "Capturas"',
+    description:
+      'Fotografe quadros de aula, slides e anotações de estudo em uma pasta isolada dos seus PDFs, com visualização, pastas próprias e exportação livre das fotos.',
   },
   custom_dictionary: {
     title: 'Dicionário e Glossário Personalizado',
@@ -43,20 +66,17 @@ const FEATURE_META: Record<FeatureKey, FeatureMeta> = {
   },
 };
 
-export function getUpgradeCtaLabel(tier: LicenseTier): string {
-  return tier === 'basic'
-    ? 'Fazer upgrade para o Plus pagando a diferença'
-    : 'Conhecer planos Básico e Plus';
+export function getUpgradeCtaLabel(tier: LicenseTier, feature?: FeatureKey | null): string {
+  return getUpgradeModalCtaLabel(tier, feature);
 }
 
-export function getUpgradeSubtitle(tier: LicenseTier): string {
-  return tier === 'basic'
-    ? 'Você já está no plano Básico — atualize para o Plus pagando apenas a diferença.'
-    : 'Recurso exclusivo do plano RobVox Plus. Conheça os planos Básico e Plus para desbloquear.';
+export function getUpgradeSubtitle(tier: LicenseTier, feature?: FeatureKey | null): string {
+  return getUpgradeModalSubtitle(tier, feature);
 }
 
 /**
- * Discreet "Plus" badge shown on controls restricted to the Plus tier.
+ * Discreet lock + "Plus" badge shown on controls restricted to the Plus tier
+ * (e.g. Modo de Leitura 3D and Extração de Figuras Inline).
  */
 export function PlusBadge({ className = '' }: { className?: string }) {
   return (
@@ -64,7 +84,7 @@ export function PlusBadge({ className = '' }: { className?: string }) {
       data-testid="plus-feature-badge"
       className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-[#38BDF8]/15 border border-[#38BDF8]/35 text-[#38BDF8] text-[9px] font-bold uppercase tracking-wide leading-none shrink-0 ${className}`}
     >
-      <Crown className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
+      <Lock className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
       <span>Plus</span>
     </span>
   );
@@ -86,26 +106,89 @@ export function FeatureUpgradeModal({
   onProceedToPlans,
 }: FeatureUpgradeModalProps) {
   const meta = feature ? FEATURE_META[feature] : FEATURE_META.reading_3d;
-  const ctaLabel = getUpgradeCtaLabel(tier);
-  const subtitle = getUpgradeSubtitle(tier);
+  const ctaLabel = getUpgradeCtaLabel(tier, feature);
+  const subtitle = getUpgradeSubtitle(tier, feature);
+  const isBasicEligible = feature === 'custom_folders';
 
   return (
     <BottomSheet
       open={open}
       onClose={onClose}
       title={meta.title}
-      subtitle="Recurso exclusivo RobVox Plus"
+      subtitle={`${isBasicEligible ? 'Disponível nos planos Basic e Plus' : 'Recurso exclusivo Plus'} • ${PERPETUAL_LICENSE_MODEL_LABEL}`}
       maxWidthClass="md:max-w-md"
       zIndexClass="z-[72]"
     >
       <div className="space-y-4" data-testid="feature-upgrade-modal" data-tier={tier}>
-        <div className="rounded-2xl bg-rv-surface border border-rv-border p-4 space-y-2">
-          <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-rv-accent">
-            <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            <span>Plano atual: {tier === 'basic' ? 'Básico' : tier === 'plus' ? 'Plus' : 'Free'}</span>
+        <div className="rounded-2xl bg-rv-surface border border-rv-border p-4 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-rv-accent">
+              <Lock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>Plano atual: {tier === 'basic' ? 'Basic (1 dispositivo)' : tier === 'plus' ? 'Plus (3 dispositivos)' : 'Free (1 dispositivo)'}</span>
+            </span>
+            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-[#38BDF8]/15 text-[#38BDF8] border border-[#38BDF8]/30">
+              Pagamento único
+            </span>
           </div>
           <p className="text-sm text-rv-text leading-relaxed">{meta.description}</p>
           <p className="text-xs text-rv-muted leading-relaxed">{subtitle}</p>
+
+          <p className="text-[11px] font-semibold text-rv-accent">{LAUNCH_BATCH_LABEL}</p>
+
+          {tier === 'basic' ? (
+            <div
+              data-testid="feature-modal-basic-upgrade-box"
+              className="rounded-xl bg-[#0F766E]/15 border border-[#38BDF8]/35 p-3 space-y-1"
+            >
+              <p className="text-xs font-bold text-rv-text flex flex-wrap items-baseline gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-[#38BDF8] shrink-0 self-center" aria-hidden="true" />
+                <span>{BASIC_TO_PLUS_UPGRADE.title}:</span>
+                <span className="font-normal text-rv-muted">de</span>
+                <del className="font-normal text-rv-muted line-through">
+                  {BASIC_TO_PLUS_UPGRADE.officialPriceLabel}
+                </del>
+                <span className="font-normal text-rv-muted">por</span>
+                <span className="text-[#38BDF8] font-extrabold">
+                  {BASIC_TO_PLUS_UPGRADE.priceLabel}
+                </span>
+                <span className="font-semibold">— {BASIC_TO_PLUS_UPGRADE.billingLabel}</span>
+              </p>
+              <p className="text-[11px] text-rv-muted">
+                {BASIC_TO_PLUS_UPGRADE.devicesTransitionLabel} e libera todos os recursos Plus.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 text-[11px]">
+              <div className="rounded-xl bg-rv-elevated border border-rv-border p-2.5 space-y-0.5">
+                <p className="font-bold text-rv-text">Basic</p>
+                <p className="flex flex-wrap items-baseline gap-1">
+                  <span className="text-rv-muted">de</span>
+                  <del className="text-rv-muted line-through">
+                    {PERPETUAL_PLANS.basic.officialPriceLabel}
+                  </del>
+                  <span className="text-rv-muted">por</span>
+                  <strong className="text-sm font-extrabold text-rv-text">
+                    {PERPETUAL_PLANS.basic.priceLabel}
+                  </strong>
+                </p>
+                <p className="text-rv-muted">Pagamento único • 1 disp. • 100 licenças</p>
+              </div>
+              <div className="rounded-xl bg-[#0F766E]/15 border border-[#38BDF8]/40 p-2.5 space-y-0.5">
+                <p className="font-bold text-rv-text">Plus</p>
+                <p className="flex flex-wrap items-baseline gap-1">
+                  <span className="text-rv-muted">de</span>
+                  <del className="text-rv-muted line-through">
+                    {PERPETUAL_PLANS.plus.officialPriceLabel}
+                  </del>
+                  <span className="text-rv-muted">por</span>
+                  <strong className="text-sm font-extrabold text-[#38BDF8]">
+                    {PERPETUAL_PLANS.plus.priceLabel}
+                  </strong>
+                </p>
+                <p className="text-[#38BDF8] font-medium">Pagamento único • 3 disp. • 100 licenças</p>
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="flex flex-col gap-2">
@@ -116,7 +199,7 @@ export function FeatureUpgradeModal({
               onClose();
               onProceedToPlans();
             }}
-            className="w-full min-h-[44px] px-4 rounded-2xl rv-brand-cta text-sm font-semibold inline-flex items-center justify-center gap-2 active:scale-[0.98] transition-transform cursor-pointer"
+            className="w-full min-h-[46px] px-4 rounded-2xl rv-brand-cta text-sm font-semibold inline-flex items-center justify-center gap-2 active:scale-[0.98] transition-transform cursor-pointer touch-manipulation"
           >
             <Crown className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>{ctaLabel}</span>
@@ -124,7 +207,7 @@ export function FeatureUpgradeModal({
           <button
             type="button"
             onClick={onClose}
-            className="w-full min-h-[42px] px-4 rounded-2xl bg-rv-surface border border-rv-border text-xs font-semibold text-rv-muted hover:text-rv-text hover:bg-rv-hover transition-colors cursor-pointer"
+            className="w-full min-h-[42px] px-4 rounded-2xl bg-rv-surface border border-rv-border text-xs font-semibold text-rv-muted hover:text-rv-text hover:bg-rv-hover transition-colors cursor-pointer touch-manipulation"
           >
             Agora não
           </button>

@@ -94,8 +94,9 @@ describe('Multilingual detection & time-of-day greeting', () => {
 
     for (const lang of SUPPORTED_UI_LANGUAGES) {
       const dict = getDictionary(lang.code);
-      assert.ok(dict.aboutAuthorshipNote.includes('Robert Wagner Santos Barbosa'));
+      assert.ok(dict.aboutAuthorshipNote.includes('RWSB Ecossistema de Soluções Inteligentes'));
       assert.ok(dict.aboutFooterSignature.includes('RobVox'));
+      assert.ok(dict.aboutFooterSignature.includes('RWSB Ecossistema de Soluções Inteligentes'));
       assert.ok(dict.consentPerm5Title.trim().length > 0);
       assert.ok(dict.cameraReadBtn.trim().length > 0);
       assert.ok(dict.cameraVolatileBadge.trim().length > 0);
@@ -135,10 +136,10 @@ describe('Multilingual detection & time-of-day greeting', () => {
       const privacy = getLegalDocumentContent(lang.code, 'privacy');
       assert.ok(
         terms.sections.some((s) =>
-          s.paragraphs.some((p) => p.includes('Robert Wagner Santos Barbosa'))
+          s.paragraphs.some((p) => p.includes('RWSB Ecossistema de Soluções Inteligentes'))
         )
       );
-      assert.ok(privacy.intro.includes('Robert Wagner Santos Barbosa'));
+      assert.ok(privacy.intro.includes('RWSB Ecossistema de Soluções Inteligentes'));
       assert.ok(privacy.sections.length >= 2);
       assert.ok(terms.sections.length >= 3);
       assert.ok(
