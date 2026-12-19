@@ -162,7 +162,7 @@ export function LibraryView({
   onNotify,
 }: LibraryViewProps) {
   const { t } = useI18n();
-  const { openAboutModal } = useAboutModal();
+  const { openAboutModal, openPrivacyModal } = useAboutModal();
   const { canUse, requestUpgrade } = useAppLicense();
   const canUseFolders = canUse('custom_folders');
   const canUseCaptures = canUse('captures_camera');
@@ -1593,14 +1593,24 @@ export function LibraryView({
             <p className="text-[11px] text-rv-muted leading-relaxed">
               RobVox • <span className="font-semibold text-rv-text/85">{DEVELOPER_IDENTITY}</span> • © 2026
             </p>
-            <button
-              type="button"
-              onClick={openAboutModal}
-              data-testid="footer-about-btn"
-              className="min-h-[36px] px-3 rounded-xl text-[11px] font-semibold text-rv-accent hover:bg-rv-surface active:scale-95 transition-transform cursor-pointer touch-manipulation"
-            >
-              Sobre o RobVox
-            </button>
+            <div className="flex flex-wrap items-center justify-center gap-1">
+              <button
+                type="button"
+                onClick={openPrivacyModal}
+                data-testid="footer-privacy-btn"
+                className="min-h-[36px] px-3 rounded-xl text-[11px] font-semibold text-rv-muted hover:text-rv-text hover:bg-rv-surface active:scale-95 transition-transform cursor-pointer touch-manipulation"
+              >
+                Política de Privacidade
+              </button>
+              <button
+                type="button"
+                onClick={openAboutModal}
+                data-testid="footer-about-btn"
+                className="min-h-[36px] px-3 rounded-xl text-[11px] font-semibold text-rv-accent hover:bg-rv-surface active:scale-95 transition-transform cursor-pointer touch-manipulation"
+              >
+                Sobre o RobVox
+              </button>
+            </div>
           </footer>
         </div>
       </main>

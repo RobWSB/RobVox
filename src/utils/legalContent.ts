@@ -63,46 +63,36 @@ const LEGAL_BY_LANG: Record<
     },
     privacy: {
       title: 'Política de Privacidade — RobVox',
-      updatedLabel: 'Versão 1.0 • Conformidade LGPD • Dezembro de 2026',
+      updatedLabel: 'Versão 2.0 • Conformidade LGPD & Google Play • Dezembro de 2026',
       intro:
-        'A privacidade é um princípio central do RobVox, parte de RWSB Ecossistema de Soluções Inteligentes. Esta política descreve com clareza como seus dados são tratados no aparelho.',
+        'A privacidade é um princípio central do RobVox, desenvolvido por RWSB Ecossistema de Soluções Inteligentes. Esta política explica de forma clara como seus arquivos, capturas e dados de conta são tratados.',
       sections: [
         {
-          heading: '1. Armazenamento Local, Cofre Criptografado e Câmera Volátil',
+          heading: '1. Processamento de PDFs e TTS 100% Offline-First no Aparelho',
           paragraphs: [
-            'Todos os PDFs importados, capas, grifos, notas, preferências de leitura e registros de consentimento permanecem armazenados localmente dentro do cofre interno criptografado do RobVox no seu próprio dispositivo.',
-            'O RobVox não possui servidores para coleta de bibliotecas pessoais, não vende dados e não envia seus documentos PDF para terceiros.',
-            'Na leitura instantânea por câmera, fotos, transcrições e traduções são processadas exclusivamente em memória temporária (RAM) no aparelho e descartadas imediatamente após o uso, sem nenhum salvamento em disco ou na Estante.',
+            'Todo o processamento de documentos PDF, reconstrução de layout, leitura fluida/3D e síntese de voz (TTS) acontece de forma offline-first diretamente no seu aparelho.',
+            'Seus PDFs importados, capas, pastas personalizadas, grifos, notas e progresso permanecem armazenados localmente no dispositivo. O RobVox não coleta bibliotecas pessoais, não vende dados e não envia seus documentos PDF para servidores de terceiros.',
           ],
         },
         {
-          heading: '2. Acesso Restrito aos Arquivos e Câmera Sob Demanda',
+          heading: '2. Câmera e Aba "Capturas" com Armazenamento Local Isolado',
           paragraphs: [
-            'O aplicativo nunca varre nem acessa pastas pessoais do seu celular, tablet ou computador. Ele processa exclusivamente os arquivos PDF que você seleciona manualmente.',
-            'A câmera não é ativada na instalação e só é solicitada no primeiro uso da leitura rápida por foto, sendo desligada imediatamente após a captura.',
-            'Ao excluir um PDF na Estante, o documento, seu progresso, grifos e notas vinculados são apagados permanentemente do armazenamento interno.',
+            'A câmera é ativada apenas quando você solicita explicitamente uma captura de estudo (quadros, slides ou anotações). Na leitura rápida por câmera, o texto extraído é processado em memória temporária (RAM) no aparelho.',
+            'Na aba "Capturas", as fotos salvas ficam exclusivamente no armazenamento local do seu aparelho, em uma área completamente isolada dos seus arquivos PDF. Nenhuma imagem capturada é enviada automaticamente para a nuvem.',
           ],
         },
         {
-          heading: '3. Idioma do Aparelho e Recursos Opcionais',
+          heading: '3. Login e Validação de Licença via Supabase',
           paragraphs: [
-            'A leitura do idioma do sistema ocorre exclusivamente no próprio dispositivo para ajustar automaticamente os textos da interface.',
-            'Recursos opcionais de internet — como o download sob demanda de pacotes de voz offline ou a tradução online rápida (desligada por padrão) — só utilizam conexão quando acionados diretamente por você.',
+            'No plano Free, você pode utilizar o RobVox localmente sem necessidade de cadastro. Quando você opta por entrar na sua conta para ativar ou reconhecer sua Licença Perpétua (Basic ou Plus), a autenticação (e-mail e identificador técnico da conta) e a leitura do status da licença utilizam o serviço Supabase.',
+            'O reconhecimento de licença via conta permite que uma Licença Perpétua adquirida na Web ou na Google Play Store seja validada nos seus dispositivos autorizados, sem armazenar seus PDFs nem suas fotos de estudo no banco de dados.',
           ],
         },
         {
-          heading: '4. Cadastro Condicional, Número de Série e Transição Web / Play Store',
+          heading: '4. Controle Local e Exclusão de Conta',
           paragraphs: [
-            'No plano Free, você usa o RobVox sem precisar criar conta ou informar nome e e-mail. O aplicativo gera automaticamente um Número de Série técnico local (formato RVX-XXXX-XXXX) exclusivamente para atendimento de suporte e liberação opcional de acesso Beta vinculado ao aparelho.',
-            'O mini cadastro (Nome e E-mail) só é solicitado caso você ative os planos Basic, Plus ou acesso Beta Tester, sendo utilizado estritamente para identificação da Licença Perpétua (pagamento único), atendimento de suporte e sincronização do seu plano entre a versão Web e o aplicativo oficial na Google Play Store.',
-            'Seus PDFs, grifos e anotações permanecem exclusivamente no armazenamento criptografado local e nunca são enviados para servidores. Por esse motivo, caso você migre do navegador para o app oficial da Play Store, apenas sua licença poderá ser reconhecida pelo e-mail — seus arquivos PDF locais continuam privados no aparelho e não são migrados automaticamente pela internet.',
-          ],
-        },
-        {
-          heading: '5. Direitos do Titular, Relatos de Suporte e Controle Total',
-          paragraphs: [
-            'Em alinhamento com a Lei Geral de Proteção de Dados (LGPD), você mantém controle total sobre seus dados locais, podendo consultar suas permissões, editar seu cadastro no Perfil, limpar caches ou remover documentos e notas a qualquer momento.',
-            'Caso você utilize voluntariamente a opção "Relatar problema" em Suporte, apenas diagnósticos técnicos resumidos (versão, Número de Série, plano, idioma, status de rede e motor de voz) e, se autorizado por você, uma captura temporária de tela são preparados — nunca seus PDFs, textos, notas ou senhas.',
+            'Em conformidade com a LGPD e as diretrizes da Google Play Store, você mantém controle total sobre seus dados: pode apagar PDFs, pastas, capturas e preferências diretamente no aparelho a qualquer momento.',
+            'Caso deseje excluir permanentemente sua conta de login e os registros vinculados no Supabase, utilize a opção "Solicitar exclusão de conta" abaixo enviando um e-mail para o nosso suporte oficial.',
           ],
         },
       ],
@@ -145,46 +135,36 @@ const LEGAL_BY_LANG: Record<
     },
     privacy: {
       title: 'Privacy Policy — RobVox',
-      updatedLabel: 'Version 1.0 • LGPD & Global Privacy • December 2026',
+      updatedLabel: 'Version 2.0 • LGPD & Google Play Compliance • December 2026',
       intro:
-        'Privacy is a core foundation of RobVox, part of RWSB Ecossistema de Soluções Inteligentes. This policy clearly explains how your data is handled on your device.',
+        'Privacy is a core foundation of RobVox, developed by RWSB Ecossistema de Soluções Inteligentes. This policy clearly explains how your files, study captures, and account data are handled.',
       sections: [
         {
-          heading: '1. Local Encrypted Vault & Volatile Camera Reading',
+          heading: '1. 100% Offline-First PDF & TTS Processing on Your Device',
           paragraphs: [
-            'All imported PDFs, highlights, notes, reading preferences, and consent records remain stored locally inside RobVox’s private encrypted vault on your device.',
-            'RobVox does not collect, sell, or upload your personal PDF documents to external servers.',
-            'Photos, transcriptions, and translations created during Instant Camera Reading are processed strictly in temporary memory (RAM) on your device and immediately discarded after use with zero storage persistence.',
+            'All PDF parsing, layout reconstruction, 3D/fluid reading, and text-to-speech (TTS) narration run offline-first directly on your device.',
+            'Your imported PDFs, covers, custom folders, highlights, notes, and reading progress stay locally on your device. RobVox does not collect personal libraries, sell data, or upload your PDF documents to third-party servers.',
           ],
         },
         {
-          heading: '2. Manual File Selection & On-Demand Camera Only',
+          heading: '2. Camera & "Capturas" Tab with Isolated Local Storage',
           paragraphs: [
-            'RobVox never scans or accesses your personal device folders. It reads only the PDF files you manually choose to import.',
-            'Camera access is never requested during installation; it is requested only on first use of quick photo reading and turned off immediately after capture.',
-            'Deleting a PDF from your Shelf permanently removes the file along with its linked highlights, notes, and reading progress.',
+            'Camera access is requested only when you explicitly capture study material (whiteboards, slides, or notes). Instant camera reading processes extracted text in temporary device memory (RAM).',
+            'Images saved in the "Capturas" tab are stored strictly locally on your device in an isolated area separate from your PDFs and are never uploaded automatically to the cloud.',
           ],
         },
         {
-          heading: '3. Device Language & Optional Online Features',
+          heading: '3. Sign-In & License Verification via Supabase',
           paragraphs: [
-            'Device language detection runs strictly locally to display the interface in your preferred language.',
-            'Optional network actions — such as downloading offline voice packs or enabling quick online translation (off by default) — occur only when explicitly triggered by you.',
+            'On the Free plan, you can use RobVox locally without creating an account. When you sign in to activate or recognize your Perpetual License (Basic or Plus), account authentication and license status verification use Supabase.',
+            'This allows a Perpetual License purchased on Web or Google Play Store to unlock your plan across your authorized devices without ever storing your PDFs or study photos in the database.',
           ],
         },
         {
-          heading: '4. Optional Registration, Serial Number & Web / Play Store Sync',
+          heading: '4. Local Control & Account Deletion',
           paragraphs: [
-            'On the Free plan, you can use RobVox with zero registration. The app generates a local technical Serial Number (RVX-XXXX-XXXX) strictly for support assistance and optional device-bound Beta Tester access.',
-            'Name and Email are only requested if you activate Basic, Plus, or Beta Tester access, and are used strictly for account identification, support, and recognizing your Perpetual License (one-time payment) across Web and the official Google Play Store app.',
-            'Your PDFs, highlights, and notes never leave your device’s encrypted local vault. When transitioning from the browser version to the official Play Store app, only your license status can be synced via email — local PDF files remain private on your device and are never uploaded or auto-migrated.',
-          ],
-        },
-        {
-          heading: '5. Your Control & Optional Support Reports',
-          paragraphs: [
-            'You retain full control over your local data and may review permissions, edit your profile details, clear caches, or delete files and notes anytime.',
-            'If you voluntarily use "Report a problem", only non-sensitive technical diagnostics (app version, Serial Number, active plan, language, connectivity, and voice engine) and an optional temporary screenshot are prepared — never your PDFs, document text, notes, or passwords.',
+            'You retain full control over your local data and may delete PDFs, folders, captures, and preferences directly on your device at any time.',
+            'To permanently delete your Supabase login account and associated account records, use the "Request account deletion" option below via our official support email.',
           ],
         },
       ],

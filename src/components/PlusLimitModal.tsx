@@ -35,6 +35,12 @@ import {
   shouldAllowExternalWebCheckout,
   type DistributionChannel,
 } from '../config/distributionConfig';
+import { getSupabaseClient } from '../services/supabaseClient';
+import {
+  startLicensePurchase,
+  type LicensePurchaseResult,
+  type PurchaseTier,
+} from '../services/licenseCheckout';
 import { DEVELOPER_IDENTITY } from '../utils/appAuthorship';
 import type { TranslationDictionary } from '../utils/i18n';
 
@@ -84,6 +90,30 @@ export function PlusLimitModal({
     type: 'success' | 'error';
     message: string;
   } | null>(null);
+  const [purchasingTier, setPurchasingTier] = useState<PurchaseTier | null>(null);
+  const [purchaseNotice, setPurchaseNotice] = useState<LicensePurchaseResult | null>(null);
+
+  const handleStartPurchase = async (tier: PurchaseTier) => {
+    if (purchasingTier) return;
+    setPurchasingTier(tier);
+    setPurchaseNotice(null);
+    try {
+      let currentUserId: string | null = null;
+      try {
+        const { data } = await getSupabaseClient().auth.getSession();
+        currentUserId = data.session?.user?.id ?? null;
+      } catch {
+        currentUserId = null;
+      }
+      const result = await startLicensePurchase(tier, {
+        userId: currentUserId,
+        channel: distributionChannel,
+      });
+      setPurchaseNotice(result);
+    } finally {
+      setPurchasingTier(null);
+    }
+  };
 
   const handleSubmitCode = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -197,9 +227,27 @@ export function PlusLimitModal({
               </span>
             </div>
             <p className="text-xs text-[#E2E8F0] leading-relaxed">{basicUpgradeOffer.summary}</p>
-            <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-[#38BDF8]">
-              <ArrowUpRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span>{basicUpgradeOffer.devicesTransitionLabel}</span>
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <div className="flex items-center gap-2 text-[11px] font-semibold text-[#38BDF8]">
+                <ArrowUpRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>{basicUpgradeOffer.devicesTransitionLabel}</span>
+              </div>
+              <button
+                type="button"
+                disabled={purchasingTier !== null}
+                onClick={() => void handleStartPurchase('upgrade_plus')}
+                data-testid="plan-checkout-upgrade-btn"
+                className="min-h-[40px] px-4 rounded-xl rv-brand-cta text-xs font-semibold inline-flex items-center gap-1.5 active:scale-95 transition-transform cursor-pointer disabled:opacity-60"
+              >
+                <Crown className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>
+                  {purchasingTier === 'upgrade_plus'
+                    ? 'Processando...'
+                    : distributionChannel === 'play_store'
+                      ? 'Upgrade via Google Play'
+                      : `Fazer upgrade por ${basicUpgradeOffer.priceLabel}`}
+                </span>
+              </button>
             </div>
           </section>
         )}
@@ -320,6 +368,22 @@ export function PlusLimitModal({
                 ))}
               </ul>
             </div>
+
+            {activePlan === 'free' && (
+              <button
+                type="button"
+                disabled={purchasingTier !== null}
+                onClick={() => void handleStartPurchase('basic')}
+                data-testid="plan-checkout-basic-btn"
+                className="w-full min-h-[42px] px-3 rounded-xl bg-rv-elevated border border-rv-accent/55 text-xs font-semibold text-rv-text hover:bg-rv-accent-soft/60 active:scale-[0.98] transition-all cursor-pointer disabled:opacity-60"
+              >
+                {purchasingTier === 'basic'
+                  ? 'Processando...'
+                  : distributionChannel === 'play_store'
+                    ? 'Adquirir Basic • Google Play'
+                    : `Adquirir Basic (${basicPlan.priceLabel})`}
+              </button>
+            )}
           </div>
 
           {/* 3. Plus — R$ 119,90 pagamento único (3 dispositivos) */}
@@ -389,8 +453,57 @@ export function PlusLimitModal({
                 ))}
               </ul>
             </div>
+
+            {activePlan !== 'plus' && (
+              <button
+                type="button"
+                disabled={purchasingTier !== null}
+                onClick={() => void handleStartPurchase(basicUpgradeOffer ? 'upgrade_plus' : 'plus')}
+                data-testid="plan-checkout-plus-btn"
+                className="w-full min-h-[42px] px-3 rounded-xl rv-brand-cta text-xs font-semibold active:scale-[0.98] transition-transform cursor-pointer disabled:opacity-60"
+              >
+                {purchasingTier === 'plus' || purchasingTier === 'upgrade_plus'
+                  ? 'Processando...'
+                  : distributionChannel === 'play_store'
+                    ? basicUpgradeOffer
+                      ? 'Upgrade Plus • Google Play'
+                      : 'Adquirir Plus • Google Play'
+                    : basicUpgradeOffer
+                      ? `Upgrade para Plus (${basicUpgradeOffer.priceLabel})`
+                      : `Adquirir Plus (${plusPlan.priceLabel})`}
+              </button>
+            )}
           </div>
         </div>
+
+        {/* Discreet Channel-Aware Checkout Feedback (Google Play notice or Web status) */}
+        {purchaseNotice && (
+          <div
+            role="status"
+            data-testid="plan-checkout-status-notice"
+            data-provider={purchaseNotice.provider}
+            data-status={purchaseNotice.status}
+            className={`rounded-2xl border p-3.5 text-xs leading-relaxed flex flex-wrap items-center justify-between gap-2 ${
+              purchaseNotice.ok
+                ? 'bg-rv-accent-soft/75 border-rv-accent/50 text-rv-text'
+                : 'bg-rv-surface border-rv-border text-rv-text'
+            }`}
+          >
+            <p className="font-medium">{purchaseNotice.message}</p>
+            {purchaseNotice.status === 'auth_required' && onOpenSubscriberLogin && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenSubscriberLogin();
+                }}
+                className="min-h-[34px] px-3 rounded-xl bg-rv-accent text-rv-accent-contrast text-xs font-semibold cursor-pointer shrink-0"
+              >
+                Entrar na conta
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Web-Only Continuity Card: Clean Desktop Web info on computers; Play Store transition on mobile Web */}
         {allowExternalWebFlows && !isDesktopDevice && (

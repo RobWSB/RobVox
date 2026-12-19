@@ -14,7 +14,9 @@
  *    so Android Chrome recommends installing the Play Store app instead of creating duplicate PWA icons.
  */
 
-export type DistributionChannel = 'web' | 'play_store';
+import { getPlatformChannel, type PlatformChannel } from './platform';
+
+export type DistributionChannel = PlatformChannel;
 
 export interface DistributionConfig {
   readonly androidPackageId: string;
@@ -38,6 +40,7 @@ export const DISTRIBUTION_CONFIG: DistributionConfig = Object.freeze({
 
 export interface ChannelDetectionInput {
   ownerSimulatedChannel?: DistributionChannel | null;
+  envChannel?: string | null;
   hasCapacitorNative?: boolean;
   referrer?: string;
   userAgent?: string;
@@ -45,37 +48,17 @@ export interface ChannelDetectionInput {
 
 /**
  * Resolves the active distribution channel (`'web'` | `'play_store'`).
- * - Owner simulation takes precedence for safe local testing.
- * - Detects Capacitor/Android wrapper or `android-app://com.robvox.app` Trusted Web Activity / Play container.
- * - Defaults cleanly to `'web'` in browsers and PWAs.
+ * Delegates to centralized `getPlatformChannel()` supporting Owner override,
+ * `VITE_APP_CHANNEL`, Capacitor/Android native detection, and `'web'` default.
  */
 export function resolveDistributionChannel(input?: ChannelDetectionInput): DistributionChannel {
-  if (input?.ownerSimulatedChannel === 'web' || input?.ownerSimulatedChannel === 'play_store') {
-    return input.ownerSimulatedChannel;
-  }
-
-  if (typeof input?.hasCapacitorNative === 'boolean') {
-    if (input.hasCapacitorNative) return 'play_store';
-  } else if (typeof window !== 'undefined') {
-    const cap = (window as Window & {
-      Capacitor?: { isNativePlatform?: () => boolean; getPlatform?: () => string };
-    }).Capacitor;
-    if (cap?.isNativePlatform?.() || cap?.getPlatform?.() === 'android') {
-      return 'play_store';
-    }
-  }
-
-  const ref =
-    typeof input?.referrer === 'string'
-      ? input.referrer
-      : typeof document !== 'undefined'
-        ? document.referrer
-        : '';
-  if (ref.includes(`android-app://${DISTRIBUTION_CONFIG.androidPackageId}`)) {
-    return 'play_store';
-  }
-
-  return 'web';
+  return getPlatformChannel({
+    overrideChannel: input?.ownerSimulatedChannel ?? null,
+    ...(input && 'envChannel' in input ? { envChannel: input.envChannel } : {}),
+    hasCapacitorNative: input?.hasCapacitorNative,
+    referrer: input?.referrer,
+    androidPackageId: DISTRIBUTION_CONFIG.androidPackageId,
+  });
 }
 
 /**
