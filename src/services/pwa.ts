@@ -3,6 +3,7 @@ import {
   type AppUpdateCheckStatus,
   type ManualUpdateBannerState,
 } from '../utils/appEdition';
+import { isCapacitorNativeEnvironment } from '../utils/apiConfig';
 
 const SHARE_CACHE = 'robvox-share-target-v1';
 
@@ -207,7 +208,11 @@ export async function checkForAppUpdate(): Promise<
  * Updates NEVER auto-activate; they wait for user consent via AppUpdateBanner.
  */
 export async function registerRobVoxServiceWorker(): Promise<ServiceWorkerRegistration | null> {
-  if (typeof window === 'undefined' || !('serviceWorker' in navigator)) {
+  if (
+    typeof window === 'undefined' ||
+    !('serviceWorker' in navigator) ||
+    isCapacitorNativeEnvironment()
+  ) {
     return null;
   }
 

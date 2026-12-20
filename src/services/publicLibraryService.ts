@@ -25,6 +25,7 @@ import {
   hasMoreLibraryPages,
   type PublicLibraryPaginationCursor,
 } from '../utils/publicLibraryPagination';
+import { buildLibraryProxyUrl } from '../utils/apiConfig';
 import type {
   CatalogBookItem,
   DownloadedPublicBook,
@@ -93,7 +94,7 @@ export const MEC_PUBLIC_CATALOG: CatalogBookItem[] = (
 }));
 
 function buildProxyUrl(targetUrl: string): string {
-  return `/api/library-proxy?url=${encodeURIComponent(targetUrl)}`;
+  return buildLibraryProxyUrl(targetUrl);
 }
 
 function getHostnameSafe(rawUrl: string): string | null {

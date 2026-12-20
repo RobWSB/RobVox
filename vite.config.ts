@@ -32,6 +32,7 @@ export default defineConfig(() => {
   const publicOnnxDir = path.resolve(__dirname, 'public/onnx');
 
   return {
+    base: './',
     plugins: [
       react(),
       tailwindcss(),
@@ -90,6 +91,8 @@ export default defineConfig(() => {
       },
     ],
     build: {
+      outDir: 'dist',
+      assetsDir: 'assets',
       sourcemap: false,
     },
     worker: {
