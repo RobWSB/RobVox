@@ -56,6 +56,11 @@ import {
   getAppUpdateSnapshot,
   subscribeAppUpdate,
 } from '../services/pwa';
+import {
+  checkRobVoxGitHubApkUpdate,
+  type GitHubApkUpdateResult,
+} from '../services/githubReleaseUpdater';
+import { isCapacitorNativeEnvironment } from '../utils/apiConfig';
 import { OFFLINE_TRANSLATION_CATALOG } from '../services/translationPackManager';
 import { APP_AUTHORSHIP } from '../utils/appAuthorship';
 import { recordSecretTapTimestamp } from '../services/ownerAuth';
@@ -188,6 +193,8 @@ export function SettingsModal({
     getAppUpdateSnapshot()
   );
   const [updateCheckStatus, setUpdateCheckStatus] = useState<AppUpdateCheckStatus>('idle');
+  const [githubApkUpdate, setGithubApkUpdate] = useState<GitHubApkUpdateResult | null>(null);
+  const [githubUpdateError, setGithubUpdateError] = useState<string | null>(null);
 
   const backupInputRef = useRef<HTMLInputElement | null>(null);
   const secretTapTimestampsRef = useRef<number[]>([]);
@@ -290,6 +297,30 @@ export function SettingsModal({
 
   const handleCheckUpdates = async () => {
     setUpdateCheckStatus('checking');
+    setGithubUpdateError(null);
+
+    if (isCapacitorNativeEnvironment()) {
+      try {
+        const release = await checkRobVoxGitHubApkUpdate({ currentVersion: APP_VERSION });
+        if (release.hasUpdate) {
+          setGithubApkUpdate(release);
+          setUpdateCheckStatus('update-available');
+        } else {
+          setGithubApkUpdate(null);
+          setUpdateCheckStatus('up-to-date');
+        }
+      } catch (err) {
+        setGithubApkUpdate(null);
+        setGithubUpdateError(
+          err instanceof Error && err.message
+            ? err.message
+            : 'Não foi possível verificar atualizações no GitHub agora.'
+        );
+        setUpdateCheckStatus('unavailable');
+      }
+      return;
+    }
+
     const result = await checkForAppUpdate();
     setUpdateCheckStatus(result);
   };
@@ -680,41 +711,67 @@ export function SettingsModal({
               )}
 
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="min-w-0 flex-1 space-y-0.5">
+                <div className="min-w-0 flex-1 space-y-1">
                   <p
                     data-testid="settings-update-status-text"
                     className="text-xs text-rv-muted leading-snug"
                   >
-                    {updateBannerState.updateAvailable || updateCheckStatus === 'update-available'
-                      ? t('editionUpdateReadyMsg')
-                      : updateCheckStatus === 'up-to-date'
-                        ? t('editionUpToDateMsg')
-                        : updateCheckStatus === 'unavailable'
-                          ? t('editionUpdateOfflineMsg')
-                          : t('updateBannerSubtitle')}
+                    {githubApkUpdate?.hasUpdate
+                      ? `Nova versão ${githubApkUpdate.latestVersion} disponível para Android.`
+                      : githubUpdateError
+                        ? githubUpdateError
+                        : updateBannerState.updateAvailable || updateCheckStatus === 'update-available'
+                          ? t('editionUpdateReadyMsg')
+                          : updateCheckStatus === 'up-to-date'
+                            ? t('editionUpToDateMsg')
+                            : updateCheckStatus === 'unavailable'
+                              ? t('editionUpdateOfflineMsg')
+                              : t('updateBannerSubtitle')}
                   </p>
+                  {githubApkUpdate?.hasUpdate && githubApkUpdate.releaseNotes && (
+                    <p
+                      data-testid="settings-github-release-notes"
+                      className="text-[11px] text-rv-muted/90 leading-relaxed line-clamp-3 whitespace-pre-line"
+                    >
+                      {githubApkUpdate.releaseNotes}
+                    </p>
+                  )}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  {(updateBannerState.updateAvailable ||
-                    updateCheckStatus === 'update-available') && (
-                    <button
-                      type="button"
-                      disabled={updateBannerState.applying}
-                      onClick={applyPendingAppUpdate}
-                      data-testid="settings-apply-update-btn"
-                      className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-xl rv-brand-cta text-xs font-semibold active:scale-95 transition-transform cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                  {githubApkUpdate?.hasUpdate ? (
+                    <a
+                      href={githubApkUpdate.downloadUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      download={githubApkUpdate.assetName}
+                      data-testid="settings-download-apk-btn"
+                      className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-xl rv-brand-cta text-xs font-semibold active:scale-95 transition-transform cursor-pointer whitespace-nowrap"
                     >
-                      <RefreshCw
-                        className={`w-3.5 h-3.5 ${updateBannerState.applying ? 'animate-spin' : ''}`}
-                        aria-hidden="true"
-                      />
-                      <span>
-                        {updateBannerState.applying
-                          ? t('updateApplyingBtn')
-                          : t('updateApplyNowBtn')}
-                      </span>
-                    </button>
+                      <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>Baixar APK ({githubApkUpdate.latestVersion})</span>
+                    </a>
+                  ) : (
+                    (updateBannerState.updateAvailable ||
+                      updateCheckStatus === 'update-available') && (
+                      <button
+                        type="button"
+                        disabled={updateBannerState.applying}
+                        onClick={applyPendingAppUpdate}
+                        data-testid="settings-apply-update-btn"
+                        className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-xl rv-brand-cta text-xs font-semibold active:scale-95 transition-transform cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                      >
+                        <RefreshCw
+                          className={`w-3.5 h-3.5 ${updateBannerState.applying ? 'animate-spin' : ''}`}
+                          aria-hidden="true"
+                        />
+                        <span>
+                          {updateBannerState.applying
+                            ? t('updateApplyingBtn')
+                            : t('updateApplyNowBtn')}
+                        </span>
+                      </button>
+                    )
                   )}
 
                   <button
