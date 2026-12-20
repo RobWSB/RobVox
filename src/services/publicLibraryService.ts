@@ -19,6 +19,12 @@ import {
   sanitizeHttpsCoverUrl,
   sanitizeHttpsExternalUrl,
 } from '../utils/publicBookTextCleaner';
+import {
+  createEmptyPaginationCursor,
+  dedupeCatalogBooks,
+  hasMoreLibraryPages,
+  type PublicLibraryPaginationCursor,
+} from '../utils/publicLibraryPagination';
 import type {
   CatalogBookItem,
   DownloadedPublicBook,
@@ -186,12 +192,15 @@ interface GutendexBook {
   id: number;
   title?: string;
   authors?: Array<{ name?: string; birth_year?: number | null; death_year?: number | null }>;
+  languages?: string[];
   subjects?: string[];
   bookshelves?: string[];
   formats?: Record<string, string>;
 }
 
 interface GutendexResponse {
+  count?: number;
+  next?: string | null;
   results?: GutendexBook[];
 }
 
@@ -237,28 +246,16 @@ function pickGutenbergFormats(formats?: Record<string, string>): {
   return { textUrl, htmlUrl, coverUrl };
 }
 
-export async function searchGutendex(
-  query: string,
-  signal?: AbortSignal,
-  timeoutMs = GUTENDEX_SEARCH_TIMEOUT_MS
-): Promise<CatalogBookItem[]> {
-  const params = new URLSearchParams({ languages: 'pt' });
-  const trimmed = query.trim();
-  if (trimmed) {
-    params.set('search', trimmed);
-  }
-
-  const url = `https://gutendex.com/books/?${params.toString()}`;
-  const res = await fetchWithCorsProxyFallback(url, {
-    signal,
-    timeoutMs,
-    accept: 'application/json',
+function mapGutendexRows(rows: GutendexBook[], maxItems: number): CatalogBookItem[] {
+  // Prioritize Portuguese editions first when multilingual results arrive
+  const sorted = [...rows].sort((a, b) => {
+    const aPt = a.languages?.includes('pt') ? 0 : 1;
+    const bPt = b.languages?.includes('pt') ? 0 : 1;
+    return aPt - bPt;
   });
-  const data = (await res.json()) as GutendexResponse;
-  const rows = Array.isArray(data?.results) ? data.results : [];
 
-  return rows
-    .slice(0, 16)
+  return sorted
+    .slice(0, maxItems)
     .map((book): CatalogBookItem | null => {
       const title = (book.title ?? '').trim();
       if (!title) return null;
@@ -270,6 +267,7 @@ export async function searchGutendex(
         book.bookshelves?.[0]?.replace(/^Browsing:\s*/i, '') ??
         book.subjects?.[0] ??
         'Domínio Público';
+      const isPt = book.languages?.includes('pt');
 
       return {
         id: `gutenberg-${book.id}`,
@@ -280,13 +278,86 @@ export async function searchGutendex(
         source: 'Gutenberg',
         format: textUrl ? 'txt' : 'html',
         coverUrl,
-        summary: `Edição aberta em português disponível em domínio público${subject ? ` (${subject})` : ''}.`,
+        summary: `Edição aberta${isPt ? ' em português' : ''} disponível em domínio público${subject ? ` (${subject})` : ''}.`,
         textUrl,
         htmlUrl,
         externalId: String(book.id),
       };
     })
     .filter((item): item is CatalogBookItem => item !== null);
+}
+
+export async function searchGutendexPage(
+  query: string,
+  options?: {
+    signal?: AbortSignal;
+    timeoutMs?: number;
+    nextUrl?: string | null;
+    maxItems?: number;
+    allowBroadLanguageFallback?: boolean;
+  }
+): Promise<{ items: CatalogBookItem[]; nextUrl: string | null }> {
+  const timeoutMs = options?.timeoutMs ?? GUTENDEX_SEARCH_TIMEOUT_MS;
+  const maxItems = options?.maxItems ?? 24;
+  const trimmed = query.trim();
+
+  let requestUrl = options?.nextUrl ? options.nextUrl.replace(/^http:\/\//i, 'https://') : '';
+  if (!requestUrl) {
+    const params = new URLSearchParams({ languages: 'pt' });
+    if (trimmed) {
+      params.set('search', trimmed);
+    }
+    requestUrl = `https://gutendex.com/books/?${params.toString()}`;
+  }
+
+  const res = await fetchWithCorsProxyFallback(requestUrl, {
+    signal: options?.signal,
+    timeoutMs,
+    accept: 'application/json',
+  });
+  let data = (await res.json()) as GutendexResponse;
+  let rows = Array.isArray(data?.results) ? data.results : [];
+
+  // If user searched a specific title/author and Portuguese filter returned 0 hits,
+  // fall back to broader international search so classic works still appear.
+  if (
+    !options?.nextUrl &&
+    trimmed &&
+    rows.length === 0 &&
+    options?.allowBroadLanguageFallback !== false
+  ) {
+    const broadParams = new URLSearchParams({ search: trimmed });
+    const broadUrl = `https://gutendex.com/books/?${broadParams.toString()}`;
+    const broadRes = await fetchWithCorsProxyFallback(broadUrl, {
+      signal: options?.signal,
+      timeoutMs,
+      accept: 'application/json',
+    });
+    data = (await broadRes.json()) as GutendexResponse;
+    rows = Array.isArray(data?.results) ? data.results : [];
+  }
+
+  const items = mapGutendexRows(rows, maxItems);
+  const nextUrl =
+    typeof data?.next === 'string' && data.next.trim().length > 0
+      ? data.next.replace(/^http:\/\//i, 'https://')
+      : null;
+
+  return { items, nextUrl };
+}
+
+export async function searchGutendex(
+  query: string,
+  signal?: AbortSignal,
+  timeoutMs = GUTENDEX_SEARCH_TIMEOUT_MS
+): Promise<CatalogBookItem[]> {
+  const { items } = await searchGutendexPage(query, {
+    signal,
+    timeoutMs,
+    maxItems: 16,
+    allowBroadLanguageFallback: false,
+  });
+  return items;
 }
 
 // ---------------------------------------------------------------------------
@@ -299,7 +370,13 @@ interface WikisourceSearchItem {
 }
 
 interface WikisourceSearchResponse {
+  continue?: {
+    sroffset?: number;
+  };
   query?: {
+    searchinfo?: {
+      totalhits?: number;
+    };
     search?: WikisourceSearchItem[];
   };
 }
@@ -309,32 +386,39 @@ function buildWikisourcePageUrl(pageTitle: string): string {
   return `https://pt.wikisource.org/wiki/${encodeURIComponent(normalizedTitle)}`;
 }
 
-export async function searchWikisourcePt(
+export async function searchWikisourcePtPage(
   query: string,
-  signal?: AbortSignal
-): Promise<CatalogBookItem[]> {
+  options?: {
+    signal?: AbortSignal;
+    offset?: number;
+    limit?: number;
+  }
+): Promise<{ items: CatalogBookItem[]; nextOffset: number | null }> {
   const effectiveQuery = query.trim() || 'Machado de Assis conto romance';
+  const offset = Math.max(0, options?.offset ?? 0);
+  const limit = Math.min(30, Math.max(8, options?.limit ?? 20));
+
   const params = new URLSearchParams({
     origin: '*',
     format: 'json',
     action: 'query',
     list: 'search',
     srnamespace: '0',
-    srlimit: '12',
+    srlimit: String(limit),
+    sroffset: String(offset),
     srsearch: effectiveQuery,
   });
 
   const url = `https://pt.wikisource.org/w/api.php?${params.toString()}`;
   const res = await fetchWithCorsProxyFallback(url, {
-    signal,
+    signal: options?.signal,
     accept: 'application/json',
   });
   const data = (await res.json()) as WikisourceSearchResponse;
   const rows = Array.isArray(data?.query?.search) ? data.query.search : [];
 
-  return rows
+  const items = rows
     .filter((row) => row.title && !row.title.includes(':'))
-    .slice(0, 12)
     .map((row): CatalogBookItem => {
       const cleanSnippet = (row.snippet ?? '')
         .replace(/<[^>]+>/g, '')
@@ -360,6 +444,21 @@ export async function searchWikisourcePt(
         licenseNote: 'Texto disponibilizado sob licença aberta Creative Commons (CC BY-SA).',
       };
     });
+
+  const nextOffset =
+    typeof data?.continue?.sroffset === 'number' && data.continue.sroffset > offset
+      ? data.continue.sroffset
+      : null;
+
+  return { items, nextOffset };
+}
+
+export async function searchWikisourcePt(
+  query: string,
+  signal?: AbortSignal
+): Promise<CatalogBookItem[]> {
+  const { items } = await searchWikisourcePtPage(query, { signal, offset: 0, limit: 12 });
+  return items;
 }
 
 // ---------------------------------------------------------------------------
@@ -378,6 +477,8 @@ interface OpenLibraryDoc {
 }
 
 interface OpenLibrarySearchResponse {
+  numFound?: number;
+  start?: number;
   docs?: OpenLibraryDoc[];
 }
 
@@ -385,36 +486,19 @@ function isOpenLibraryPublicDomainOrOpenAccess(doc: OpenLibraryDoc): boolean {
   // Strictly accept only works flagged as public / open-access full text,
   // excluding restricted lending ("borrowable", "printdisabled", "no_ebook").
   if (doc.ebook_access === 'public') return true;
-  if (doc.public_scan_b === true && doc.ebook_access !== 'borrowable' && doc.ebook_access !== 'printdisabled') {
+  if (
+    doc.public_scan_b === true &&
+    doc.ebook_access !== 'borrowable' &&
+    doc.ebook_access !== 'printdisabled'
+  ) {
     return true;
   }
   return false;
 }
 
-export async function searchOpenLibrary(
-  query: string,
-  signal?: AbortSignal
-): Promise<CatalogBookItem[]> {
-  const baseQuery = query.trim() || 'literatura brasileira classica';
-  const params = new URLSearchParams({
-    q: `${baseQuery} ebook_access:public`,
-    language: 'por',
-    limit: '18',
-    fields:
-      'key,title,author_name,first_publish_year,cover_i,subject,ebook_access,public_scan_b,has_fulltext',
-  });
-
-  const url = `https://openlibrary.org/search.json?${params.toString()}`;
-  const res = await fetchWithCorsProxyFallback(url, {
-    signal,
-    accept: 'application/json',
-  });
-  const data = (await res.json()) as OpenLibrarySearchResponse;
-  const docs = Array.isArray(data?.docs) ? data.docs : [];
-
+function mapOpenLibraryDocs(docs: OpenLibraryDoc[]): CatalogBookItem[] {
   return docs
     .filter((doc) => Boolean(doc.title && doc.key) && isOpenLibraryPublicDomainOrOpenAccess(doc))
-    .slice(0, 12)
     .map((doc): CatalogBookItem => {
       const coverUrl = doc.cover_i
         ? sanitizeHttpsCoverUrl(`https://covers.openlibrary.org/b/id/${doc.cover_i}-M.jpg`)
@@ -438,78 +522,210 @@ export async function searchOpenLibrary(
     });
 }
 
+export async function searchOpenLibraryPage(
+  query: string,
+  options?: {
+    signal?: AbortSignal;
+    page?: number;
+    limit?: number;
+  }
+): Promise<{ items: CatalogBookItem[]; nextPage: number | null }> {
+  const trimmed = query.trim();
+  const baseQuery = trimmed || 'literatura brasileira classica';
+  const page = Math.max(1, options?.page ?? 1);
+  const limit = Math.min(30, Math.max(10, options?.limit ?? 24));
+
+  const buildUrl = (restrictPortuguese: boolean) => {
+    const params = new URLSearchParams({
+      q: `${baseQuery} ebook_access:public`,
+      page: String(page),
+      limit: String(limit),
+      fields:
+        'key,title,author_name,first_publish_year,cover_i,subject,ebook_access,public_scan_b,has_fulltext',
+    });
+    if (restrictPortuguese) {
+      params.set('language', 'por');
+    }
+    return `https://openlibrary.org/search.json?${params.toString()}`;
+  };
+
+  const res = await fetchWithCorsProxyFallback(buildUrl(true), {
+    signal: options?.signal,
+    accept: 'application/json',
+  });
+  let data = (await res.json()) as OpenLibrarySearchResponse;
+  let docs = Array.isArray(data?.docs) ? data.docs : [];
+  let items = mapOpenLibraryDocs(docs);
+
+  // If user searched a specific international title/author and Portuguese filter had 0 public hits on page 1,
+  // try broad public-domain search while still strictly filtering to ebook_access:public.
+  if (trimmed && page === 1 && items.length === 0) {
+    const broadRes = await fetchWithCorsProxyFallback(buildUrl(false), {
+      signal: options?.signal,
+      accept: 'application/json',
+    });
+    data = (await broadRes.json()) as OpenLibrarySearchResponse;
+    docs = Array.isArray(data?.docs) ? data.docs : [];
+    items = mapOpenLibraryDocs(docs);
+  }
+
+  const numFound = typeof data?.numFound === 'number' ? data.numFound : 0;
+  const start = typeof data?.start === 'number' ? data.start : (page - 1) * limit;
+  const nextPage = start + docs.length < numFound && docs.length > 0 && page < 25 ? page + 1 : null;
+
+  return { items, nextPage };
+}
+
+export async function searchOpenLibrary(
+  query: string,
+  signal?: AbortSignal
+): Promise<CatalogBookItem[]> {
+  const { items } = await searchOpenLibraryPage(query, { signal, page: 1, limit: 18 });
+  return items;
+}
+
 // ---------------------------------------------------------------------------
-// Unified Multi-Source Search
+// Unified Multi-Source Live Search + Pagination (Promise.allSettled)
 // ---------------------------------------------------------------------------
 export interface PublicLibrarySearchResult {
   items: CatalogBookItem[];
   sourceErrors: Partial<Record<PublicBookSource, string>>;
+  nextCursor: PublicLibraryPaginationCursor;
+  hasMore: boolean;
 }
 
 export async function searchPublicLibrary(
   query: string,
   filter: PublicLibraryFilter,
-  signal?: AbortSignal
+  options?: {
+    signal?: AbortSignal;
+    cursor?: PublicLibraryPaginationCursor | null;
+  }
 ): Promise<PublicLibrarySearchResult> {
+  const signal = options?.signal;
+  const cursor = options?.cursor ?? null;
+  const isLoadMore = cursor !== null;
   const sourceErrors: Partial<Record<PublicBookSource, string>> = {};
+  const nextCursor: PublicLibraryPaginationCursor = createEmptyPaginationCursor();
 
   if (filter === 'MEC') {
-    return { items: searchMecCatalog(query), sourceErrors };
+    return {
+      items: isLoadMore ? [] : searchMecCatalog(query),
+      sourceErrors,
+      nextCursor,
+      hasMore: false,
+    };
   }
 
-  const tasks: Array<Promise<{ source: PublicBookSource; items: CatalogBookItem[] }>> = [];
+  const isUnified = filter === 'Todas';
+  const batchPerSource = isUnified ? 12 : 24;
 
-  if (filter === 'Todas') {
-    tasks.push(Promise.resolve({ source: 'MEC', items: searchMecCatalog(query) }));
+  type SourceTaskResult = {
+    source: PublicBookSource;
+    items: CatalogBookItem[];
+    gutenbergNextUrl?: string | null;
+    wikisourceOffset?: number | null;
+    openLibraryPage?: number | null;
+  };
+
+  const taskMeta: PublicBookSource[] = [];
+  const taskPromises: Array<Promise<SourceTaskResult>> = [];
+
+  if (isUnified && !isLoadMore) {
+    taskMeta.push('MEC');
+    taskPromises.push(Promise.resolve({ source: 'MEC', items: searchMecCatalog(query) }));
   }
 
-  if (filter === 'Todas' || filter === 'Gutenberg') {
-    tasks.push(
-      searchGutendex(query, signal)
-        .then((items) => ({ source: 'Gutenberg' as const, items }))
-        .catch(() => {
-          sourceErrors.Gutenberg = 'Não foi possível consultar o Acervo Internacional agora.';
-          return { source: 'Gutenberg' as const, items: [] };
-        })
+  const shouldQueryGutenberg =
+    (isUnified || filter === 'Gutenberg') &&
+    (!isLoadMore || Boolean(cursor?.gutenbergNextUrl));
+  if (shouldQueryGutenberg) {
+    taskMeta.push('Gutenberg');
+    taskPromises.push(
+      searchGutendexPage(query, {
+        signal,
+        nextUrl: isLoadMore ? cursor?.gutenbergNextUrl : null,
+        maxItems: batchPerSource,
+        allowBroadLanguageFallback: true,
+      }).then((res) => ({
+        source: 'Gutenberg' as const,
+        items: res.items,
+        gutenbergNextUrl: res.nextUrl,
+      }))
     );
   }
 
-  if (filter === 'Todas' || filter === 'Wikisource') {
-    tasks.push(
-      searchWikisourcePt(query, signal)
-        .then((items) => ({ source: 'Wikisource' as const, items }))
-        .catch(() => {
-          sourceErrors.Wikisource = 'Não foi possível consultar o Acervo Colaborativo agora.';
-          return { source: 'Wikisource' as const, items: [] };
-        })
+  const shouldQueryWikisource =
+    (isUnified || filter === 'Wikisource') &&
+    (!isLoadMore || (cursor?.wikisourceOffset !== null && cursor?.wikisourceOffset !== undefined));
+  if (shouldQueryWikisource) {
+    taskMeta.push('Wikisource');
+    taskPromises.push(
+      searchWikisourcePtPage(query, {
+        signal,
+        offset: isLoadMore ? (cursor?.wikisourceOffset ?? 0) : 0,
+        limit: batchPerSource,
+      }).then((res) => ({
+        source: 'Wikisource' as const,
+        items: res.items,
+        wikisourceOffset: res.nextOffset,
+      }))
     );
   }
 
-  if (filter === 'Todas' || filter === 'Open Library') {
-    tasks.push(
-      searchOpenLibrary(query, signal)
-        .then((items) => ({ source: 'Open Library' as const, items }))
-        .catch(() => {
-          sourceErrors['Open Library'] = 'Não foi possível consultar o Catálogo Aberto agora.';
-          return { source: 'Open Library' as const, items: [] };
-        })
+  const shouldQueryOpenLibrary =
+    (isUnified || filter === 'Open Library') &&
+    (!isLoadMore || (cursor?.openLibraryPage !== null && cursor?.openLibraryPage !== undefined));
+  if (shouldQueryOpenLibrary) {
+    taskMeta.push('Open Library');
+    taskPromises.push(
+      searchOpenLibraryPage(query, {
+        signal,
+        page: isLoadMore ? (cursor?.openLibraryPage ?? 1) : 1,
+        limit: batchPerSource,
+      }).then((res) => ({
+        source: 'Open Library' as const,
+        items: res.items,
+        openLibraryPage: res.nextPage,
+      }))
     );
   }
 
-  const settled = await Promise.all(tasks);
-  const combined: CatalogBookItem[] = [];
-  const seenKeys = new Set<string>();
+  const settled = await Promise.allSettled(taskPromises);
+  const rawCombined: CatalogBookItem[] = [];
 
-  for (const group of settled) {
-    for (const item of group.items) {
-      const dedupeKey = `${item.source}:${normalizeSearchText(item.title)}:${normalizeSearchText(item.author)}`;
-      if (seenKeys.has(dedupeKey)) continue;
-      seenKeys.add(dedupeKey);
-      combined.push(item);
+  const friendlyErrorBySource: Record<PublicBookSource, string> = {
+    MEC: 'Não foi possível consultar os Clássicos Brasileiros agora.',
+    Gutenberg: 'Não foi possível consultar o Acervo Internacional agora.',
+    Wikisource: 'Não foi possível consultar o Acervo Colaborativo agora.',
+    'Open Library': 'Não foi possível consultar o Catálogo Aberto agora.',
+  };
+
+  settled.forEach((outcome, index) => {
+    const source = taskMeta[index];
+    if (outcome.status === 'fulfilled') {
+      const value = outcome.value;
+      rawCombined.push(...value.items);
+      if (source === 'Gutenberg') {
+        nextCursor.gutenbergNextUrl = value.gutenbergNextUrl ?? null;
+      } else if (source === 'Wikisource') {
+        nextCursor.wikisourceOffset = value.wikisourceOffset ?? null;
+      } else if (source === 'Open Library') {
+        nextCursor.openLibraryPage = value.openLibraryPage ?? null;
+      }
+    } else {
+      sourceErrors[source] = friendlyErrorBySource[source];
     }
-  }
+  });
 
-  return { items: combined, sourceErrors };
+  const items = dedupeCatalogBooks([], rawCombined);
+
+  return {
+    items,
+    sourceErrors,
+    nextCursor,
+    hasMore: hasMoreLibraryPages(nextCursor),
+  };
 }
 
 // ---------------------------------------------------------------------------

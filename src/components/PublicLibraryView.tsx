@@ -16,6 +16,7 @@ import {
   AlertCircle,
   BookMarked,
   Check,
+  ChevronDown,
   Download,
   Headphones,
   Info,
@@ -44,6 +45,11 @@ import {
   PUBLIC_FILTER_OPTIONS,
   getPublicSourceDisplayLabel,
 } from '../utils/publicLibraryLabels';
+import {
+  createEmptyPaginationCursor,
+  dedupeCatalogBooks,
+  type PublicLibraryPaginationCursor,
+} from '../utils/publicLibraryPagination';
 import { LibraryLegalModal } from './LibraryLegalModal';
 import {
   PublicBookDetailsModal,
@@ -109,7 +115,14 @@ function BookCoverArt({
   }
 
   const spineTint = getTypographicCoverAccent(source, id);
-  const authorSurname = author.trim().split(/\s+/).pop() || author;
+  const trimmedAuthor = author.trim();
+  const isGenericAuthor =
+    !trimmedAuthor ||
+    /^edi[cç][aã]o colaborativa/i.test(trimmedAuthor) ||
+    /^autor desconhecido/i.test(trimmedAuthor);
+  const authorFooterLabel = isGenericAuthor
+    ? 'Domínio Público'
+    : trimmedAuthor.split(/\s+/).pop() || trimmedAuthor;
   const collectionLabel = getPublicSourceDisplayLabel(source);
 
   return (
@@ -129,11 +142,42 @@ function BookCoverArt({
         </p>
       </div>
       <div className="pt-2 border-t border-rv-border/70">
-        <p className="text-[10px] font-medium text-rv-muted truncate">{authorSurname}</p>
+        <p className="text-[10px] font-medium text-rv-muted truncate">{authorFooterLabel}</p>
         {year && (
           <p className="text-[9px] text-rv-muted/80 tabular-nums">{year}</p>
         )}
       </div>
+    </div>
+  );
+}
+
+function CatalogSkeletonGrid() {
+  return (
+    <div
+      data-testid="public-library-skeletons"
+      aria-label="Carregando obras do acervo"
+      className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"
+    >
+      {Array.from({ length: 6 }).map((_, idx) => (
+        <div
+          key={idx}
+          className="rounded-2xl border border-rv-border bg-rv-elevated p-3.5 sm:p-4 flex gap-3.5 animate-pulse"
+        >
+          <div className="w-24 sm:w-28 aspect-[2/3] shrink-0 rounded-xl bg-rv-surface border border-rv-border/60" />
+          <div className="min-w-0 flex-1 flex flex-col justify-between gap-2.5 py-0.5">
+            <div className="space-y-2">
+              <div className="h-3 w-28 rounded-md bg-rv-surface" />
+              <div className="h-4 w-11/12 rounded-md bg-rv-surface" />
+              <div className="h-3.5 w-2/3 rounded-md bg-rv-surface" />
+              <div className="space-y-1.5 pt-1">
+                <div className="h-3 w-full rounded-md bg-rv-surface/80" />
+                <div className="h-3 w-4/5 rounded-md bg-rv-surface/80" />
+              </div>
+            </div>
+            <div className="h-11 w-full rounded-xl bg-rv-surface border border-rv-border/50" />
+          </div>
+        </div>
+      ))}
     </div>
   );
 }
@@ -152,6 +196,11 @@ export function PublicLibraryView({
   const [activeFilter, setActiveFilter] = useState<PublicLibraryFilter>('Todas');
   const [catalogItems, setCatalogItems] = useState<CatalogBookItem[]>(MEC_PUBLIC_CATALOG);
   const [loadingCatalog, setLoadingCatalog] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [paginationCursor, setPaginationCursor] = useState<PublicLibraryPaginationCursor>(
+    () => createEmptyPaginationCursor()
+  );
+  const [hasMore, setHasMore] = useState(false);
   const [sourceErrors, setSourceErrors] = useState<Partial<Record<PublicBookSource, string>>>({});
   const [downloadingIds, setDownloadingIds] = useState<Record<string, boolean>>({});
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -162,6 +211,7 @@ export function PublicLibraryView({
   );
 
   const abortRef = useRef<AbortController | null>(null);
+  const loadMoreAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     const handleOnline = () => setIsOffline(false);
@@ -174,45 +224,73 @@ export function PublicLibraryView({
     };
   }, []);
 
-  // Debounce typing for smooth remote API queries while keeping MEC instant
+  // Debounce typing (~500ms) for live remote API queries while keeping local classics instant
   useEffect(() => {
-    const delay = activeFilter === 'MEC' ? 60 : 320;
+    const trimmed = searchQuery.trim();
+    const delay = activeFilter === 'MEC' ? 120 : trimmed === '' ? 120 : 500;
     const timer = window.setTimeout(() => {
-      setDebouncedQuery(searchQuery.trim());
+      setDebouncedQuery(trimmed);
     }, delay);
     return () => window.clearTimeout(timer);
   }, [activeFilter, searchQuery]);
 
-  // Execute unified search across selected sources
+  const handleClearSearch = useCallback(() => {
+    setSearchQuery('');
+    setDebouncedQuery('');
+  }, []);
+
+  // Execute unified live search (Page 1) across selected sources
   useEffect(() => {
     if (section !== 'explore') return;
 
     abortRef.current?.abort();
+    loadMoreAbortRef.current?.abort();
+    setLoadingMore(false);
+
     const controller = new AbortController();
     abortRef.current = controller;
 
-    // MEC is 100% local & instantaneous
+    // Clássicos Brasileiros is 100% local & instantaneous
     if (activeFilter === 'MEC') {
       setLoadingCatalog(false);
       setSourceErrors({});
-      void searchPublicLibrary(debouncedQuery, 'MEC', controller.signal).then((res) => {
+      void searchPublicLibrary(debouncedQuery, 'MEC', {
+        signal: controller.signal,
+        cursor: null,
+      }).then((res) => {
         if (!controller.signal.aborted) {
           setCatalogItems(res.items);
+          setPaginationCursor(res.nextCursor);
+          setHasMore(res.hasMore);
         }
       });
-      return () => controller.abort();
+      return () => {
+        controller.abort();
+        loadMoreAbortRef.current?.abort();
+      };
     }
 
     setLoadingCatalog(true);
-    void searchPublicLibrary(debouncedQuery, activeFilter, controller.signal)
+    setCatalogItems([]);
+    setSourceErrors({});
+    setHasMore(false);
+    setPaginationCursor(createEmptyPaginationCursor());
+
+    void searchPublicLibrary(debouncedQuery, activeFilter, {
+      signal: controller.signal,
+      cursor: null,
+    })
       .then((res) => {
         if (controller.signal.aborted) return;
         setCatalogItems(res.items);
         setSourceErrors(res.sourceErrors);
+        setPaginationCursor(res.nextCursor);
+        setHasMore(res.hasMore);
       })
       .catch(() => {
         if (!controller.signal.aborted) {
           setCatalogItems(activeFilter === 'Todas' ? MEC_PUBLIC_CATALOG : []);
+          setHasMore(false);
         }
       })
       .finally(() => {
@@ -221,8 +299,43 @@ export function PublicLibraryView({
         }
       });
 
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      loadMoreAbortRef.current?.abort();
+    };
   }, [activeFilter, debouncedQuery, section]);
+
+  const handleLoadMore = useCallback(async () => {
+    if (!hasMore || loadingMore || loadingCatalog) return;
+
+    loadMoreAbortRef.current?.abort();
+    const controller = new AbortController();
+    loadMoreAbortRef.current = controller;
+    setLoadingMore(true);
+
+    try {
+      const res = await searchPublicLibrary(debouncedQuery, activeFilter, {
+        signal: controller.signal,
+        cursor: paginationCursor,
+      });
+      if (controller.signal.aborted) return;
+
+      setCatalogItems((prev) => dedupeCatalogBooks(prev, res.items));
+      setPaginationCursor(res.nextCursor);
+      setHasMore(res.hasMore);
+      if (Object.keys(res.sourceErrors).length > 0) {
+        setSourceErrors((prev) => ({ ...prev, ...res.sourceErrors }));
+      }
+    } catch {
+      if (!controller.signal.aborted) {
+        onShowToast('error', 'Não foi possível carregar mais obras agora. Tente novamente.');
+      }
+    } finally {
+      if (!controller.signal.aborted) {
+        setLoadingMore(false);
+      }
+    }
+  }, [activeFilter, debouncedQuery, hasMore, loadingCatalog, loadingMore, onShowToast, paginationCursor]);
 
   const downloadedMap = useMemo(() => {
     const map = new Map<string, DownloadedPublicBook>();
@@ -379,10 +492,17 @@ export function PublicLibraryView({
                   aria-hidden="true"
                 />
                 <input
-                  type="search"
+                  type="text"
+                  inputMode="search"
+                  enterKeyHint="search"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Buscar por título, autor ou gênero (ex.: Dom Casmurro, Machado de Assis...)"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      setDebouncedQuery(searchQuery.trim());
+                    }
+                  }}
+                  placeholder="Buscar por título, autor ou tema (ex.: Dom Casmurro, Machado de Assis...)"
                   aria-label="Buscar livros em domínio público"
                   data-testid="public-library-search-input"
                   className="w-full h-11 pl-10 pr-10 rounded-xl border border-rv-border bg-rv-surface text-sm text-rv-text placeholder:text-rv-muted/80 focus:outline-none focus:border-rv-accent transition-colors"
@@ -390,9 +510,10 @@ export function PublicLibraryView({
                 {searchQuery && (
                   <button
                     type="button"
-                    onClick={() => setSearchQuery('')}
-                    aria-label="Limpar busca"
-                    className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg flex items-center justify-center text-rv-muted hover:text-rv-text cursor-pointer"
+                    onClick={handleClearSearch}
+                    aria-label="Limpar busca e voltar à vitrine inicial"
+                    data-testid="public-library-clear-search"
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 w-9 h-9 rounded-lg flex items-center justify-center text-rv-muted hover:text-rv-text hover:bg-rv-hover transition-colors cursor-pointer"
                   >
                     <X className="w-4 h-4" aria-hidden="true" />
                   </button>
@@ -457,37 +578,77 @@ export function PublicLibraryView({
               )}
 
               {/* Results header */}
-              <div className="flex items-center justify-between gap-2 text-xs text-rv-muted">
-                <span>
-                  {loadingCatalog
-                    ? 'Consultando acervos de domínio público...'
-                    : `${catalogItems.length} ${catalogItems.length === 1 ? 'obra encontrada' : 'obras encontradas'}`}
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-rv-muted">
+                <span className="inline-flex items-center gap-2">
+                  {loadingCatalog ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin text-rv-accent shrink-0" aria-hidden="true" />
+                      <span data-testid="public-library-live-status">
+                        {debouncedQuery
+                          ? `Buscando "${debouncedQuery}" no acervo completo...`
+                          : 'Buscando no acervo completo...'}
+                      </span>
+                    </>
+                  ) : (
+                    <span data-testid="public-library-count">
+                      {catalogItems.length}{' '}
+                      {catalogItems.length === 1 ? 'obra encontrada' : 'obras encontradas'}
+                      {debouncedQuery ? ` para "${debouncedQuery}"` : ''}
+                    </span>
+                  )}
                 </span>
-                {activeFilter === 'MEC' && !debouncedQuery && (
+                {activeFilter === 'MEC' && !debouncedQuery ? (
                   <span className="tabular-nums">20 clássicos curados · Clássicos Brasileiros</span>
-                )}
+                ) : hasMore && !loadingCatalog ? (
+                  <span className="tabular-nums">Mais obras disponíveis abaixo</span>
+                ) : null}
               </div>
 
-              {loadingCatalog && catalogItems.length === 0 ? (
-                <div className="py-16 flex flex-col items-center justify-center gap-3 text-rv-muted">
-                  <Loader2 className="w-6 h-6 animate-spin text-rv-accent" aria-hidden="true" />
-                  <p className="text-sm font-medium">Buscando livros em domínio público...</p>
-                </div>
+              {loadingCatalog ? (
+                <CatalogSkeletonGrid />
               ) : catalogItems.length === 0 ? (
-                <div className="py-14 px-6 rounded-3xl border border-rv-border bg-rv-surface text-center space-y-2">
+                <div
+                  data-testid="public-library-empty-state"
+                  className="py-14 px-6 rounded-3xl border border-rv-border bg-rv-surface text-center space-y-4"
+                >
                   <BookMarked className="w-8 h-8 text-rv-muted mx-auto" aria-hidden="true" />
-                  <p className="text-sm font-semibold text-rv-text">
-                    Nenhuma obra encontrada para esta busca
-                  </p>
-                  <p className="text-xs text-rv-muted max-w-md mx-auto">
-                    Tente outro título, autor ou altere o filtro para &ldquo;Todas&rdquo; ou &ldquo;Clássicos Brasileiros&rdquo;.
-                  </p>
+                  <div className="space-y-1.5">
+                    <p className="text-sm sm:text-base font-semibold text-rv-text">
+                      Nenhuma obra encontrada para esta busca
+                    </p>
+                    <p className="text-xs sm:text-sm text-rv-muted max-w-md mx-auto leading-relaxed">
+                      Tente outro título, autor ou tema, ou altere o filtro para &ldquo;Todas&rdquo; para pesquisar em todo o acervo aberto.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+                    {activeFilter !== 'Todas' && (
+                      <button
+                        type="button"
+                        data-testid="library-empty-switch-all-btn"
+                        onClick={() => setActiveFilter('Todas')}
+                        className="h-11 px-4 rounded-xl rv-brand-cta text-xs font-bold whitespace-nowrap cursor-pointer"
+                      >
+                        Buscar em Todas
+                      </button>
+                    )}
+                    {searchQuery.trim() && (
+                      <button
+                        type="button"
+                        data-testid="library-empty-clear-btn"
+                        onClick={handleClearSearch}
+                        className="h-11 px-4 rounded-xl border border-rv-border bg-rv-elevated hover:bg-rv-hover text-xs font-semibold text-rv-text whitespace-nowrap transition-colors cursor-pointer"
+                      >
+                        Limpar busca
+                      </button>
+                    )}
+                  </div>
                 </div>
               ) : (
-                <div
-                  data-testid="public-library-grid"
-                  className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"
-                >
+                <>
+                  <div
+                    data-testid="public-library-grid"
+                    className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"
+                  >
                   {catalogItems.map((item) => {
                     const downloaded = downloadedMap.get(item.id);
                     const isDownloading = Boolean(downloadingIds[item.id]);
@@ -588,7 +749,32 @@ export function PublicLibraryView({
                       </article>
                     );
                   })}
-                </div>
+                  </div>
+
+                  {hasMore && (
+                    <div className="pt-3 pb-1 flex flex-col items-center justify-center gap-2">
+                      <button
+                        type="button"
+                        disabled={loadingMore}
+                        data-testid="library-load-more-btn"
+                        onClick={() => void handleLoadMore()}
+                        className="min-h-[48px] px-6 rounded-2xl border border-rv-border bg-rv-elevated hover:bg-rv-hover hover:border-rv-accent/60 text-sm font-semibold text-rv-text inline-flex items-center justify-center gap-2.5 whitespace-nowrap transition-colors disabled:opacity-70 disabled:cursor-wait cursor-pointer"
+                      >
+                        {loadingMore ? (
+                          <>
+                            <Loader2 className="w-4 h-4 animate-spin text-rv-accent shrink-0" aria-hidden="true" />
+                            <span>Carregando mais livros...</span>
+                          </>
+                        ) : (
+                          <>
+                            <ChevronDown className="w-4 h-4 text-rv-accent shrink-0" aria-hidden="true" />
+                            <span>Carregar mais livros</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  )}
+                </>
               )}
             </>
           ) : (
