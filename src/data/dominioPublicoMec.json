@@ -1,0 +1,222 @@
+[
+  {
+    "id": "mec-dom-casmurro",
+    "title": "Dom Casmurro",
+    "author": "Machado de Assis",
+    "category": "Romance Brasileiro",
+    "year": 1899,
+    "source": "MEC",
+    "format": "txt",
+    "coverUrl": null,
+    "summary": "Bento Santiago narra suas memórias e o ciúme obsessivo por Capitu, em um dos maiores clássicos da literatura brasileira."
+  },
+  {
+    "id": "mec-memorias-postumas-de-bras-cubas",
+    "title": "Memórias Póstumas de Brás Cubas",
+    "author": "Machado de Assis",
+    "category": "Romance Brasileiro",
+    "year": 1881,
+    "source": "MEC",
+    "format": "txt",
+    "coverUrl": null,
+    "summary": "Um defunto autor revisita com ironia mordaz sua vida, seus amores e as contradições da sociedade carioca do século XIX."
+  },
+  {
+    "id": "mec-quincas-borba",
+    "title": "Quincas Borba",
+    "author": "Machado de Assis",
+    "category": "Romance Brasileiro",
+    "year": 1891,
+    "source": "MEC",
+    "format": "txt",
+    "coverUrl": null,
+    "summary": "Rubião herda a fortuna e o cão do filósofo Quincas Borba, descobrindo na Corte os dilemas do Humanitismo e da ambição."
+  },
+  {
+    "id": "mec-o-alienista",
+    "title": "O Alienista",
+    "author": "Machado de Assis",
+    "category": "Novela/Sátira",
+    "year": 1882,
+    "source": "MEC",
+    "format": "txt",
+    "coverUrl": null,
+    "summary": "O médico Simão Bacamarte funda a Casa Verde em Itaguaí para estudar a loucura e acaba questionando os limites da própria razão."
+  },
+  {
+    "id": "mec-o-cortico",
+    "title": "O Cortiço",
+    "author": "Aluísio Azevedo",
+    "category": "Naturalismo",
+    "year": 1890,
+    "source": "MEC",
+    "format": "txt",
+    "coverUrl": null,
+    "summary": "Retrato vibrante de uma habitação coletiva no Rio de Janeiro, marcada pela ascensão ambiciosa de João Romão e pela vida dos moradores."
+  },
+  {
+    "id": "mec-iracema",
+    "title": "Iracema",
+    "author": "José de Alencar",
+    "category": "Romantismo",
+    "year": 1865,
+    "source": "MEC",
+    "format": "txt",
+    "coverUrl": null,
+    "summary": "Lenda poética sobre o encontro entre a índia tabajara Iracema e o colonizador português Martim nas terras do Ceará."
+  },
+  {
+    "id": "mec-o-guarani",
+    "title": "O Guarani",
+    "author": "José de Alencar",
+    "category": "Romantismo",
+    "year": 1857,
+    "source": "MEC",
+    "format": "txt",
+    "coverUrl": null,
+    "summary": "A lealdade heroica do guerreiro indígena Peri na defesa de Cecília e da família de Dom Antônio de Mariz no Brasil colonial."
+  },
+  {
+    "id": "mec-senhora",
+    "title": "Senhora",
+    "author": "José de Alencar",
+    "category": "Romantismo",
+    "year": 1875,
+    "source": "MEC",
+    "format": "txt",
+    "coverUrl": null,
+    "summary": "Aurélia Camargo, agora milionária, propõe um casamento por interesse a Fernando Seixas em uma crítica aguda ao amor burguês."
+  },
+  {
+    "id": "mec-triste-fim-de-policarpo-quaresma",
+    "title": "Triste Fim de Policarpo Quaresma",
+    "author": "Lima Barreto",
+    "category": "Pré-Modernismo",
+    "year": 1915,
+    "source": "MEC",
+    "format": "txt",
+    "coverUrl": null,
+    "summary": "O nacionalismo ingênuo e idealista do major Policarpo Quaresma diante das contradições políticas e sociais da Primeira República."
+  },
+  {
+    "id": "mec-os-sertoes",
+    "title": "Os Sertões",
+    "author": "Euclides da Cunha",
+    "category": "Pré-Modernismo / História",
+    "year": 1902,
+    "source": "MEC",
+    "format": "txt",
+    "coverUrl": null,
+    "summary": "Obra monumental que analisa a terra, o homem e a luta na Guerra de Canudos, revelando o Brasil profundo do sertão baiano."
+  },
+  {
+    "id": "mec-o-ateneu",
+    "title": "O Ateneu",
+    "author": "Raul Pompeia",
+    "category": "Realismo",
+    "year": 1888,
+    "source": "MEC",
+    "format": "txt",
+    "coverUrl": null,
+    "summary": "Sérgio recorda os anos de internato no colégio dirigido por Aristarco, microcosmo implacável das relações de poder e formação."
+  },
+  {
+    "id": "mec-memorias-de-um-sargento-de-milicias",
+    "title": "Memórias de um Sargento de Milícias",
+    "author": "Manuel Antônio de Almeida",
+    "category": "Romantismo",
+    "year": 1854,
+    "source": "MEC",
+    "format": "txt",
+    "coverUrl": null,
+    "summary": "As travessuras e peripécias de Leonardo no Rio de Janeiro joanino, retratando com humor o cotidiano popular urbano."
+  },
+  {
+    "id": "mec-canaa",
+    "title": "Canaã",
+    "author": "Graça Aranha",
+    "category": "Pré-Modernismo",
+    "year": 1902,
+    "source": "MEC",
+    "format": "txt",
+    "coverUrl": null,
+    "summary": "O debate filosófico entre Milkau e Lentz, dois imigrantes alemães no Espírito Santo, sobre o destino e a formação do Brasil."
+  },
+  {
+    "id": "mec-a-moreninha",
+    "title": "A Moreninha",
+    "author": "Joaquim Manuel de Macedo",
+    "category": "Romantismo",
+    "year": 1844,
+    "source": "MEC",
+    "format": "txt",
+    "coverUrl": null,
+    "summary": "O estudante Augusto aposta com amigos que nunca se apaixonará, até encontrar a espirituosa Carolina durante um feriado na ilha."
+  },
+  {
+    "id": "mec-inocencia",
+    "title": "Inocência",
+    "author": "Visconde de Taunay",
+    "category": "Romantismo",
+    "year": 1872,
+    "source": "MEC",
+    "format": "txt",
+    "coverUrl": null,
+    "summary": "Um amor proibido no sertão de Mato Grosso entre a jovem Inocência e o médico itinerante Cirino, sob as rígidas tradições locais."
+  },
+  {
+    "id": "mec-espumas-flutuantes",
+    "title": "Espumas Flutuantes",
+    "author": "Castro Alves",
+    "category": "Poesia/Romantismo",
+    "year": 1870,
+    "source": "MEC",
+    "format": "txt",
+    "coverUrl": null,
+    "summary": "Único livro publicado em vida pelo Poeta dos Escravos, reunindo versos líricos, amorosos e de forte engajamento pela liberdade."
+  },
+  {
+    "id": "mec-os-lusiadas",
+    "title": "Os Lusíadas",
+    "author": "Luís de Camões",
+    "category": "Poesia Épica",
+    "year": 1572,
+    "source": "MEC",
+    "format": "txt",
+    "coverUrl": null,
+    "summary": "Epopeia em dez cantos que celebra a viagem marítima de Vasco da Gama às Índias e os feitos históricos da língua portuguesa."
+  },
+  {
+    "id": "mec-primeiros-cantos",
+    "title": "Primeiros Cantos",
+    "author": "Gonçalves Dias",
+    "category": "Poesia/Romantismo",
+    "year": 1846,
+    "source": "MEC",
+    "format": "txt",
+    "coverUrl": null,
+    "summary": "Coletânea inaugural do romantismo poético brasileiro, celebrando a natureza, o indianismo e a célebre Canção do Exílio."
+  },
+  {
+    "id": "mec-amor-de-perdicao",
+    "title": "Amor de Perdição",
+    "author": "Camilo Castelo Branco",
+    "category": "Romance",
+    "year": 1862,
+    "source": "MEC",
+    "format": "txt",
+    "coverUrl": null,
+    "summary": "A paixão trágica entre Simão Botelho e Teresa de Albuquerque, separados pela rivalidade implacável entre suas famílias em Portugal."
+  },
+  {
+    "id": "mec-a-cidade-e-as-serras",
+    "title": "A Cidade e as Serras",
+    "author": "Eça de Queirós",
+    "category": "Realismo",
+    "year": 1901,
+    "source": "MEC",
+    "format": "txt",
+    "coverUrl": null,
+    "summary": "O aristocrata Jacinto troca o excesso tecnológico de Paris pela simplicidade revitalizante de sua quinta em Tormes, no Douro."
+  }
+]

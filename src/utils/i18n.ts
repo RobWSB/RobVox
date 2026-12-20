@@ -110,6 +110,7 @@ export interface TranslationDictionary {
 
   // Navigation
   navShelf: string;
+  navLibrary: string;
   navReader: string;
   navSettings: string;
   navAddPdf: string;
@@ -684,6 +685,7 @@ const PT: TranslationDictionary = {
   splashSkipHint: 'Toque para continuar',
 
   navShelf: 'Estante',
+  navLibrary: 'Biblioteca',
   navReader: 'Leitor',
   navSettings: 'Ajustes',
   navAddPdf: 'Adicionar PDF',
@@ -1276,6 +1278,7 @@ const EN: TranslationDictionary = {
   splashSkipHint: 'Tap to continue',
 
   navShelf: 'Shelf',
+  navLibrary: 'Library',
   navReader: 'Reader',
   navSettings: 'Settings',
   navAddPdf: 'Add PDF',
@@ -1865,6 +1868,7 @@ const ES: TranslationDictionary = {
   splashSkipHint: 'Toca para continuar',
 
   navShelf: 'Estantería',
+  navLibrary: 'Biblioteca',
   navReader: 'Lector',
   navSettings: 'Ajustes',
   navAddPdf: 'Añadir PDF',
@@ -2453,6 +2457,7 @@ const FR: TranslationDictionary = {
   splashSkipHint: 'Touchez pour continuer',
 
   navShelf: 'Bibliothèque',
+  navLibrary: 'Catalogue',
   navReader: 'Lecteur',
   navSettings: 'Réglages',
   navAddPdf: 'Ajouter un PDF',
@@ -2940,6 +2945,7 @@ const IT: TranslationDictionary = {
   splashSkipHint: 'Tocca per continuare',
 
   navShelf: 'Libreria',
+  navLibrary: 'Biblioteca',
   navReader: 'Lettore',
   navSettings: 'Impostazioni',
   navAddPdf: 'Aggiungi PDF',
@@ -3427,6 +3433,7 @@ const DE: TranslationDictionary = {
   splashSkipHint: 'Tippen zum Fortfahren',
 
   navShelf: 'Regal',
+  navLibrary: 'Bibliothek',
   navReader: 'Leser',
   navSettings: 'Einstellungen',
   navAddPdf: 'PDF hinzufügen',

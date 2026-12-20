@@ -55,6 +55,21 @@ export default defineConfig(() => {
           }
         },
       },
+      // Local dev/preview adapter for Vercel serverless route /api/library-proxy
+      {
+        name: 'local-library-proxy-middleware',
+        configureServer(server) {
+          server.middlewares.use('/api/library-proxy', async (req, res, next) => {
+            try {
+              const mod = await import('./api/library-proxy.js');
+              const proxyHandler = mod.default || mod.createLibraryProxyHandler();
+              await proxyHandler(req, res);
+            } catch (err) {
+              next(err);
+            }
+          });
+        },
+      },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.

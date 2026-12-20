@@ -7,7 +7,16 @@
 
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { LibraryView } from './components/LibraryView';
+import { PublicLibraryView } from './components/PublicLibraryView';
+import {
+  PublicBookReaderView,
+  PUBLIC_BOOK_SESSION_PREFIX,
+} from './components/PublicBookReaderView';
 import { ReaderView } from './components/ReaderView';
+import {
+  getAllDownloadedPublicBooks,
+  type DownloadedPublicBook,
+} from './services/publicLibraryStorage';
 import { SettingsModal, type SelectiveCacheCounts } from './components/SettingsModal';
 import { AppShellNav, type AppNavTab } from './components/AppShellNav';
 import { AppUpdateToast } from './components/AppUpdateToast';
@@ -233,12 +242,51 @@ function RobVoxShell({
   booksRef.current = books;
   const lastCloudPullKeyRef = useRef<string>('');
   const [profileOpen, setProfileOpen] = useState(false);
+  const [libraryTabOpen, setLibraryTabOpen] = useState(false);
+  const [downloadedPublicBooks, setDownloadedPublicBooks] = useState<DownloadedPublicBook[]>([]);
+  const [activePublicReader, setActivePublicReader] = useState<{
+    book: DownloadedPublicBook;
+    autoPlay?: boolean;
+  } | null>(null);
   const [cameraReaderOpen, setCameraReaderOpen] = useState(false);
   const [cameraConsentAcknowledged, setCameraConsentAcknowledged] = useState(false);
   const [pendingModuleGate, setPendingModuleGate] = useState<{
     moduleId: FullEditionModuleId;
     onAuthorized?: () => void;
   } | null>(null);
+
+  const refreshDownloadedPublicBooks = useCallback(async () => {
+    const list = await getAllDownloadedPublicBooks();
+    setDownloadedPublicBooks(list);
+  }, []);
+
+  useEffect(() => {
+    void refreshDownloadedPublicBooks();
+  }, [refreshDownloadedPublicBooks]);
+
+  const handleOpenPublicBook = useCallback(
+    (book: DownloadedPublicBook, options?: { autoPlay?: boolean }) => {
+      if (activeReader) {
+        onCloseReader();
+      }
+      setActivePublicReader({ book, autoPlay: options?.autoPlay });
+    },
+    [activeReader, onCloseReader]
+  );
+
+  const handleClosePublicReader = useCallback(() => {
+    setActivePublicReader(null);
+    void refreshDownloadedPublicBooks();
+  }, [refreshDownloadedPublicBooks]);
+
+  const handlePublicBookUpdated = useCallback((updated: DownloadedPublicBook) => {
+    setDownloadedPublicBooks((prev) =>
+      prev.map((item) => (item.id === updated.id ? updated : item))
+    );
+    setActivePublicReader((prev) =>
+      prev && prev.book.id === updated.id ? { ...prev, book: updated } : prev
+    );
+  }, []);
 
   const handleAuthorizeBasicModule = useCallback(
     (moduleId: FullEditionModuleId, onAuthorized?: () => void) => {
@@ -348,14 +396,16 @@ function RobVoxShell({
     }
   }, [onShowToast, onUpdatePreferences, pendingModuleGate, t]);
 
-  // Floating Mini-Player shows on the Shelf whenever a narration session is playing or paused
+  // Floating Mini-Player shows on the Shelf / Biblioteca whenever a narration session is playing or paused
   const miniPlayerBook =
-    !activeReader && tts.hasMiniPlayerSession && tts.sessionBook
+    !activeReader && !activePublicReader && tts.hasMiniPlayerSession && tts.sessionBook
       ? books.find((b) => b.id === tts.sessionBook?.id) ?? tts.sessionBook
       : null;
 
   const installBannerVisible =
     !activeReader &&
+    !activePublicReader &&
+    !libraryTabOpen &&
     !miniPlayerBook &&
     !settingsOpen &&
     !profileOpen &&
@@ -443,9 +493,25 @@ function RobVoxShell({
     ? 'settings'
     : profileOpen
       ? 'profile'
-      : activeReader
+      : activeReader || activePublicReader
         ? 'reader'
-        : 'shelf';
+        : libraryTabOpen
+          ? 'library'
+          : 'shelf';
+
+  const handleReturnFromMiniPlayer = useCallback(() => {
+    if (!miniPlayerBook) return;
+    if (miniPlayerBook.id.startsWith(PUBLIC_BOOK_SESSION_PREFIX)) {
+      const publicId = miniPlayerBook.id.slice(PUBLIC_BOOK_SESSION_PREFIX.length);
+      const found = downloadedPublicBooks.find((b) => b.id === publicId);
+      if (found) {
+        setLibraryTabOpen(true);
+        handleOpenPublicBook(found, { autoPlay: false });
+        return;
+      }
+    }
+    void onOpenBook(miniPlayerBook);
+  }, [downloadedPublicBooks, handleOpenPublicBook, miniPlayerBook, onOpenBook]);
 
   const handleSelectNavTab = (tab: AppNavTab) => {
     if (tab === 'settings') {
@@ -465,21 +531,41 @@ function RobVoxShell({
       setProfileOpen(false);
     }
     if (tab === 'shelf') {
+      setLibraryTabOpen(false);
+      if (activePublicReader) {
+        handleClosePublicReader();
+      }
+      if (activeReader) {
+        onCloseReader();
+      }
+      return;
+    }
+    if (tab === 'library') {
+      setLibraryTabOpen(true);
+      if (activePublicReader) {
+        handleClosePublicReader();
+      }
       if (activeReader) {
         onCloseReader();
       }
       return;
     }
     if (tab === 'reader') {
-      if (activeReader) return;
+      if (activeReader || activePublicReader) return;
+      if (miniPlayerBook) {
+        handleReturnFromMiniPlayer();
+        return;
+      }
       const targetBook =
-        miniPlayerBook ??
         [...books].sort((a, b) => (b.lastReadAt ?? 0) - (a.lastReadAt ?? 0))[0] ??
         null;
       if (targetBook) {
         void onOpenBook(targetBook);
+      } else if (downloadedPublicBooks.length > 0) {
+        setLibraryTabOpen(true);
+        handleOpenPublicBook(downloadedPublicBooks[0], { autoPlay: false });
       } else {
-        onShowToast('info', 'Importe seu primeiro PDF para abrir o leitor.');
+        onShowToast('info', 'Importe um PDF ou baixe um clássico na Biblioteca para abrir o leitor.');
       }
     }
   };
@@ -562,39 +648,60 @@ function RobVoxShell({
           onOpenTutorial={onOpenTutorial}
           onShowToast={onShowToast}
         />
+      ) : activePublicReader ? (
+        <PublicBookReaderView
+          book={activePublicReader.book}
+          autoStartNarration={Boolean(activePublicReader.autoPlay)}
+          preferences={preferences}
+          onBack={handleClosePublicReader}
+          onBookUpdated={handlePublicBookUpdated}
+          onOpenSettings={onOpenSettings}
+          onShowToast={onShowToast}
+        />
       ) : (
         <>
-          <LibraryView
-            books={books}
-            loading={loadingLibrary}
-            importing={importing}
-            hasMiniPlayer={Boolean(miniPlayerBook)}
-            preferences={preferences}
-            onTriggerImport={handleGuardedTriggerImport}
-            onImportFiles={(files) => void handleGuardedImportFiles(files)}
-            onOpenBook={(book, opts) => void onOpenBook(book, opts)}
-            onUpdateBook={(book) => void handleUpdateBookWithSync(book)}
-            onDeleteBook={(bookId) => void handleDeleteWithSessionCleanup(bookId)}
-            onChangeTheme={(theme) => onUpdatePreferences({ theme })}
-            onToggleSepia={() =>
-              onUpdatePreferences({ editorialSepia: !preferences.editorialSepia })
-            }
-            onChangeViewMode={(libraryView) => onUpdatePreferences({ libraryView })}
-            onOpenTutorial={onOpenTutorial}
-            onOpenSettings={onOpenSettings}
-            onOpenCameraReader={handleRequestOpenCamera}
-            onUpgradeToFullEdition={handleRequestFullEditionUpgrade}
-            onDismissFullEditionInvite={handleDismissFullEditionInvite}
-            onNotify={onShowToast}
-          />
+          {libraryTabOpen ? (
+            <PublicLibraryView
+              downloadedBooks={downloadedPublicBooks}
+              hasMiniPlayer={Boolean(miniPlayerBook)}
+              onRefreshDownloadedBooks={refreshDownloadedPublicBooks}
+              onOpenDownloadedBook={handleOpenPublicBook}
+              onOpenSettings={onOpenSettings}
+              onShowToast={onShowToast}
+            />
+          ) : (
+            <LibraryView
+              books={books}
+              loading={loadingLibrary}
+              importing={importing}
+              hasMiniPlayer={Boolean(miniPlayerBook)}
+              preferences={preferences}
+              onTriggerImport={handleGuardedTriggerImport}
+              onImportFiles={(files) => void handleGuardedImportFiles(files)}
+              onOpenBook={(book, opts) => void onOpenBook(book, opts)}
+              onUpdateBook={(book) => void handleUpdateBookWithSync(book)}
+              onDeleteBook={(bookId) => void handleDeleteWithSessionCleanup(bookId)}
+              onChangeTheme={(theme) => onUpdatePreferences({ theme })}
+              onToggleSepia={() =>
+                onUpdatePreferences({ editorialSepia: !preferences.editorialSepia })
+              }
+              onChangeViewMode={(libraryView) => onUpdatePreferences({ libraryView })}
+              onOpenTutorial={onOpenTutorial}
+              onOpenSettings={onOpenSettings}
+              onOpenCameraReader={handleRequestOpenCamera}
+              onUpgradeToFullEdition={handleRequestFullEditionUpgrade}
+              onDismissFullEditionInvite={handleDismissFullEditionInvite}
+              onNotify={onShowToast}
+            />
+          )}
 
-          {/* Spotify-style Floating Mini-Player when returning to Shelf with active/paused audio */}
+          {/* Spotify-style Floating Mini-Player when returning to Shelf / Biblioteca with active/paused audio */}
           {miniPlayerBook && (
             <FloatingMiniPlayer
               book={miniPlayerBook}
               currentPage={tts.sessionPage}
               totalPages={tts.sessionTotalPages}
-              onReturnToReader={() => void onOpenBook(miniPlayerBook)}
+              onReturnToReader={handleReturnFromMiniPlayer}
               onDismiss={() => tts.clearSession()}
             />
           )}
@@ -605,7 +712,7 @@ function RobVoxShell({
           {/* Native App Shell Navigation (Mobile Bottom Bar + FAB / Desktop Navigation Rail) */}
           <AppShellNav
             activeTab={activeNavTab}
-            hasReaderBook={books.length > 0}
+            hasReaderBook={books.length > 0 || downloadedPublicBooks.length > 0}
             hasMiniPlayer={Boolean(miniPlayerBook)}
             hasInstallBanner={installBannerVisible}
             importing={importing}
@@ -677,7 +784,9 @@ function RobVoxShell({
       <ToastHost
         toast={toast}
         onDismiss={onDismissToast}
-        elevatedAboveMiniPlayer={Boolean(miniPlayerBook) || Boolean(activeReader)}
+        elevatedAboveMiniPlayer={
+          Boolean(miniPlayerBook) || Boolean(activeReader) || Boolean(activePublicReader)
+        }
       />
     </div>
   );

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Library,
+  BookMarked,
   BookOpen,
   Settings,
   Plus,
@@ -33,7 +34,7 @@ import {
 import { APP_VERSION } from '../config.js';
 import type { ThemeProfile } from '../types/robvox';
 
-export type AppNavTab = 'shelf' | 'reader' | 'profile' | 'settings';
+export type AppNavTab = 'shelf' | 'library' | 'reader' | 'profile' | 'settings';
 
 interface AppShellNavProps {
   activeTab: AppNavTab;
@@ -104,9 +105,10 @@ export function AppShellNav({
     broadcastThemePaletteSync();
   };
 
-  // Left Sidebar Rail main list strictly shows Estante, Leitor, and Perfil (Settings gear lives in footer above Theme)
+  // Left Sidebar Rail main list shows Estante, Biblioteca, Leitor, and Perfil (Settings gear lives in footer above Theme)
   const desktopNavItems: Array<{ id: AppNavTab; label: string; Icon: typeof Library }> = [
     { id: 'shelf', label: t('navShelf'), Icon: Library },
+    { id: 'library', label: t('navLibrary'), Icon: BookMarked },
     { id: 'reader', label: t('navReader'), Icon: BookOpen },
     { id: 'profile', label: t('navProfile'), Icon: User },
   ];
@@ -114,6 +116,7 @@ export function AppShellNav({
   // Mobile Bottom Bar strictly excludes "Ajustes" (moved to top-right gear icon)
   const mobileNavItems: Array<{ id: AppNavTab; label: string; Icon: typeof Library }> = [
     { id: 'shelf', label: t('navShelf'), Icon: Library },
+    { id: 'library', label: t('navLibrary'), Icon: BookMarked },
     { id: 'reader', label: t('navReader'), Icon: BookOpen },
     { id: 'profile', label: t('navProfile'), Icon: User },
   ];
@@ -413,22 +416,24 @@ export function AppShellNav({
       </aside>
 
       {/* Mobile: Floating Action Button (+) cleanly positioned above bottom bar / mini-player / install card */}
-      <button
-        type="button"
-        onClick={onTriggerImport}
-        disabled={importing}
-        aria-label={t('navAddPdf')}
-        data-testid="mobile-import-fab"
-        className={`md:hidden fixed right-[calc(1rem+env(safe-area-inset-right))] z-40 w-14 h-14 rounded-2xl rv-brand-cta flex items-center justify-center active:scale-95 transition-[bottom,transform] duration-200 cursor-pointer disabled:opacity-60 select-none ${
-          hasMiniPlayer
-            ? 'bottom-[calc(10.5rem+env(safe-area-inset-bottom))]'
-            : hasInstallBanner
-              ? 'bottom-[calc(15.25rem+env(safe-area-inset-bottom))]'
-              : 'bottom-[calc(5.25rem+env(safe-area-inset-bottom))]'
-        }`}
-      >
-        <Plus className="w-6 h-6 stroke-[2.5]" aria-hidden="true" />
-      </button>
+      {activeTab !== 'library' && (
+        <button
+          type="button"
+          onClick={onTriggerImport}
+          disabled={importing}
+          aria-label={t('navAddPdf')}
+          data-testid="mobile-import-fab"
+          className={`md:hidden fixed right-[calc(1rem+env(safe-area-inset-right))] z-40 w-14 h-14 rounded-2xl rv-brand-cta flex items-center justify-center active:scale-95 transition-[bottom,transform] duration-200 cursor-pointer disabled:opacity-60 select-none ${
+            hasMiniPlayer
+              ? 'bottom-[calc(10.5rem+env(safe-area-inset-bottom))]'
+              : hasInstallBanner
+                ? 'bottom-[calc(15.25rem+env(safe-area-inset-bottom))]'
+                : 'bottom-[calc(5.25rem+env(safe-area-inset-bottom))]'
+          }`}
+        >
+          <Plus className="w-6 h-6 stroke-[2.5]" aria-hidden="true" />
+        </button>
+      )}
 
       {/* Mobile: Bottom Navigation Bar in Flex Flow (shrink-0, never covers scrollable books) */}
       <nav
@@ -436,7 +441,7 @@ export function AppShellNav({
         data-testid="mobile-bottom-nav"
         className="md:hidden shrink-0 z-40 w-full bg-rv-elevated/95 backdrop-blur-xl border-t border-rv-border pb-safe-bar px-safe select-none"
       >
-        <div className="grid grid-cols-3 h-16 max-w-md mx-auto px-2">
+        <div className="grid grid-cols-4 h-16 max-w-md mx-auto px-1">
           {mobileNavItems.map(({ id, label, Icon }) => {
             const isActive = activeTab === id;
             return (
