@@ -84,6 +84,14 @@ import {
   parseSleepTimerMode,
   resolveSleepTimerAfterSentence,
 } from '../utils/sleepTimer';
+import {
+  computeNaturalPauseAfterSentence,
+  normalizeTextForTts,
+  type CitationReadingMode,
+} from '../utils/textNormalizer';
+import { buildAudioCacheKey, ttsAudioCache } from '../utils/audioCache';
+import { silentVoicePackManager } from '../services/tts/voicePackManager';
+import type { VoicePackSyncSnapshot } from '../services/tts/types';
 import type {
   ActiveTtsEngine,
   BookRecord,
@@ -211,6 +219,18 @@ interface TTSContextValue {
   missingLocalPtBrAndroidVoice: boolean;
   openNativeTtsSettings: () => boolean;
   prewarmEngine: () => void;
+
+  // Hybrid Scientific Normalizer, Boundary Sync & Silent Background Voice Sync
+  activeBoundaryCharIndex: number | null;
+  scientificNormalizerEnabled: boolean;
+  citationMode: CitationReadingMode;
+  naturalPausesEnabled: boolean;
+  silentSyncState: VoicePackSyncSnapshot;
+  setScientificNormalizerEnabled: (enabled: boolean) => void;
+  setCitationMode: (mode: CitationReadingMode) => void;
+  setNaturalPausesEnabled: (enabled: boolean) => void;
+  triggerSilentVoiceSync: (wifiOnly?: boolean) => Promise<boolean>;
+  dismissSilentSyncNotice: () => void;
 }
 
 const TTSContext = createContext<TTSContextValue | null>(null);
@@ -278,6 +298,10 @@ export function TTSProvider({
   const narrationLanguageModeRef = useRef<NarrationLanguageMode>(preferences.narrationLanguageMode);
   const speechDelayTimerRef = useRef<number | null>(null);
   const speechWatchdogTimerRef = useRef<number | null>(null);
+  const naturalPauseTimerRef = useRef<number | null>(null);
+  const scientificNormalizerRef = useRef<boolean>(preferences.ttsScientificNormalizerEnabled !== false);
+  const citationModeRef = useRef<CitationReadingMode>(preferences.ttsCitationMode ?? 'omit');
+  const naturalPausesEnabledRef = useRef<boolean>(preferences.ttsNaturalPausesEnabled !== false);
   // Hold strong ref to active SpeechSynthesisUtterance to prevent Chrome/Android GC dropping onend
   const activeUtteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
   // v2.0 Ref-isolated chained TTS queue controller (immune to React re-renders and auto-scroll)
@@ -286,6 +310,10 @@ export function TTSProvider({
   const prewarmedRef = useRef(false);
 
   // UI React states
+  const [activeBoundaryCharIndex, setActiveBoundaryCharIndex] = useState<number | null>(null);
+  const [silentSyncState, setSilentSyncState] = useState<VoicePackSyncSnapshot>(() =>
+    silentVoicePackManager.getSnapshot()
+  );
   const [webSpeechVoices, setWebSpeechVoices] = useState<UnifiedDeviceVoice[]>([]);
   const [missingLocalPtBrAndroidVoice, setMissingLocalPtBrAndroidVoice] = useState(false);
   const [installedVoicePacks, setInstalledVoicePacks] = useState<VoicePackRecord[]>([]);
@@ -392,6 +420,18 @@ export function TTSProvider({
     narrationLanguageModeRef.current = preferences.narrationLanguageMode;
   }, [preferences.narrationLanguageMode]);
 
+  useEffect(() => {
+    scientificNormalizerRef.current = preferences.ttsScientificNormalizerEnabled !== false;
+  }, [preferences.ttsScientificNormalizerEnabled]);
+
+  useEffect(() => {
+    citationModeRef.current = preferences.ttsCitationMode ?? 'omit';
+  }, [preferences.ttsCitationMode]);
+
+  useEffect(() => {
+    naturalPausesEnabledRef.current = preferences.ttsNaturalPausesEnabled !== false;
+  }, [preferences.ttsNaturalPausesEnabled]);
+
   // Create silent keep-alive WAV URL once for session
   useEffect(() => {
     const blob = createSilentWavBlob(2, 8000);
@@ -425,6 +465,29 @@ export function TTSProvider({
       document.removeEventListener('visibilitychange', handleVisibilityRefresh);
     };
   }, [refreshInstalledVoicePacks]);
+
+  // Subscribe to silent background neural voice pack sync & schedule Wi-Fi-preferred sync after boot
+  useEffect(() => {
+    const unsubscribe = silentVoicePackManager.subscribe((snap) => {
+      setSilentSyncState(snap);
+      if (snap.status === 'ready' && snap.notice) {
+        void refreshInstalledVoicePacks();
+        setStatusNotice(snap.notice);
+      }
+    });
+    void silentVoicePackManager.refreshReadyStatus();
+    return unsubscribe;
+  }, [refreshInstalledVoicePacks]);
+
+  useEffect(() => {
+    if (!piperVoiceAccess.allowed || preferences.ttsSilentWifiSyncEnabled === false) {
+      return;
+    }
+    return silentVoicePackManager.scheduleAfterStartup({
+      delayMs: 5000,
+      wifiOnly: true,
+    });
+  }, [piperVoiceAccess.allowed, preferences.ttsSilentWifiSyncEnabled]);
 
   // Load native AndroidTTS voices first when available, else Web Speech voices waiting on onvoiceschanged
   const webSpeechVoicesRef = useRef<UnifiedDeviceVoice[]>([]);
@@ -579,7 +642,32 @@ export function TTSProvider({
       window.clearTimeout(speechWatchdogTimerRef.current);
       speechWatchdogTimerRef.current = null;
     }
+    if (naturalPauseTimerRef.current !== null) {
+      window.clearTimeout(naturalPauseTimerRef.current);
+      naturalPauseTimerRef.current = null;
+    }
   }, []);
+
+  /**
+   * Normalizes text exclusively for TTS right before playback/synthesis,
+   * preserving original visual document text completely untouched in the UI.
+   */
+  const formatTextForNaturalSpeech = useCallback(
+    (rawText: string, langCode: LanguageCode = 'pt-BR'): string => {
+      if (!rawText || !rawText.trim()) return '';
+      if (!scientificNormalizerRef.current) return rawText;
+      const bcp47 = getLanguageBcp47(langCode) || 'pt-BR';
+      return normalizeTextForTts(rawText, {
+        language: bcp47,
+        citationMode: citationModeRef.current,
+        expandStatistics: true,
+        expandAbbreviations: true,
+        expandScientificUnits: true,
+        stripRoboticSymbols: true,
+      });
+    },
+    []
+  );
 
   // Clear offline WAV pre-buffer and dubbed translation lookahead queue safely
   const clearNeuralBuffer = useCallback((preserveBookHash?: string, preserveFromPage?: number) => {
@@ -655,7 +743,7 @@ export function TTSProvider({
     };
   }, [clearNeuralBuffer, clearPendingSpeechDelay]);
 
-  // Synthesize or retrieve a single sentence WAV Blob from the background Worker lookahead cache
+  // Synthesize or retrieve a single sentence WAV Blob from IndexedDB LRU audio cache or background Worker
   // Tagged with monotonic `utteranceId` so stale audio from superseded sentences is always discarded
   const fetchSentenceAudioUrl = useCallback(
     (
@@ -667,14 +755,34 @@ export function TTSProvider({
       const existing = sentenceBufferRef.current.get(bufferKey);
       if (existing) return existing;
 
+      const normalizedSpoken = formatTextForNaturalSpeech(sentenceText, 'pt-BR') || sentenceText;
+      const persistentKey = buildAudioCacheKey({
+        voiceId: voiceSpec.id,
+        spokenText: normalizedSpoken,
+        rate: 1.0,
+      });
+
       const promise = (async () => {
+        // 1. Check bounded IndexedDB LRU audio cache for instant offline replay
+        const cachedBlob = await ttsAudioCache.get(persistentKey).catch(() => null);
+        if (cachedBlob) {
+          const blobUrl = URL.createObjectURL(cachedBlob);
+          bufferUrlsRef.current.set(bufferKey, blobUrl);
+          setBufferedAheadCount(bufferUrlsRef.current.size);
+          return { blobUrl, blob: cachedBlob };
+        }
+
         const result = await synthesizeSentenceInWorker({
           engine: voiceSpec.engine,
           modelVoiceId: voiceSpec.modelVoiceId,
-          text: sentenceText,
+          text: normalizedSpoken,
           utteranceId,
           speed: 1.0,
         });
+
+        // 2. Persist asynchronously into IndexedDB LRU audio cache
+        void ttsAudioCache.set(persistentKey, voiceSpec.id, result.blob).catch(() => undefined);
+
         const blobUrl = URL.createObjectURL(result.blob);
         bufferUrlsRef.current.set(bufferKey, blobUrl);
         setBufferedAheadCount(bufferUrlsRef.current.size);
@@ -687,7 +795,7 @@ export function TTSProvider({
       sentenceBufferRef.current.set(bufferKey, promise);
       return promise;
     },
-    []
+    [formatTextForNaturalSpeech]
   );
 
   // Pre-translate a specific sentence on an upcoming page so page turns in Dubbed Mode are instantaneous
@@ -1227,9 +1335,17 @@ export function TTSProvider({
 
         utterance.onstart = () => {
           if (playGenRef.current !== gen || !isPlayingRef.current) return;
+          setActiveBoundaryCharIndex(0);
           if (!startedNotified) {
             startedNotified = true;
             onFirstChunkStart();
+          }
+        };
+
+        utterance.onboundary = (ev) => {
+          if (playGenRef.current !== gen || !isPlayingRef.current) return;
+          if (typeof ev.charIndex === 'number') {
+            setActiveBoundaryCharIndex(ev.charIndex);
           }
         };
 
@@ -1497,7 +1613,28 @@ export function TTSProvider({
           if (!latestSession.volatile) {
             latestSession.onPersistPosition(latestSession.currentPage, nextIdx);
           }
-          void speakSentenceAt(nextIdx);
+          if (naturalPausesEnabledRef.current) {
+            const currentSent = latestSession.sentences[index];
+            const nextSent = latestSession.sentences[nextIdx];
+            const isParagraphEnd =
+              Boolean(currentSent?.text && /\n/.test(currentSent.text)) ||
+              (typeof currentSent?.blockIndex === 'number' &&
+                typeof nextSent?.blockIndex === 'number' &&
+                nextSent.blockIndex !== currentSent.blockIndex);
+            const pauseMs = computeNaturalPauseAfterSentence(currentSent?.text ?? '', {
+              isParagraphEnd,
+              isHeading: currentSent?.blockType === 'heading',
+              rate: rateRef.current,
+            });
+            clearPendingSpeechDelay();
+            naturalPauseTimerRef.current = window.setTimeout(() => {
+              naturalPauseTimerRef.current = null;
+              if (playGenRef.current !== gen || !isPlayingRef.current) return;
+              void speakSentenceAt(nextIdx);
+            }, pauseMs);
+          } else {
+            void speakSentenceAt(nextIdx);
+          }
         } else {
           if (!latestSession.volatile) {
             latestSession.onPersistPosition(latestSession.currentPage, index);
@@ -1536,8 +1673,10 @@ export function TTSProvider({
         if (shouldDubToPtBr) {
           prebufferUpcoming(index, session, null, true);
         }
+        const normalizedForDeviceSpeech =
+          formatTextForNaturalSpeech(textToSpeak, effectiveSpeechLang) || textToSpeak;
         await speakChunksWithWebSpeech(
-          textToSpeak,
+          normalizedForDeviceSpeech,
           effectiveSpeechLang,
           gen,
           markSegmentActuallyStarted,
@@ -1651,9 +1790,11 @@ export function TTSProvider({
       activePlan,
       cancelSpeechOnly,
       clearNeuralBuffer,
+      clearPendingSpeechDelay,
       consumeFreeNarrationPage,
       consumeOfflineNarrationPage,
       fetchSentenceAudioUrl,
+      formatTextForNaturalSpeech,
       hasReachedFreeNarrationLimitNext,
       isOnline,
       onUpdatePreferences,
@@ -2245,9 +2386,9 @@ export function TTSProvider({
   // One-shot excerpt narration for the text selection floating menu ("Ouvir trecho")
   const speakSnippet = useCallback(
     (text: string, langCode?: LanguageCode) => {
-      const clean = text.trim().slice(0, 600);
-      if (!clean) return;
       const targetLang = langCode ?? sessionRef.current?.documentLanguage ?? 'pt-BR';
+      const clean = formatTextForNaturalSpeech(text.trim().slice(0, 600), targetLang);
+      if (!clean) return;
       pauseInternal();
       unlockSpeechOnUserGesture(targetLang);
 
@@ -2381,6 +2522,7 @@ export function TTSProvider({
       cancelSpeechOnly,
       ensureVoicesReady,
       fetchSentenceAudioUrl,
+      formatTextForNaturalSpeech,
       pauseInternal,
       piperVoiceAccess.allowed,
       plusVoiceAccess.allowed,
@@ -2585,6 +2727,41 @@ export function TTSProvider({
     [clearNeuralBuffer, onStorageChanged]
   );
 
+  const setScientificNormalizerEnabled = useCallback(
+    (enabled: boolean) => {
+      scientificNormalizerRef.current = enabled;
+      clearNeuralBuffer();
+      onUpdatePreferences({ ttsScientificNormalizerEnabled: enabled });
+    },
+    [clearNeuralBuffer, onUpdatePreferences]
+  );
+
+  const setCitationMode = useCallback(
+    (mode: CitationReadingMode) => {
+      citationModeRef.current = mode;
+      clearNeuralBuffer();
+      onUpdatePreferences({ ttsCitationMode: mode });
+    },
+    [clearNeuralBuffer, onUpdatePreferences]
+  );
+
+  const setNaturalPausesEnabled = useCallback(
+    (enabled: boolean) => {
+      naturalPausesEnabledRef.current = enabled;
+      onUpdatePreferences({ ttsNaturalPausesEnabled: enabled });
+    },
+    [onUpdatePreferences]
+  );
+
+  const triggerSilentVoiceSync = useCallback(
+    (wifiOnly = true) => silentVoicePackManager.syncInBackground({ wifiOnly }),
+    []
+  );
+
+  const dismissSilentSyncNotice = useCallback(() => {
+    silentVoicePackManager.clearNotice();
+  }, []);
+
   const remainingPageSeconds = useMemo(
     () => estimateRemainingSeconds(sessionSentences, currentSentenceIndex, preferences.ttsRate),
     [sessionSentences, currentSentenceIndex, preferences.ttsRate]
@@ -2664,14 +2841,34 @@ export function TTSProvider({
       missingLocalPtBrAndroidVoice,
       openNativeTtsSettings,
       prewarmEngine,
+      activeBoundaryCharIndex,
+      scientificNormalizerEnabled: preferences.ttsScientificNormalizerEnabled !== false,
+      citationMode: preferences.ttsCitationMode ?? 'omit',
+      naturalPausesEnabled: preferences.ttsNaturalPausesEnabled !== false,
+      silentSyncState,
+      setScientificNormalizerEnabled,
+      setCitationMode,
+      setNaturalPausesEnabled,
+      triggerSilentVoiceSync,
+      dismissSilentSyncNotice,
     }),
     [
       activeEngine,
       activeSegmentId,
+      activeBoundaryCharIndex,
       effectiveVoice,
       preferences.ttsEnginePreference,
       preferences.ttsRate,
       preferences.narrationLanguageMode,
+      preferences.ttsScientificNormalizerEnabled,
+      preferences.ttsCitationMode,
+      preferences.ttsNaturalPausesEnabled,
+      silentSyncState,
+      setScientificNormalizerEnabled,
+      setCitationMode,
+      setNaturalPausesEnabled,
+      triggerSilentVoiceSync,
+      dismissSilentSyncNotice,
       webSpeechVoices,
       selectedWebSpeechVoice,
       installedVoicePacks,

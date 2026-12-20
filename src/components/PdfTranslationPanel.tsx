@@ -1,4 +1,5 @@
 import { Copy, Check, Languages, X, Volume2 } from 'lucide-react';
+import { BackNavButton } from './BackNavButton';
 import { getLanguageShortLabel } from '../utils/languageDetector';
 import type { NarrationSentence } from '../utils/sentenceSplitter';
 import type { LanguageCode, TranslationViewMode } from '../types/robvox';
@@ -46,18 +47,25 @@ export function PdfTranslationPanel({
   const content = (
     <div className="flex flex-col h-full min-h-0">
       {/* Header */}
-      <div className="px-4 py-3 border-b border-rv-border flex items-center justify-between gap-2 shrink-0">
-        <div className="min-w-0">
-          <div className="flex items-center gap-1.5">
-            <Languages className="w-4 h-4 text-rv-accent shrink-0" aria-hidden="true" />
-            <h2 className="text-sm font-semibold text-rv-text truncate">
-              Tradução · Página {currentPage}
-            </h2>
+      <div className="px-3.5 sm:px-4 py-3 border-b border-rv-border flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <BackNavButton
+            onClick={onClose}
+            ariaLabel="Voltar para o leitor"
+            testId="translation-panel-back-btn"
+          />
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <Languages className="w-4 h-4 text-rv-accent shrink-0" aria-hidden="true" />
+              <h2 className="text-sm font-semibold text-rv-text truncate">
+                Tradução · Página {currentPage}
+              </h2>
+            </div>
+            <p className="text-[11px] text-rv-muted mt-0.5 truncate">
+              {getLanguageShortLabel(sourceLang)} → {getLanguageShortLabel(targetLang)} · Figuras e
+              tabelas preservadas no PDF
+            </p>
           </div>
-          <p className="text-[11px] text-rv-muted mt-0.5">
-            {getLanguageShortLabel(sourceLang)} → {getLanguageShortLabel(targetLang)} · Figuras e
-            tabelas preservadas no PDF
-          </p>
         </div>
 
         <div className="flex items-center gap-1 shrink-0">

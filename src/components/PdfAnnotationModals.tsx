@@ -10,6 +10,8 @@ import { Copy, Edit3, Highlighter, StickyNote, Trash2, X } from 'lucide-react';
 import { useI18n } from '../contexts/I18nContext';
 import type { PdfAnnotationRecord } from '../utils/pdfHighlights';
 import { BottomSheet } from './BottomSheet';
+import { BackNavButton } from './BackNavButton';
+import { useHistoryBackClose } from '../hooks/useHistoryBackClose';
 
 interface PdfNoteComposerModalProps {
   open: boolean;
@@ -37,6 +39,8 @@ export const PdfNoteComposerModal: React.FC<PdfNoteComposerModalProps> = ({
     }
   }, [open, initialNote]);
 
+  useHistoryBackClose(open, onCancel, 'pdf-note-composer');
+
   if (!open) return null;
 
   return (
@@ -52,12 +56,17 @@ export const PdfNoteComposerModal: React.FC<PdfNoteComposerModalProps> = ({
         onClick={(e) => e.stopPropagation()}
         className="w-full sm:max-w-md max-h-[90dvh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-rv-elevated border border-rv-border shadow-2xl overflow-hidden"
       >
-        <div className="shrink-0 flex items-center justify-between gap-3 px-5 py-4 border-b border-rv-border">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-300/20 text-amber-400">
+        <div className="shrink-0 flex items-center justify-between gap-2.5 px-4 sm:px-5 py-3.5 border-b border-rv-border">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <BackNavButton
+              onClick={onCancel}
+              ariaLabel="Voltar para o leitor"
+              testId="pdf-note-composer-back-btn"
+            />
+            <div className="hidden sm:flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-300/20 text-amber-400">
               <StickyNote className="w-4 h-4" />
             </div>
-            <h2 className="text-sm font-bold text-rv-text">
+            <h2 className="text-sm font-bold text-rv-text truncate">
               {isEditing ? t('readerNoteModalTitleEdit') : t('readerNoteModalTitleNew')}
             </h2>
           </div>
@@ -65,7 +74,7 @@ export const PdfNoteComposerModal: React.FC<PdfNoteComposerModalProps> = ({
             type="button"
             onClick={onCancel}
             aria-label={t('commonClose')}
-            className="flex h-8 w-8 items-center justify-center rounded-xl text-rv-muted hover:text-rv-text hover:bg-rv-surface cursor-pointer"
+            className="flex min-h-[40px] min-w-[40px] shrink-0 items-center justify-center rounded-xl text-rv-muted hover:text-rv-text hover:bg-rv-surface cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -150,6 +159,8 @@ export const PdfAnnotationViewer: React.FC<PdfAnnotationViewerProps> = ({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [annotation, onClose]);
+
+  useHistoryBackClose(Boolean(annotation) && isDesktop, onClose, 'pdf-annotation-viewer');
 
   if (!annotation) return null;
 

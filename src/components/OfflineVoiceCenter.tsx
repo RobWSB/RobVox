@@ -27,6 +27,7 @@ import {
 import type { AppEdition, FullEditionModuleId } from '../utils/appEdition';
 import { requiresBasicEditionModuleAuthorization } from '../utils/appEdition';
 import { canOpenNativeAndroidTtsSettings } from '../storage/platformRuntime';
+import type { CitationReadingMode } from '../utils/textNormalizer';
 
 interface OfflineVoiceCenterProps {
   variant: 'settings' | 'player';
@@ -433,7 +434,8 @@ export function OfflineVoiceCenter({
               >
                 {tts.webSpeechVoices.map((voice) => (
                   <option key={voice.voiceURI} value={voice.voiceURI}>
-                    {voice.name} ({voice.lang})
+                    {voice.name} ({voice.lang}
+                    {voice.localService !== false ? ' · 100% offline' : ''})
                   </option>
                 ))}
               </select>
@@ -616,6 +618,105 @@ export function OfflineVoiceCenter({
       )}
       {renderDownloadErrorBox()}
 
+      {/* Hybrid TTS Engine Mode Switcher ("Voz do Dispositivo (Rápida)" vs "Voz Neural Offline (Alta Naturalidade)") */}
+      <div
+        data-testid="hybrid-tts-engine-switcher"
+        role="group"
+        aria-label="Modo de motor de voz TTS"
+        className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-1.5 rounded-2xl bg-rv-surface border border-rv-border"
+      >
+        <button
+          type="button"
+          data-testid="hybrid-tts-mode-native"
+          aria-pressed={isDeviceActive}
+          onClick={tts.selectDeviceVoice}
+          className={`min-h-[44px] px-3 py-2 rounded-xl text-left transition-colors cursor-pointer ${
+            isDeviceActive
+              ? 'rv-brand-cta shadow-sm'
+              : 'bg-transparent text-rv-text hover:bg-rv-hover/60'
+          }`}
+        >
+          <span className="block text-xs font-semibold leading-snug">
+            Voz do Dispositivo (Rápida)
+          </span>
+          <span
+            className={`block text-[11px] leading-snug ${
+              isDeviceActive ? 'text-white/85' : 'text-rv-muted'
+            }`}
+          >
+            Pronta na hora · zero download
+          </span>
+        </button>
+
+        <button
+          type="button"
+          data-testid="hybrid-tts-mode-neural"
+          aria-pressed={!isDeviceActive}
+          onClick={() => {
+            const faberSpec = VISIBLE_OFFLINE_VOICES[0];
+            if (!faberSpec) return;
+            const faberInstalled = getInstalledRecord(faberSpec.canonicalId);
+            if (isVoiceAllowedByPlan(faberSpec) && faberInstalled) {
+              tts.selectOfflineVoice(faberSpec.id);
+            } else {
+              handleRequestVoiceDownload(faberSpec);
+            }
+          }}
+          className={`min-h-[44px] px-3 py-2 rounded-xl text-left transition-colors cursor-pointer ${
+            !isDeviceActive
+              ? 'rv-brand-cta shadow-sm'
+              : 'bg-transparent text-rv-text hover:bg-rv-hover/60'
+          }`}
+        >
+          <span className="block text-xs font-semibold leading-snug">
+            Voz Neural Offline (Alta Naturalidade)
+          </span>
+          <span
+            className={`block text-[11px] leading-snug ${
+              !isDeviceActive ? 'text-white/85' : 'text-rv-muted'
+            }`}
+          >
+            Piper ONNX local · 100% offline
+          </span>
+        </button>
+      </div>
+
+      {/* Discreet Silent Background Neural Sync Status */}
+      {(tts.silentSyncState.status === 'downloading' ||
+        tts.silentSyncState.status === 'verifying' ||
+        tts.silentSyncState.notice) && (
+        <div
+          role="status"
+          aria-live="polite"
+          data-testid="silent-voice-sync-status"
+          className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-rv-surface border border-rv-accent/30 text-xs"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            {tts.silentSyncState.status === 'downloading' ||
+            tts.silentSyncState.status === 'verifying' ? (
+              <Loader2 className="w-3.5 h-3.5 text-rv-accent animate-spin shrink-0" aria-hidden="true" />
+            ) : (
+              <CheckCircle2 className="w-3.5 h-3.5 text-rv-accent shrink-0" aria-hidden="true" />
+            )}
+            <span className="text-rv-text truncate">
+              {tts.silentSyncState.notice
+                ? tts.silentSyncState.notice
+                : `Sincronizando voz neural offline em segundo plano (${tts.silentSyncState.progress}%)...`}
+            </span>
+          </div>
+          {tts.silentSyncState.notice && (
+            <button
+              type="button"
+              onClick={tts.dismissSilentSyncNotice}
+              aria-label={t('commonClose')}
+              className="p-1 rounded-lg text-rv-muted hover:text-rv-text cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      )}
+
       <div className="space-y-3">
         {/* ── CARD 1: Voz Padrão do Aparelho ── */}
         <article
@@ -686,7 +787,8 @@ export function OfflineVoiceCenter({
               >
                 {tts.webSpeechVoices.map((voice) => (
                   <option key={voice.voiceURI} value={voice.voiceURI}>
-                    {voice.name} ({voice.lang})
+                    {voice.name} ({voice.lang}
+                    {voice.localService !== false ? ' · 100% offline' : ''})
                   </option>
                 ))}
               </select>
@@ -738,12 +840,12 @@ export function OfflineVoiceCenter({
                       >
                         {allowed ? (
                           <Sparkles
-                            className="w-3.5 h-3.5 text-[#38BDF8] shrink-0"
+                            className="w-3.5 h-3.5 text-rv-accent shrink-0"
                             aria-hidden="true"
                           />
                         ) : (
                           <Lock
-                            className="w-3.5 h-3.5 text-[#38BDF8] shrink-0"
+                            className="w-3.5 h-3.5 text-rv-accent shrink-0"
                             aria-hidden="true"
                           />
                         )}
@@ -883,6 +985,92 @@ export function OfflineVoiceCenter({
             </article>
           );
         })}
+      </div>
+      {/* Leitura Natural & Normalização Científica (Artigos, Unidades, Estatística e Pausas) */}
+      <div
+        data-testid="scientific-tts-settings-card"
+        className="p-4 rounded-2xl bg-rv-surface border border-rv-border space-y-3.5"
+      >
+        <div className="space-y-0.5">
+          <h4 className="text-sm font-semibold text-rv-text">
+            Leitura Natural & Artigos Científicos
+          </h4>
+          <p className="text-xs text-rv-muted leading-relaxed">
+            Melhora a pronúncia de estatísticas (p &lt; 0,05, IC 95%, DP), abreviações (et al.,
+            pág., Dr.), unidades (mmHg, SpO₂, cmH₂O, R$, %) e hifenização de PDF sem alterar o texto
+            visual na tela.
+          </p>
+        </div>
+
+        <div className="flex items-center justify-between gap-3 pt-2 border-t border-rv-border/70">
+          <div className="min-w-0">
+            <p className="text-xs font-semibold text-rv-text">Normalização científica automática</p>
+            <p className="text-[11px] text-rv-muted">
+              Converte símbolos, unidades e termos acadêmicos para português natural ao narrar.
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            data-testid="toggle-scientific-normalizer"
+            aria-checked={tts.scientificNormalizerEnabled}
+            aria-label="Normalização científica automática"
+            onClick={() => tts.setScientificNormalizerEnabled(!tts.scientificNormalizerEnabled)}
+            className={`min-h-[38px] px-3.5 rounded-xl border text-xs font-semibold cursor-pointer shrink-0 active:scale-95 transition-transform ${
+              tts.scientificNormalizerEnabled
+                ? 'bg-rv-accent text-rv-accent-contrast border-rv-accent'
+                : 'bg-rv-elevated text-rv-text border-rv-border hover:bg-rv-hover'
+            }`}
+          >
+            {tts.scientificNormalizerEnabled ? 'Ativo' : 'Desativado'}
+          </button>
+        </div>
+
+        {tts.scientificNormalizerEnabled && (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-2 border-t border-rv-border/70">
+            <label
+              htmlFor="tts-citation-mode-select"
+              className="text-xs font-medium text-rv-text"
+            >
+              Referências numéricas no texto (ex.: [1,2], [3–5])
+            </label>
+            <select
+              id="tts-citation-mode-select"
+              data-testid="tts-citation-mode-select"
+              value={tts.citationMode}
+              onChange={(e) => tts.setCitationMode(e.target.value as CitationReadingMode)}
+              className="min-h-[38px] px-3 rounded-xl bg-rv-elevated border border-rv-border text-xs font-semibold text-rv-text cursor-pointer"
+            >
+              <option value="omit">Ignorar na narração (recomendado)</option>
+              <option value="soften">Suavizar (&quot;referência 1 e 2&quot;)</option>
+              <option value="keep">Ler exatamente como aparece</option>
+            </select>
+          </div>
+        )}
+
+        <div className="flex items-center justify-between gap-3 pt-2 border-t border-rv-border/70">
+          <div className="min-w-0">
+            <p className="text-xs font-semibold text-rv-text">Pausas naturais de respiração</p>
+            <p className="text-[11px] text-rv-muted">
+              Aplica pausas suaves entre frases, finais de parágrafo e títulos.
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            data-testid="toggle-natural-pauses"
+            aria-checked={tts.naturalPausesEnabled}
+            aria-label="Pausas naturais de respiração"
+            onClick={() => tts.setNaturalPausesEnabled(!tts.naturalPausesEnabled)}
+            className={`min-h-[38px] px-3.5 rounded-xl border text-xs font-semibold cursor-pointer shrink-0 active:scale-95 transition-transform ${
+              tts.naturalPausesEnabled
+                ? 'bg-rv-accent text-rv-accent-contrast border-rv-accent'
+                : 'bg-rv-elevated text-rv-text border-rv-border hover:bg-rv-hover'
+            }`}
+          >
+            {tts.naturalPausesEnabled ? 'Ativo' : 'Desativado'}
+          </button>
+        </div>
       </div>
     </section>
   );

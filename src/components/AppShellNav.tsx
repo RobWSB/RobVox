@@ -280,6 +280,7 @@ export function AppShellNav({
               <div className="pt-1">
                 <AccentColorPickerSection
                   theme={theme}
+                  editorialSepia={editorialSepia}
                   compact
                   onLockedAction={() => setThemePopoverOpen(false)}
                 />

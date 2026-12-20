@@ -13,6 +13,8 @@ import { buildConsentRecord, type AppConsentRecord } from '../utils/consentPolic
 import type { LegalDocumentKind } from '../utils/legalContent';
 import { LegalDocumentModal } from './LegalDocumentModal';
 import { RobVoxLogo } from './RobVoxLogo';
+import { BackNavButton } from './BackNavButton';
+import { useHistoryBackClose } from '../hooks/useHistoryBackClose';
 
 interface PermissionsConsentModalProps {
   open: boolean;
@@ -31,6 +33,8 @@ export const PermissionsConsentModal: React.FC<PermissionsConsentModalProps> = (
   const [checked, setChecked] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [openLegalKind, setOpenLegalKind] = useState<LegalDocumentKind | null>(null);
+
+  useHistoryBackClose(open && mode === 'install' && Boolean(onCancel), onCancel, 'consent-modal');
 
   if (!open) return null;
 
@@ -90,11 +94,18 @@ export const PermissionsConsentModal: React.FC<PermissionsConsentModalProps> = (
           className="w-full sm:max-w-lg max-h-[90dvh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-[var(--rv-surface)] border border-[var(--rv-border)] shadow-2xl overflow-hidden"
         >
           {/* Header */}
-          <div className="px-5 pt-5 pb-4 border-b border-[var(--rv-border)] flex items-start justify-between gap-3">
-            <div className="flex items-center gap-3.5 min-w-0">
-              <RobVoxLogo size={46} className="shrink-0 shadow-md" />
+          <div className="px-4 sm:px-5 pt-4 pb-3.5 border-b border-[var(--rv-border)] flex items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+              {mode === 'install' && onCancel && (
+                <BackNavButton
+                  onClick={onCancel}
+                  ariaLabel="Voltar para a página inicial"
+                  testId="consent-back-btn"
+                />
+              )}
+              <RobVoxLogo size={40} className="shrink-0 shadow-md hidden sm:block" />
               <div className="min-w-0">
-                <h2 className="text-lg font-bold tracking-[-0.02em] text-[var(--rv-text)] leading-snug">
+                <h2 className="text-base sm:text-lg font-bold tracking-[-0.02em] text-[var(--rv-text)] leading-snug">
                   {mode === 'install' ? t('consentInstallTitle') : t('consentTitle')}
                 </h2>
                 <p className="mt-0.5 text-xs leading-relaxed text-[var(--rv-text-muted)]">
@@ -108,7 +119,7 @@ export const PermissionsConsentModal: React.FC<PermissionsConsentModalProps> = (
                 type="button"
                 onClick={onCancel}
                 aria-label={t('commonClose')}
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-[var(--rv-text-muted)] hover:text-[var(--rv-text)] hover:bg-[var(--rv-surface-hover)] transition-colors"
+                className="flex min-h-[40px] min-w-[40px] shrink-0 items-center justify-center rounded-xl text-[var(--rv-text-muted)] hover:text-[var(--rv-text)] hover:bg-[var(--rv-surface-hover)] transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>

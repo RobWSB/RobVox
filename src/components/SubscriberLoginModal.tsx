@@ -471,7 +471,7 @@ export function SubscriberLoginModal({
           </div>
         ) : mode === 'device-limit' && deviceLimitInfo ? (
           <div className="space-y-4" data-testid="device-limit-recovery-screen">
-            <div className="p-4 rounded-2xl bg-rv-surface border border-[#38BDF8]/40 space-y-2.5">
+            <div className="p-4 rounded-2xl bg-rv-surface border border-rv-accent/40 space-y-2.5">
               <div className="flex items-start gap-2.5">
                 <span className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/35 text-amber-400 flex items-center justify-center shrink-0">
                   <AlertTriangle className="w-5 h-5" aria-hidden="true" />
@@ -483,7 +483,7 @@ export function SubscriberLoginModal({
                     </h3>
                     <span
                       data-testid="device-limit-slots-badge"
-                      className="px-2 py-0.5 rounded-md bg-[#38BDF8]/15 border border-[#38BDF8]/35 text-[10px] font-bold text-[#38BDF8] tabular-nums"
+                      className="px-2 py-0.5 rounded-md bg-rv-accent-soft border border-rv-accent/35 text-[10px] font-bold text-rv-accent tabular-nums"
                     >
                       {formatarContadorDispositivos(
                         deviceLimitInfo.deviceStatus.tier ?? deviceLimitInfo.licenca.tier,
@@ -522,7 +522,7 @@ export function SubscriberLoginModal({
                       className="p-3 rounded-xl bg-rv-surface border border-rv-border flex items-center justify-between gap-2.5"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="w-8 h-8 rounded-lg bg-[#38BDF8]/12 border border-[#38BDF8]/30 text-[#38BDF8] flex items-center justify-center shrink-0">
+                        <span className="w-8 h-8 rounded-lg bg-rv-accent-soft border border-rv-accent/30 text-rv-accent flex items-center justify-center shrink-0">
                           <DeviceIcon className="w-4 h-4" aria-hidden="true" />
                         </span>
                         <div className="min-w-0">
@@ -580,8 +580,8 @@ export function SubscriberLoginModal({
           </div>
         ) : mode === 'confirm-email' ? (
           <div className="space-y-4" data-testid="email-confirmation-screen">
-            <div className="p-4 rounded-2xl rv-brand-surface border border-[#38BDF8]/30 space-y-3 text-center">
-              <div className="w-12 h-12 rounded-2xl bg-[#38BDF8]/15 border border-[#38BDF8]/40 text-[#38BDF8] flex items-center justify-center mx-auto">
+            <div className="p-4 rounded-2xl rv-brand-surface border border-rv-brand-accent/30 space-y-3 text-center">
+              <div className="w-12 h-12 rounded-2xl bg-rv-brand-accent/15 border border-rv-brand-accent/40 text-rv-brand-accent flex items-center justify-center mx-auto">
                 <MailCheck className="w-6 h-6" aria-hidden="true" />
               </div>
               <div className="space-y-1">
@@ -591,7 +591,7 @@ export function SubscriberLoginModal({
                 </p>
                 <p
                   data-testid="confirm-email-address"
-                  className="inline-block mt-1 px-3 py-1 rounded-xl bg-black/35 border border-white/10 text-xs font-semibold text-[#38BDF8] break-all"
+                  className="inline-block mt-1 px-3 py-1 rounded-xl bg-black/35 border border-white/10 text-xs font-semibold text-rv-brand-accent break-all"
                 >
                   {pendingConfirmationEmail}
                 </p>

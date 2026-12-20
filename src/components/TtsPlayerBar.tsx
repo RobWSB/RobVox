@@ -360,7 +360,7 @@ export function TtsPlayerBar({
                 data-testid="tts-play-button"
                 data-tap-feedback={playTapFeedback ? 'true' : 'false'}
                 className={`min-h-[44px] flex items-center justify-center gap-2 font-semibold active:scale-95 transition-transform cursor-pointer disabled:opacity-40 rv-brand-cta ${
-                  playTapFeedback ? 'scale-95 ring-2 ring-[#38BDF8]/60' : ''
+                  playTapFeedback ? 'scale-95 ring-2 ring-rv-accent/60' : ''
                 } ${
                   isPodcastTheme
                     ? 'min-w-[48px] sm:min-w-[52px] px-4 sm:px-5 rounded-full shadow-md'

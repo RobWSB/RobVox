@@ -11,6 +11,8 @@ import {
   X,
 } from 'lucide-react';
 import { BottomSheet } from './BottomSheet';
+import { BackNavButton } from './BackNavButton';
+import { useHistoryBackClose } from '../hooks/useHistoryBackClose';
 import {
   deleteCaptureFolder,
   deleteStudyCapture,
@@ -37,6 +39,7 @@ import {
 
 interface CapturesTabPanelProps {
   onNotify?: (type: 'success' | 'info' | 'error', message: string) => void;
+  onBackToLibrary?: () => void;
 }
 
 function makeId(prefix: string): string {
@@ -46,7 +49,8 @@ function makeId(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-export function CapturesTabPanel({ onNotify }: CapturesTabPanelProps) {
+export function CapturesTabPanel({ onNotify, onBackToLibrary }: CapturesTabPanelProps) {
+  useHistoryBackClose(Boolean(onBackToLibrary), onBackToLibrary, 'captures-tab');
   const [captures, setCaptures] = useState<StudyCaptureRecord[]>([]);
   const [folders, setFolders] = useState<CaptureFolderRecord[]>([]);
   const [activeFolderId, setActiveFolderId] = useState<string | null>(null);
@@ -299,6 +303,23 @@ export function CapturesTabPanel({ onNotify }: CapturesTabPanelProps) {
         className="hidden"
         data-testid="captures-native-file-input"
       />
+
+      {onBackToLibrary && (
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <BackNavButton
+              onClick={onBackToLibrary}
+              label="Voltar"
+              ariaLabel="Voltar para a biblioteca"
+              hideLabelOnXs={false}
+              testId="captures-back-btn"
+            />
+            <span className="text-xs font-semibold text-rv-muted truncate">
+              Aba Capturas (isolada dos PDFs)
+            </span>
+          </div>
+        </div>
+      )}
 
       {/* Discreet Privacy & Isolation Notice */}
       <div

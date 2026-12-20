@@ -26,6 +26,8 @@ import { useAppInstall } from '../contexts/AppInstallContext';
 import { useI18n } from '../contexts/I18nContext';
 import { useTTS, type ActiveNarrationSession } from '../contexts/TTSContext';
 import { useTranslation } from '../contexts/TranslationContext';
+import { BackNavButton } from './BackNavButton';
+import { useHistoryBackClose } from '../hooks/useHistoryBackClose';
 import { COMMERCIAL_PLAN_MATRIX } from '../config/planConfig';
 import {
   buildVolatileCameraSentences,
@@ -526,6 +528,8 @@ export function CameraReaderModal({
         ? formatCountdownMmSs(tts.sleepTimerRemainingSec)
         : null;
 
+  useHistoryBackClose(open, handleCloseModal, 'camera-reader');
+
   if (!open || typeof document === 'undefined') return null;
 
   // Stage 1: Friendly on-demand Camera Consent Dialog
@@ -544,15 +548,22 @@ export function CameraReaderModal({
           className="w-full sm:max-w-md max-h-[90dvh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-rv-elevated border border-rv-border rv-float-shadow overflow-hidden"
         >
           <div className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain touch-pan-y p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] space-y-4">
-            <div className="flex items-start justify-between gap-3">
-              <div className="w-12 h-12 rounded-2xl bg-rv-accent-soft text-rv-accent flex items-center justify-center shrink-0">
-                <Camera className="w-6 h-6" aria-hidden="true" />
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <BackNavButton
+                  onClick={handleCloseModal}
+                  ariaLabel="Voltar para a página inicial"
+                  testId="camera-consent-back-btn"
+                />
+                <div className="w-10 h-10 rounded-xl bg-rv-accent-soft text-rv-accent flex items-center justify-center shrink-0">
+                  <Camera className="w-5 h-5" aria-hidden="true" />
+                </div>
               </div>
               <button
                 type="button"
                 onClick={handleCloseModal}
                 aria-label={t('commonClose')}
-                className="min-h-[40px] min-w-[40px] -mr-2 -mt-2 flex items-center justify-center rounded-xl text-rv-muted hover:text-rv-text hover:bg-rv-surface active:scale-95 transition-transform cursor-pointer"
+                className="min-h-[40px] min-w-[40px] -mr-2 flex items-center justify-center rounded-xl text-rv-muted hover:text-rv-text hover:bg-rv-surface active:scale-95 transition-transform cursor-pointer"
               >
                 <X className="w-5 h-5" aria-hidden="true" />
               </button>
@@ -610,6 +621,12 @@ export function CameraReaderModal({
       {/* Top Bar: Persistent Volatile Badge + Close / New Photo (ZERO Save/Download/Share buttons) */}
       <header className="shrink-0 z-20 flex items-center justify-between gap-2 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] py-3 pt-safe bg-[#0E1117]/90 backdrop-blur-xl border-b border-white/10">
         <div className="flex items-center gap-2 min-w-0">
+          <BackNavButton
+            onClick={handleCloseModal}
+            variant="dark-overlay"
+            ariaLabel="Voltar para a página inicial"
+            testId="camera-header-back-btn"
+          />
           <div
             data-testid="camera-volatile-badge"
             className="inline-flex items-center gap-2 min-w-0 px-3 py-1.5 rounded-xl bg-[#0F766E]/25 border border-[#38BDF8]/30 text-xs font-semibold text-[#38BDF8]"

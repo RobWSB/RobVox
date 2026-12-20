@@ -1,0 +1,86 @@
+/**
+ * RobVox — Aplicativo de Leitura e Narração
+ * Desenvolvedor: RWSB Ecossistema de Soluções Inteligentes
+ *
+ * Discreet single-deploy update toast (`AppUpdateToast.tsx`).
+ * Detects waiting Service Worker updates published via Vercel and lets the user
+ * click "Atualizar agora" without losing local library data or active reading.
+ */
+
+import { useEffect, useState } from 'react';
+import { RefreshCw, X } from 'lucide-react';
+import {
+  applyPendingAppUpdate,
+  dismissPendingAppUpdate,
+  getAppUpdateSnapshot,
+  subscribeAppUpdate,
+} from '../services/pwa';
+import { isUpdateBannerVisible, type ManualUpdateBannerState } from '../utils/appEdition';
+import { CENTRAL_APP_VERSION } from '../utils/appVersion';
+
+interface AppUpdateToastProps {
+  suppressed?: boolean;
+}
+
+export function AppUpdateToast({ suppressed = false }: AppUpdateToastProps) {
+  const [state, setState] = useState<ManualUpdateBannerState>(() => getAppUpdateSnapshot());
+
+  useEffect(() => {
+    return subscribeAppUpdate(setState);
+  }, []);
+
+  if (suppressed || !isUpdateBannerVisible(state)) {
+    return null;
+  }
+
+  return (
+    <aside
+      role="status"
+      aria-live="polite"
+      aria-label="Nova versão disponível"
+      data-testid="app-update-toast"
+      className="fixed top-3 inset-x-3 md:left-[100px] md:right-6 z-50 flex justify-center pointer-events-none"
+    >
+      <div className="pointer-events-auto w-full max-w-xl rounded-2xl bg-rv-elevated/95 backdrop-blur-xl border border-rv-accent/35 rv-float-shadow px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="w-9 h-9 rounded-xl bg-rv-accent-soft border border-rv-accent/30 text-rv-accent flex items-center justify-center shrink-0">
+            <RefreshCw
+              className={`w-4 h-4 ${state.applying ? 'animate-spin' : ''}`}
+              aria-hidden="true"
+            />
+          </span>
+          <div className="min-w-0">
+            <p className="text-xs sm:text-[13px] font-semibold text-rv-text leading-snug">
+              Nova versão disponível
+            </p>
+            <p className="text-[11px] text-rv-muted leading-snug">
+              Atualize o RobVox ({CENTRAL_APP_VERSION}) sem perder seus PDFs, notas ou progresso.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            disabled={state.applying}
+            onClick={applyPendingAppUpdate}
+            data-testid="app-update-toast-apply-btn"
+            className="min-h-[38px] px-3.5 rounded-xl rv-brand-cta text-xs font-semibold active:scale-95 transition-transform cursor-pointer disabled:opacity-50 whitespace-nowrap"
+          >
+            {state.applying ? 'Atualizando...' : 'Atualizar agora'}
+          </button>
+          <button
+            type="button"
+            disabled={state.applying}
+            onClick={dismissPendingAppUpdate}
+            aria-label="Fechar aviso de atualização"
+            data-testid="app-update-toast-dismiss-btn"
+            className="min-h-[38px] min-w-[38px] rounded-xl border border-rv-border bg-rv-surface hover:bg-rv-hover text-rv-muted hover:text-rv-text inline-flex items-center justify-center active:scale-95 transition-transform cursor-pointer disabled:opacity-50"
+          >
+            <X className="w-4 h-4" aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+    </aside>
+  );
+}

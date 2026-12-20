@@ -2022,7 +2022,7 @@ export function ReaderView({
                     </span>
                     <span
                       data-testid="plus-feature-badge"
-                      className="sm:hidden absolute -top-1.5 -right-1 inline-flex items-center gap-0.5 px-1 py-[1px] rounded bg-[#0B0E14] border border-[#38BDF8]/50 text-[#38BDF8] text-[7px] font-bold uppercase leading-none pointer-events-none"
+                      className="sm:hidden absolute -top-1.5 -right-1 inline-flex items-center gap-0.5 px-1 py-[1px] rounded bg-rv-elevated border border-rv-accent/50 text-rv-accent text-[7px] font-bold uppercase leading-none pointer-events-none"
                     >
                       <Lock className="w-2 h-2 shrink-0" aria-hidden="true" />
                       <span>Plus</span>
@@ -2075,7 +2075,7 @@ export function ReaderView({
               {mode === 'original' && !canReading3D && (
                 <span
                   data-testid="plus-feature-badge"
-                  className="absolute -top-1.5 -right-1 inline-flex items-center gap-0.5 px-1 py-[1px] rounded bg-[#0B0E14] border border-[#38BDF8]/50 text-[#38BDF8] text-[7px] font-bold uppercase leading-none pointer-events-none"
+                  className="absolute -top-1.5 -right-1 inline-flex items-center gap-0.5 px-1 py-[1px] rounded bg-rv-elevated border border-rv-accent/50 text-rv-accent text-[7px] font-bold uppercase leading-none pointer-events-none"
                 >
                   <Lock className="w-2 h-2 shrink-0" aria-hidden="true" />
                   <span>Plus</span>
@@ -2632,7 +2632,7 @@ export function ReaderView({
                                         e.stopPropagation();
                                         void handleOpenFigureCaption(cap);
                                       }}
-                                      className="inline-flex items-center gap-1.5 min-h-[32px] px-2.5 rounded-lg border border-[#0F766E]/30 bg-[#0F766E]/10 hover:bg-[#0F766E]/18 text-[#0F766E] text-[11px] font-semibold transition-colors cursor-pointer"
+                                      className="inline-flex items-center gap-1.5 min-h-[32px] px-2.5 rounded-lg border border-rv-accent/30 bg-rv-accent/10 hover:bg-rv-accent/18 text-rv-accent text-[11px] font-semibold transition-colors cursor-pointer"
                                     >
                                       {cap.kind === 'table' ? (
                                         <Table2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -2657,7 +2657,7 @@ export function ReaderView({
                                   className="font-sans rounded-xl border border-black/10 bg-black/[0.03] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#475569]"
                                 >
                                   <span className="inline-flex items-center gap-1.5">
-                                    <Table2 className="w-3.5 h-3.5 text-[#0F766E] shrink-0" aria-hidden="true" />
+                                    <Table2 className="w-3.5 h-3.5 text-rv-accent shrink-0" aria-hidden="true" />
                                     <span>Tabela omitida na narração para manter a leitura fluida</span>
                                   </span>
                                   {!isOverlaySnapshot && tableCap && (
@@ -2667,7 +2667,7 @@ export function ReaderView({
                                         e.stopPropagation();
                                         void handleOpenFigureCaption(tableCap);
                                       }}
-                                      className="inline-flex items-center gap-1.5 min-h-[30px] px-2.5 rounded-lg bg-[#0F766E] text-white text-[11px] font-semibold cursor-pointer"
+                                      className="inline-flex items-center gap-1.5 min-h-[30px] px-2.5 rounded-lg bg-rv-accent text-rv-accent-contrast text-[11px] font-semibold cursor-pointer"
                                     >
                                       <span>Ver {tableCap.label}</span>
                                       {!canInlineFigures && <PlusBadge />}

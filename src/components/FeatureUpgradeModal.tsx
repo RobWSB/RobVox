@@ -83,7 +83,7 @@ export function PlusBadge({ className = '' }: { className?: string }) {
   return (
     <span
       data-testid="plus-feature-badge"
-      className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-[#38BDF8]/15 border border-[#38BDF8]/35 text-[#38BDF8] text-[9px] font-bold uppercase tracking-wide leading-none shrink-0 ${className}`}
+      className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-rv-accent-soft border border-rv-accent/35 text-rv-accent text-[9px] font-bold uppercase tracking-wide leading-none shrink-0 ${className}`}
     >
       <Lock className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
       <span>Plus</span>
@@ -129,7 +129,7 @@ export function FeatureUpgradeModal({
               <span>Plano atual: {tier === 'basic' ? 'Basic (1 dispositivo)' : tier === 'plus' ? 'Plus (3 dispositivos)' : 'Free (1 dispositivo)'}</span>
             </span>
             {!isAndroidApp && (
-              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-[#38BDF8]/15 text-[#38BDF8] border border-[#38BDF8]/30">
+              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-rv-accent-soft text-rv-accent border border-rv-accent/30">
                 Pagamento único
               </span>
             )}
@@ -153,17 +153,17 @@ export function FeatureUpgradeModal({
               {tier === 'basic' ? (
                 <div
                   data-testid="feature-modal-basic-upgrade-box"
-                  className="rounded-xl bg-[#0F766E]/15 border border-[#38BDF8]/35 p-3 space-y-1"
+                  className="rounded-xl bg-rv-accent-soft border border-rv-accent/35 p-3 space-y-1"
                 >
                   <p className="text-xs font-bold text-rv-text flex flex-wrap items-baseline gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5 text-[#38BDF8] shrink-0 self-center" aria-hidden="true" />
+                    <Sparkles className="w-3.5 h-3.5 text-rv-accent shrink-0 self-center" aria-hidden="true" />
                     <span>{BASIC_TO_PLUS_UPGRADE.title}:</span>
                     <span className="font-normal text-rv-muted">de</span>
                     <del className="font-normal text-rv-muted line-through">
                       {BASIC_TO_PLUS_UPGRADE.officialPriceLabel}
                     </del>
                     <span className="font-normal text-rv-muted">por</span>
-                    <span className="text-[#38BDF8] font-extrabold">
+                    <span className="text-rv-accent font-extrabold">
                       {BASIC_TO_PLUS_UPGRADE.priceLabel}
                     </span>
                     <span className="font-semibold">— {BASIC_TO_PLUS_UPGRADE.billingLabel}</span>
@@ -188,7 +188,7 @@ export function FeatureUpgradeModal({
                     </p>
                     <p className="text-rv-muted">Pagamento único • 1 disp. • 100 licenças</p>
                   </div>
-                  <div className="rounded-xl bg-[#0F766E]/15 border border-[#38BDF8]/40 p-2.5 space-y-0.5">
+                  <div className="rounded-xl bg-rv-accent-soft border border-rv-accent/40 p-2.5 space-y-0.5">
                     <p className="font-bold text-rv-text">Plus</p>
                     <p className="flex flex-wrap items-baseline gap-1">
                       <span className="text-rv-muted">de</span>
@@ -196,11 +196,11 @@ export function FeatureUpgradeModal({
                         {PERPETUAL_PLANS.plus.officialPriceLabel}
                       </del>
                       <span className="text-rv-muted">por</span>
-                      <strong className="text-sm font-extrabold text-[#38BDF8]">
+                      <strong className="text-sm font-extrabold text-rv-accent">
                         {PERPETUAL_PLANS.plus.priceLabel}
                       </strong>
                     </p>
-                    <p className="text-[#38BDF8] font-medium">Pagamento único • 3 disp. • 100 licenças</p>
+                    <p className="text-rv-accent font-medium">Pagamento único • 3 disp. • 100 licenças</p>
                   </div>
                 </div>
               )}

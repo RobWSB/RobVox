@@ -12,6 +12,8 @@ import { getLegalDocumentContent, type LegalDocumentKind } from '../utils/legalC
 import { SUPPORT_EMAIL } from '../utils/supportDiagnostics';
 import { DEVELOPER_IDENTITY } from '../utils/appAuthorship';
 import { PRIVACY_POLICY_ROUTE, handleSpaLinkClick } from '../utils/appRoutes';
+import { BackNavButton } from './BackNavButton';
+import { useHistoryBackClose } from '../hooks/useHistoryBackClose';
 
 interface LegalDocumentModalProps {
   kind: LegalDocumentKind | null;
@@ -21,6 +23,8 @@ interface LegalDocumentModalProps {
 export const LegalDocumentModal: React.FC<LegalDocumentModalProps> = ({ kind, onClose }) => {
   const { language, t } = useI18n();
   const [copiedEmail, setCopiedEmail] = useState(false);
+
+  useHistoryBackClose(Boolean(kind), onClose, 'legal-modal');
 
   useEffect(() => {
     if (!kind) return;
@@ -79,21 +83,30 @@ export const LegalDocumentModal: React.FC<LegalDocumentModalProps> = ({ kind, on
         onClick={(e) => e.stopPropagation()}
         className="w-full sm:max-w-xl max-h-[90dvh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-[var(--rv-surface)] border border-[var(--rv-border)] shadow-2xl overflow-hidden"
       >
-        <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-[var(--rv-border)]">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[var(--rv-accent-soft)] text-[var(--rv-accent)]">
-              {kind === 'privacy' ? <ShieldCheck className="w-5 h-5" /> : <FileText className="w-5 h-5" />}
+        <div className="flex items-center justify-between gap-2.5 px-4 sm:px-5 py-3.5 border-b border-[var(--rv-border)]">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <BackNavButton
+              onClick={onClose}
+              ariaLabel="Voltar para a tela anterior"
+              testId="legal-modal-back-btn"
+            />
+            <div className="hidden sm:flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--rv-accent-soft)] text-[var(--rv-accent)]">
+              {kind === 'privacy' ? <ShieldCheck className="w-4 h-4" /> : <FileText className="w-4 h-4" />}
             </div>
             <div className="min-w-0">
-              <h2 className="text-base font-bold text-[var(--rv-text)] truncate">{doc.title}</h2>
-              <p className="text-xs text-[var(--rv-text-muted)] truncate">{doc.updatedLabel}</p>
+              <h2 className="text-sm sm:text-base font-bold text-[var(--rv-text)] truncate">
+                {doc.title}
+              </h2>
+              <p className="text-[11px] sm:text-xs text-[var(--rv-text-muted)] truncate">
+                {doc.updatedLabel}
+              </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label={t('commonClose')}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--rv-border)] text-[var(--rv-text-muted)] hover:text-[var(--rv-text)] hover:bg-[var(--rv-surface-hover)] transition-colors cursor-pointer"
+            className="flex min-h-[40px] min-w-[40px] shrink-0 items-center justify-center rounded-xl border border-[var(--rv-border)] text-[var(--rv-text-muted)] hover:text-[var(--rv-text)] hover:bg-[var(--rv-surface-hover)] transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>

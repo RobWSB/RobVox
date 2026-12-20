@@ -2,7 +2,7 @@ import { BookOpen, ExternalLink, FileText, Layers, Mail, ShieldCheck, Sparkles, 
 import { BottomSheet } from './BottomSheet';
 import { RobVoxLogo } from './RobVoxLogo';
 import { APP_AUTHORSHIP, DEVELOPER_IDENTITY } from '../utils/appAuthorship';
-import { APP_VERSION } from '../config.js';
+import { CENTRAL_APP_VERSION as APP_VERSION } from '../utils/appVersion';
 import { SUPPORT_EMAIL } from '../utils/supportDiagnostics';
 import { PRIVACY_POLICY_ROUTE, handleSpaLinkClick } from '../utils/appRoutes';
 
@@ -35,19 +35,19 @@ export function AboutRobVoxModal({
     >
       <div className="space-y-4" data-testid="about-robvox-modal">
         {/* Brand Showcase Header */}
-        <section className="rounded-3xl rv-brand-surface border border-[#38BDF8]/25 p-5 flex flex-col items-center text-center gap-3.5">
+        <section className="rounded-3xl rv-brand-surface border border-rv-brand-accent/25 p-5 flex flex-col items-center text-center gap-3.5">
           <RobVoxLogo size={72} className="rounded-[20px] shadow-xl" />
           <div className="space-y-1">
             <h3 className="text-xl font-bold tracking-tight text-white">
               {APP_AUTHORSHIP.appName}{' '}
               <span
                 data-testid="about-modal-version"
-                className="text-xs font-semibold text-[#38BDF8] align-middle"
+                className="text-xs font-semibold text-rv-brand-accent align-middle"
               >
                 {APP_VERSION}
               </span>
             </h3>
-            <p className="text-xs font-semibold text-[#38BDF8]" data-testid="about-modal-ecosystem">
+            <p className="text-xs font-semibold text-rv-brand-accent" data-testid="about-modal-ecosystem">
               Desenvolvido por {DEVELOPER_IDENTITY}
             </p>
           </div>

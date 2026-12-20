@@ -60,6 +60,10 @@ export interface UserPreferences {
   ttsRate: number;
   ttsWebSpeechVoiceURI: string;
   ttsNeuralVoiceId: string;
+  ttsScientificNormalizerEnabled?: boolean;
+  ttsCitationMode?: 'omit' | 'soften' | 'keep';
+  ttsNaturalPausesEnabled?: boolean;
+  ttsSilentWifiSyncEnabled?: boolean;
   keepScreenAwake: boolean;
   sleepTimerMode: SleepTimerMode;
   // Etapa 3: Translation & Multi-language Narration preferences
@@ -96,6 +100,10 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   ttsRate: 1,
   ttsWebSpeechVoiceURI: '',
   ttsNeuralVoiceId: 'piper-pt_BR-faber-medium',
+  ttsScientificNormalizerEnabled: true,
+  ttsCitationMode: 'omit',
+  ttsNaturalPausesEnabled: true,
+  ttsSilentWifiSyncEnabled: true,
   keepScreenAwake: true,
   sleepTimerMode: 'off',
   autoTranslateWhenOnline: true,

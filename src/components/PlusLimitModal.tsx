@@ -161,17 +161,18 @@ export function PlusLimitModal({
         data-active-plan={activePlan}
       >
         {/* Branded Hero Header */}
-        <div className="relative overflow-hidden rounded-2xl bg-[#0E1117] border border-white/10 p-4 flex items-center gap-3.5">
+        <div className="relative overflow-hidden rounded-2xl rv-brand-surface p-4 flex items-center gap-3.5">
           <div
             className="pointer-events-none absolute -top-12 -right-10 w-44 h-44 rounded-full opacity-25 blur-2xl"
             style={{
-              background: 'radial-gradient(circle, #38BDF8 0%, #0F766E 65%, transparent 100%)',
+              background:
+                'radial-gradient(circle, var(--rv-brand-surface-accent, #38BDF8) 0%, var(--rv-accent, #0F766E) 65%, transparent 100%)',
             }}
             aria-hidden="true"
           />
           <RobVoxLogo size={46} interactive className="shrink-0 rounded-xl shadow-md" />
           <div className="min-w-0 relative">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-[#38BDF8]">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-rv-brand-accent">
               {PERPETUAL_LICENSE_MODEL_LABEL}
             </p>
             <h4 className="text-sm font-bold text-white leading-snug mt-0.5">
@@ -191,9 +192,9 @@ export function PlusLimitModal({
         <div className="flex items-center justify-center sm:justify-start">
           <p
             data-testid="plans-launch-batch-badge"
-            className="inline-flex flex-wrap items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rv-accent-soft/80 border border-[#38BDF8]/40 text-xs font-semibold text-rv-text leading-snug"
+            className="inline-flex flex-wrap items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rv-accent-soft border border-rv-accent/35 text-xs font-semibold text-rv-text leading-snug"
           >
-            <Sparkles className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" aria-hidden="true" />
+            <Sparkles className="w-3.5 h-3.5 text-rv-accent shrink-0" aria-hidden="true" />
             <span>{LAUNCH_BATCH_LABEL}</span>
           </p>
         </div>
@@ -202,14 +203,14 @@ export function PlusLimitModal({
         {!isAndroidApp && basicUpgradeOffer && (
           <section
             data-testid="plan-upgrade-basic-to-plus"
-            className="rounded-2xl p-4 bg-gradient-to-r from-[#0F766E]/25 via-[#0E1117] to-[#38BDF8]/20 border border-[#38BDF8]/60 space-y-2"
+            className="rounded-2xl p-4 rv-brand-surface border border-rv-brand-accent/55 space-y-2"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Crown className="w-4 h-4 text-[#38BDF8] shrink-0" aria-hidden="true" />
+                <Crown className="w-4 h-4 text-rv-brand-accent shrink-0" aria-hidden="true" />
                 <span className="text-sm font-bold text-white">{basicUpgradeOffer.title}</span>
               </div>
-              <span className="inline-flex flex-wrap items-baseline gap-1.5 px-2.5 py-1 rounded-lg bg-[#38BDF8]/20 border border-[#38BDF8]/45 text-xs text-white">
+              <span className="inline-flex flex-wrap items-baseline gap-1.5 px-2.5 py-1 rounded-lg bg-rv-brand-accent/20 border border-rv-brand-accent/45 text-xs text-white">
                 <span className="text-[11px] text-[#CBD5E1]">de</span>
                 <del
                   className="text-[11px] text-[#CBD5E1] line-through decoration-[#CBD5E1]/90"
@@ -218,7 +219,7 @@ export function PlusLimitModal({
                   {basicUpgradeOffer.officialPriceLabel}
                 </del>
                 <span className="text-[11px] text-[#CBD5E1]">por</span>
-                <strong className="font-extrabold text-[#38BDF8]">
+                <strong className="font-extrabold text-rv-brand-accent">
                   {basicUpgradeOffer.priceLabel}
                 </strong>
                 <span className="text-[11px] font-semibold text-[#E2E8F0]">
@@ -228,7 +229,7 @@ export function PlusLimitModal({
             </div>
             <p className="text-xs text-[#E2E8F0] leading-relaxed">{basicUpgradeOffer.summary}</p>
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-              <div className="flex items-center gap-2 text-[11px] font-semibold text-[#38BDF8]">
+              <div className="flex items-center gap-2 text-[11px] font-semibold text-rv-brand-accent">
                 <ArrowUpRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 <span>{basicUpgradeOffer.devicesTransitionLabel}</span>
               </div>
@@ -258,7 +259,7 @@ export function PlusLimitModal({
           <div
             className={`rounded-2xl p-4 border flex flex-col justify-between gap-3 ${
               activePlan === 'free'
-                ? 'bg-rv-surface border-[#38BDF8]/50'
+                ? 'bg-rv-surface border-rv-accent/50'
                 : 'bg-rv-surface/70 border-rv-border'
             }`}
             data-testid="plan-card-free"
@@ -303,9 +304,9 @@ export function PlusLimitModal({
           <div
             className={`rounded-2xl p-4 border flex flex-col justify-between gap-3 ${
               recommendedPlan === 'basic'
-                ? 'bg-[#0F766E]/15 border-[#38BDF8] shadow-[0_0_24px_rgba(56,189,248,0.12)]'
+                ? 'bg-rv-accent-soft border-rv-accent'
                 : activePlan === 'basic'
-                  ? 'bg-rv-surface border-[#0F766E]'
+                  ? 'bg-rv-surface border-rv-accent'
                   : 'bg-rv-surface border-rv-border'
             }`}
             data-testid="plan-card-basic"
@@ -313,15 +314,15 @@ export function PlusLimitModal({
             <div className="space-y-2.5">
               <div className="flex items-start justify-between gap-2">
                 <span className="text-sm font-bold text-rv-text flex items-center gap-1.5 leading-snug">
-                  <Star className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" aria-hidden="true" />
+                  <Star className="w-3.5 h-3.5 text-rv-accent shrink-0" aria-hidden="true" />
                   <span>{basicPlan.name}</span>
                 </span>
                 {activePlan === 'basic' ? (
-                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-[#0F766E]/25 text-[#38BDF8] whitespace-nowrap shrink-0">
+                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-rv-accent-soft text-rv-accent whitespace-nowrap shrink-0">
                     {t('planCurrentBadge')}
                   </span>
                 ) : recommendedPlan === 'basic' ? (
-                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-[#38BDF8]/20 text-[#38BDF8] whitespace-nowrap shrink-0">
+                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-rv-accent-soft text-rv-accent whitespace-nowrap shrink-0">
                     {t('planUnlocksHere')}
                   </span>
                 ) : null}
@@ -356,7 +357,7 @@ export function PlusLimitModal({
               <ul className="space-y-1.5 text-[11px] text-rv-text pt-1">
                 {basicPlan.includedFeatures.map((feat) => (
                   <li key={feat} className="flex items-start gap-2">
-                    <Check className="w-3.5 h-3.5 text-[#38BDF8] shrink-0 mt-0.5" aria-hidden="true" />
+                    <Check className="w-3.5 h-3.5 text-rv-accent shrink-0 mt-0.5" aria-hidden="true" />
                     <span>{feat}</span>
                   </li>
                 ))}
@@ -388,25 +389,25 @@ export function PlusLimitModal({
 
           {/* 3. Plus — R$ 119,90 pagamento único (3 dispositivos) */}
           <div
-            className={`rounded-2xl p-4 border flex flex-col justify-between gap-3 ${
+            className={`rounded-2xl p-4 border flex flex-col justify-between gap-3 rv-brand-surface ${
               recommendedPlan === 'plus'
-                ? 'bg-gradient-to-b from-[#0F766E]/25 to-[#0E1117] border-[#38BDF8] shadow-[0_0_28px_rgba(56,189,248,0.18)]'
-                : 'bg-[#0E1117] border-[#0F766E]/60'
+                ? 'border-rv-brand-accent rv-float-shadow'
+                : 'border-rv-brand-accent/45'
             }`}
             data-testid="plan-card-plus"
           >
             <div className="space-y-2.5">
               <div className="flex items-start justify-between gap-2">
                 <span className="text-sm font-bold text-white flex items-center gap-1.5 leading-snug">
-                  <Crown className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" aria-hidden="true" />
+                  <Crown className="w-3.5 h-3.5 text-rv-brand-accent shrink-0" aria-hidden="true" />
                   <span>{plusPlan.name}</span>
                 </span>
                 {activePlan === 'plus' ? (
-                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-[#38BDF8]/20 text-[#38BDF8] whitespace-nowrap shrink-0">
+                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-rv-brand-accent/20 text-rv-brand-accent whitespace-nowrap shrink-0">
                     {t('planCurrentBadge')}
                   </span>
                 ) : (
-                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-gradient-to-r from-[#0F766E] to-[#38BDF8] text-white whitespace-nowrap shrink-0">
+                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md rv-brand-cta whitespace-nowrap shrink-0">
                     Completo
                   </span>
                 )}
@@ -432,7 +433,7 @@ export function PlusLimitModal({
                 <p className="text-2xl font-extrabold tracking-tight text-white leading-tight">
                   {basicUpgradeOffer ? basicUpgradeOffer.priceLabel : plusPlan.priceLabel}
                 </p>
-                <p className="text-[11px] font-semibold text-[#38BDF8] leading-snug">
+                <p className="text-[11px] font-semibold text-rv-brand-accent leading-snug">
                   {basicUpgradeOffer
                     ? `Upgrade Basic → Plus • ${basicUpgradeOffer.billingLabel} • ${plusPlan.devicesLabel}`
                     : `${plusPlan.billingLabel} • ${plusPlan.devicesLabel}`}
@@ -447,7 +448,7 @@ export function PlusLimitModal({
               <ul className="space-y-1.5 text-[11px] text-[#E2E8F0] pt-1">
                 {plusPlan.includedFeatures.map((feat) => (
                   <li key={feat} className="flex items-start gap-2">
-                    <Sparkles className="w-3.5 h-3.5 text-[#38BDF8] shrink-0 mt-0.5" aria-hidden="true" />
+                    <Sparkles className="w-3.5 h-3.5 text-rv-brand-accent shrink-0 mt-0.5" aria-hidden="true" />
                     <span>{feat}</span>
                   </li>
                 ))}
@@ -547,7 +548,7 @@ export function PlusLimitModal({
             className="p-3.5 rounded-2xl bg-rv-surface border border-rv-border space-y-2.5"
           >
             <div className="flex items-start gap-2.5">
-              <Smartphone className="w-4 h-4 text-[#38BDF8] shrink-0 mt-0.5" aria-hidden="true" />
+              <Smartphone className="w-4 h-4 text-rv-accent shrink-0 mt-0.5" aria-hidden="true" />
               <div className="space-y-1 min-w-0">
                 <p className="text-xs font-semibold text-rv-text">{t('plansWebPlayGuideTitle')}</p>
                 <p className="text-[11px] text-rv-muted leading-relaxed">
@@ -563,7 +564,7 @@ export function PlusLimitModal({
                 data-testid="plans-open-play-store-link"
                 className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 rounded-xl bg-rv-elevated border border-rv-border text-xs font-semibold text-rv-text hover:bg-rv-hover"
               >
-                <ExternalLink className="w-3.5 h-3.5 text-[#38BDF8]" aria-hidden="true" />
+                <ExternalLink className="w-3.5 h-3.5 text-rv-accent" aria-hidden="true" />
                 <span>{t('plansOpenPlayStoreBtn')}</span>
               </a>
             )}
@@ -575,7 +576,7 @@ export function PlusLimitModal({
             data-testid="plans-desktop-web-section"
             className="p-3.5 rounded-2xl bg-rv-surface border border-rv-border flex items-start gap-2.5"
           >
-            <Laptop className="w-4 h-4 text-[#38BDF8] shrink-0 mt-0.5" aria-hidden="true" />
+            <Laptop className="w-4 h-4 text-rv-accent shrink-0 mt-0.5" aria-hidden="true" />
             <div className="space-y-1 min-w-0">
               <p className="text-xs font-semibold text-rv-text">{t('plansDesktopWebTitle')}</p>
               <p className="text-[11px] text-rv-muted leading-relaxed">
@@ -590,7 +591,7 @@ export function PlusLimitModal({
         <div className="pt-1 space-y-2.5">
           {!isAndroidApp && (
             <div
-              className="w-full min-h-[48px] px-4 rounded-2xl bg-gradient-to-r from-[#0F766E]/80 to-[#38BDF8]/80 text-white text-sm font-semibold flex items-center justify-center gap-2 opacity-95 select-none text-center"
+              className="w-full min-h-[48px] px-4 rounded-2xl rv-brand-cta text-sm font-semibold flex items-center justify-center gap-2 opacity-95 select-none text-center"
               data-testid="plans-coming-soon-cta"
             >
               <Crown className="w-4 h-4 shrink-0" aria-hidden="true" />

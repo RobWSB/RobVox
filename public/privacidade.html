@@ -37,10 +37,18 @@
         box-sizing: border-box;
       }
       html {
+        min-height: 100%;
+        height: auto;
+        overflow-x: clip;
+        overflow-y: visible;
         scroll-behavior: smooth;
       }
       body {
         margin: 0;
+        min-height: 100vh;
+        height: auto;
+        overflow-x: clip;
+        overflow-y: visible;
         font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
         background: var(--bg);
         color: var(--text);
@@ -50,55 +58,121 @@
       header {
         position: sticky;
         top: 0;
-        z-index: 20;
+        z-index: 30;
         backdrop-filter: blur(12px);
-        background: color-mix(in srgb, var(--bg) 90%, transparent);
+        background: color-mix(in srgb, var(--bg) 94%, transparent);
         border-bottom: 1px solid var(--border);
       }
       .header-inner {
         max-width: 880px;
         margin: 0 auto;
-        padding: 12px 20px;
+        padding: 10px 16px;
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 12px;
+        gap: 10px;
       }
       .brand {
         display: flex;
         align-items: center;
-        gap: 12px;
+        gap: 10px;
+        min-width: 0;
         text-decoration: none;
         color: var(--text);
+        border-radius: 12px;
+        padding: 2px 6px 2px 2px;
+        transition: opacity 150ms ease;
+      }
+      .brand:hover {
+        opacity: 0.88;
       }
       .brand img {
-        width: 38px;
-        height: 38px;
+        width: 36px;
+        height: 36px;
         border-radius: 10px;
         object-fit: cover;
+        flex-shrink: 0;
       }
       .brand-title {
-        font-size: 15px;
+        font-size: 14px;
         font-weight: 700;
         margin: 0;
+        white-space: nowrap;
+      }
+      .brand-title span {
+        font-size: 12px;
+        color: var(--accent);
+        font-weight: 600;
       }
       .brand-sub {
         font-size: 11px;
         color: var(--muted);
         margin: 0;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .header-left {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+      }
+      .btn-back-left {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        min-height: 40px;
+        min-width: 40px;
+        padding: 0 10px;
+        border-radius: 12px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--muted);
+        font-size: 12px;
+        font-weight: 600;
+        text-decoration: none;
+        flex-shrink: 0;
+        transition: color 150ms ease, background-color 150ms ease;
+      }
+      .btn-back-left:hover {
+        color: var(--text);
+        background: var(--elevated);
+      }
+      .btn-back-left span {
+        display: none;
+      }
+      @media (min-width: 640px) {
+        .btn-back-left {
+          padding: 0 12px;
+        }
+        .btn-back-left span {
+          display: inline;
+        }
       }
       .btn-primary {
         display: inline-flex;
         align-items: center;
         gap: 6px;
-        padding: 10px 16px;
+        min-height: 40px;
+        padding: 8px 14px;
         border-radius: 12px;
         background: linear-gradient(135deg, #0f766e 0%, #0e7490 55%, #0284c7 100%);
         color: #ffffff;
-        font-size: 13px;
+        font-size: 12px;
         font-weight: 600;
         text-decoration: none;
         white-space: nowrap;
+        flex-shrink: 0;
+      }
+      .btn-primary.header-cta {
+        display: none;
+      }
+      @media (min-width: 640px) {
+        .btn-primary.header-cta {
+          display: inline-flex;
+        }
       }
       .btn-primary:hover {
         opacity: 0.94;
@@ -106,15 +180,27 @@
       main {
         max-width: 880px;
         margin: 0 auto;
-        padding: 32px 20px 56px;
+        padding: 28px 16px 64px;
+      }
+      @media (min-width: 640px) {
+        .header-inner {
+          padding: 12px 24px;
+        }
+        main {
+          padding: 36px 24px 72px;
+        }
+        .btn-primary {
+          font-size: 13px;
+          padding: 10px 16px;
+        }
       }
       .hero {
         background: linear-gradient(145deg, #0e1117 0%, #132234 60%, #0f3a42 100%);
         border: 1px solid rgba(56, 189, 248, 0.28);
         border-radius: 24px;
-        padding: 28px 24px;
+        padding: 26px 22px;
         color: #f8fafc;
-        margin-bottom: 24px;
+        margin-bottom: 20px;
       }
       .hero-meta {
         font-size: 12px;
@@ -154,6 +240,51 @@
         font-size: 12.5px;
         color: #cbd5e1;
       }
+      .toc {
+        scroll-margin-top: 96px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 18px;
+        padding: 18px 22px;
+        margin-bottom: 20px;
+      }
+      .toc-label {
+        margin: 0 0 10px;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+      .toc ol {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+        gap: 8px 20px;
+      }
+      .toc a {
+        display: inline-flex;
+        align-items: baseline;
+        gap: 8px;
+        color: var(--text);
+        text-decoration: none;
+        font-size: 13px;
+        padding: 3px 0;
+      }
+      .toc a:hover {
+        color: var(--accent);
+        text-decoration: underline;
+      }
+      .toc .num {
+        color: var(--accent);
+        font-weight: 700;
+      }
+      section.card,
+      .contact-box {
+        scroll-margin-top: 96px;
+      }
       section.card {
         background: var(--surface);
         border: 1px solid var(--border);
@@ -187,12 +318,29 @@
       section.card li:last-child {
         margin-bottom: 0;
       }
+      .section-footer {
+        margin-top: 14px;
+        padding-top: 10px;
+        border-top: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+        display: flex;
+        justify-content: flex-end;
+      }
+      .back-toc-link {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--muted);
+        text-decoration: none;
+        padding: 4px 2px;
+      }
+      .back-toc-link:hover {
+        color: var(--accent);
+      }
       .contact-box {
         background: var(--elevated);
         border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--border));
         border-radius: 18px;
         padding: 22px 24px;
-        margin-top: 24px;
+        margin-top: 20px;
       }
       .contact-box h2 {
         margin: 0 0 8px;
@@ -213,14 +361,44 @@
       }
       footer {
         border-top: 1px solid var(--border);
-        padding: 24px 20px;
+        padding: 24px 20px 80px;
         text-align: center;
         font-size: 12.5px;
         color: var(--muted);
       }
+      .scroll-top-btn {
+        position: fixed;
+        right: 16px;
+        bottom: max(20px, env(safe-area-inset-bottom));
+        z-index: 40;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        min-height: 44px;
+        padding: 0 16px;
+        border: none;
+        border-radius: 9999px;
+        background: linear-gradient(135deg, #0f766e 0%, #0e7490 55%, #0284c7 100%);
+        color: #ffffff;
+        font-size: 12.5px;
+        font-weight: 600;
+        cursor: pointer;
+        box-shadow: 0 10px 26px rgba(0, 0, 0, 0.35);
+        opacity: 0;
+        transform: translateY(12px);
+        pointer-events: none;
+        transition: opacity 200ms ease, transform 200ms ease;
+      }
+      .scroll-top-btn.visible {
+        opacity: 1;
+        transform: translateY(0);
+        pointer-events: auto;
+      }
       @media print {
         header,
-        .btn-primary {
+        .btn-primary,
+        .scroll-top-btn,
+        .section-footer {
           display: none !important;
         }
         body {
@@ -228,6 +406,7 @@
           color: #111827;
         }
         .hero,
+        .toc,
         section.card,
         .contact-box {
           background: #ffffff !important;
@@ -243,17 +422,35 @@
       }
     </style>
   </head>
-  <body>
+  <body id="topo">
     <header>
       <div class="header-inner">
-        <a class="brand" href="/">
-          <img src="/logo-robvox.png" alt="Logo RobVox" />
-          <div>
-            <p class="brand-title">RobVox v6.0</p>
-            <p class="brand-sub">Política de Privacidade • LGPD</p>
-          </div>
-        </a>
-        <a class="btn-primary" href="/">← Voltar ao RobVox</a>
+        <div class="header-left">
+          <a
+            class="btn-back-left"
+            href="/"
+            aria-label="Voltar para a página inicial"
+            title="Voltar para a página inicial"
+            data-testid="static-header-back-btn"
+          >
+            ← <span>Voltar</span>
+          </a>
+          <a
+            class="brand"
+            href="/"
+            aria-label="Voltar para a página inicial do RobVox"
+            data-testid="static-header-logo-link"
+          >
+            <img src="/logo-robvox.png" alt="Logo RobVox" />
+            <div>
+              <p class="brand-title">RobVox <span>v6.0</span></p>
+              <p class="brand-sub">Privacidade • LGPD</p>
+            </div>
+          </a>
+        </div>
+        <a class="btn-primary header-cta" href="/" data-testid="static-back-home-btn"
+          >← Voltar para o RobVox</a
+        >
       </div>
     </header>
 
@@ -282,6 +479,62 @@
         </div>
       </div>
 
+      <nav
+        class="toc"
+        id="sumario-rapido"
+        aria-label="Índice da Política de Privacidade"
+        data-testid="static-privacy-toc"
+      >
+        <p class="toc-label">Sumário rápido</p>
+        <ol>
+          <li>
+            <a href="#escopo"
+              ><span class="num">1.</span>Controlador, Escopo e Conformidade com a LGPD</a
+            >
+          </li>
+          <li>
+            <a href="#processamento-local"
+              ><span class="num">2.</span>Processamento Local (Offline-First): PDFs, TTS e
+              "Capturas"</a
+            >
+          </li>
+          <li>
+            <a href="#conta-supabase"
+              ><span class="num">3.</span>Dados de Conta, Autenticação e Licença Perpétua
+              (Supabase)</a
+            >
+          </li>
+          <li>
+            <a href="#pagamentos-mercadopago"
+              ><span class="num">4.</span>Pagamentos (Mercado Pago / Google Play) e Arrependimento</a
+            >
+          </li>
+          <li>
+            <a href="#bases-legais-seguranca"
+              ><span class="num">5.</span>Bases Legais, Compartilhamento e Segurança da
+              Informação</a
+            >
+          </li>
+          <li>
+            <a href="#direitos-exclusao"
+              ><span class="num">6.</span>Direitos do Titular (Art. 18 da LGPD) e Exclusão de
+              Conta</a
+            >
+          </li>
+          <li>
+            <a href="#cookies-atualizacoes"
+              ><span class="num">7.</span>Armazenamento Local, Cookies e Atualizações desta
+              Política</a
+            >
+          </li>
+          <li>
+            <a href="#contato-dpo"
+              ><span class="num">8.</span>Canal Oficial LGPD e Exclusão de Conta</a
+            >
+          </li>
+        </ol>
+      </nav>
+
       <section class="card" id="escopo">
         <h2>1. Controlador, Escopo e Conformidade com a LGPD</h2>
         <p>
@@ -290,6 +543,9 @@
           ("Controlador"), trata dados pessoais em conformidade com a Lei nº 13.709/2018 (LGPD), o
           Código de Defesa do Consumidor e as diretrizes da Google Play Store.
         </p>
+        <div class="section-footer">
+          <a class="back-toc-link" href="#sumario-rapido">↑ Voltar ao sumário</a>
+        </div>
       </section>
 
       <section class="card" id="processamento-local">
@@ -316,6 +572,9 @@
             resultado na tela, sem envio do PDF completo.
           </li>
         </ul>
+        <div class="section-footer">
+          <a class="back-toc-link" href="#sumario-rapido">↑ Voltar ao sumário</a>
+        </div>
       </section>
 
       <section class="card" id="conta-supabase">
@@ -341,6 +600,9 @@
             do RobVox.
           </li>
         </ul>
+        <div class="section-footer">
+          <a class="back-toc-link" href="#sumario-rapido">↑ Voltar ao sumário</a>
+        </div>
       </section>
 
       <section class="card" id="pagamentos-mercadopago">
@@ -371,6 +633,9 @@
             plano anterior sem apagar seus arquivos locais.
           </li>
         </ul>
+        <div class="section-footer">
+          <a class="back-toc-link" href="#sumario-rapido">↑ Voltar ao sumário</a>
+        </div>
       </section>
 
       <section class="card" id="bases-legais-seguranca">
@@ -395,6 +660,9 @@
             no servidor.
           </li>
         </ul>
+        <div class="section-footer">
+          <a class="back-toc-link" href="#sumario-rapido">↑ Voltar ao sumário</a>
+        </div>
       </section>
 
       <section class="card" id="direitos-exclusao">
@@ -414,20 +682,26 @@
             abaixo.
           </li>
         </ul>
+        <div class="section-footer">
+          <a class="back-toc-link" href="#sumario-rapido">↑ Voltar ao sumário</a>
+        </div>
       </section>
 
-      <section class="card" id="cookies">
-        <h2>7. Armazenamento Local, Cookies e Atualizações</h2>
+      <section class="card" id="cookies-atualizacoes">
+        <h2>7. Armazenamento Local, Cookies e Atualizações desta Política</h2>
         <p>
           O RobVox utiliza armazenamento local do navegador (localStorage, IndexedDB e Service
           Worker) apenas para recursos funcionais essenciais (preferências visuais, sessão e uso
           offline). Esta política pode ser atualizada periodicamente, mantendo sempre a data da
           última revisão no topo desta página.
         </p>
+        <div class="section-footer">
+          <a class="back-toc-link" href="#sumario-rapido">↑ Voltar ao sumário</a>
+        </div>
       </section>
 
-      <div class="contact-box" id="contato">
-        <h2>Canal Oficial de Privacidade, LGPD e Exclusão de Conta</h2>
+      <div class="contact-box" id="contato-dpo">
+        <h2>8. Canal Oficial de Privacidade, LGPD e Exclusão de Conta</h2>
         <p>
           <strong>Controlador / Desenvolvedor:</strong> RWSB Ecossistema de Soluções Inteligentes
         </p>
@@ -445,6 +719,9 @@
         >
           Solicitar exclusão de conta / LGPD
         </a>
+        <div class="section-footer">
+          <a class="back-toc-link" href="#sumario-rapido">↑ Voltar ao sumário</a>
+        </div>
       </div>
     </main>
 
@@ -452,5 +729,59 @@
       RobVox v6.0 • RWSB Ecossistema de Soluções Inteligentes • © 2026 •
       <a class="inline-link" href="/">Voltar para o aplicativo</a>
     </footer>
+
+    <button
+      type="button"
+      id="scroll-top-btn"
+      class="scroll-top-btn"
+      aria-label="Voltar ao topo da Política de Privacidade"
+      data-testid="static-scroll-top-btn"
+    >
+      ↑ Voltar ao topo
+    </button>
+
+    <script>
+      (function () {
+        var btn = document.getElementById('scroll-top-btn');
+        function toggleBtn() {
+          if (!btn) return;
+          if (window.scrollY > 240) {
+            btn.classList.add('visible');
+          } else {
+            btn.classList.remove('visible');
+          }
+        }
+        window.addEventListener('scroll', toggleBtn, { passive: true });
+        toggleBtn();
+
+        if (btn) {
+          btn.addEventListener('click', function () {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            if (window.location.hash) {
+              window.history.replaceState(
+                null,
+                '',
+                window.location.pathname + window.location.search
+              );
+            }
+          });
+        }
+
+        document.querySelectorAll('a[href^="#"]').forEach(function (anchor) {
+          anchor.addEventListener('click', function (event) {
+            var id = anchor.getAttribute('href').slice(1);
+            var target = id ? document.getElementById(id) : null;
+            if (!target) return;
+            event.preventDefault();
+            target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            window.history.replaceState(
+              null,
+              '',
+              window.location.pathname + window.location.search + '#' + id
+            );
+          });
+        });
+      })();
+    </script>
   </body>
 </html>

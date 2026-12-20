@@ -40,7 +40,7 @@ export function parsePlatformChannelEnv(raw?: string | null): PlatformChannel | 
 function readViteAppChannelEnv(): string | undefined {
   try {
     const metaEnv = (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env;
-    return metaEnv?.VITE_APP_CHANNEL;
+    return metaEnv?.VITE_DISTRIBUTION_CHANNEL || metaEnv?.VITE_APP_CHANNEL;
   } catch {
     return undefined;
   }

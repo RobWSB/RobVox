@@ -5,7 +5,7 @@
       "namespace": "android_app",
       "package_name": "com.robvox.app",
       "sha256_cert_fingerprints": [
-        "SUBSTITUIR_PELA_CHAVE_SHA256_DA_PLAY_STORE"
+        "COLE_SUA_SHA256_AQUI"
       ]
     }
   }

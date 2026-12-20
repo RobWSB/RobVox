@@ -27,6 +27,26 @@
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="theme-color" content="#0E1117" />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('robvox_theme_profile_v1');
+          var theme = t === 'editorial' || t === 'audio-dark' || t === 'study' ? t : 'audio-dark';
+          var sepia = localStorage.getItem('robvox_theme_sepia_v1') === 'true';
+          var root = document.documentElement;
+          root.setAttribute('data-theme', theme);
+          if (theme === 'editorial' && sepia) root.setAttribute('data-sepia', 'true');
+          else root.removeAttribute('data-sepia');
+          var m = document.querySelector('meta[name="theme-color"]');
+          if (m) {
+            m.setAttribute(
+              'content',
+              theme === 'audio-dark' ? '#0E1117' : theme === 'study' ? '#FFFFFF' : sepia ? '#F4ECD8' : '#FAF8F5'
+            );
+          }
+        } catch (e) {}
+      })();
+    </script>
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />

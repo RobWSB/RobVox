@@ -27,10 +27,10 @@ export function FreePlanUsageCard({ variant = 'shelf' }: FreePlanUsageCardProps)
     return (
       <div
         data-testid="plus-plan-active-card"
-        className="rounded-2xl border border-[#38BDF8]/35 rv-brand-surface px-4 py-3 flex items-center justify-between gap-3 select-none"
+        className="rounded-2xl border border-rv-brand-accent/35 rv-brand-surface px-4 py-3 flex items-center justify-between gap-3 select-none"
       >
         <div className="flex items-center gap-2.5 min-w-0">
-          <span className="w-8 h-8 rounded-xl bg-[#38BDF8]/15 border border-[#38BDF8]/30 text-[#38BDF8] flex items-center justify-center shrink-0">
+          <span className="w-8 h-8 rounded-xl bg-rv-brand-accent/15 border border-rv-brand-accent/30 text-rv-brand-accent flex items-center justify-center shrink-0">
             <Crown className="w-4 h-4" aria-hidden="true" />
           </span>
           <div className="min-w-0">
@@ -41,7 +41,7 @@ export function FreePlanUsageCard({ variant = 'shelf' }: FreePlanUsageCardProps)
         <button
           type="button"
           onClick={() => openPlusLimitModal()}
-          className="text-[11px] font-semibold text-[#38BDF8] hover:underline shrink-0 cursor-pointer"
+          className="text-[11px] font-semibold text-rv-brand-accent hover:underline shrink-0 cursor-pointer"
         >
           {t('planCompareShortBtn')}
         </button>
@@ -178,7 +178,7 @@ export function FreePlanUsageCard({ variant = 'shelf' }: FreePlanUsageCardProps)
             data-testid="browser-trial-first-tip"
             className="flex items-start gap-1.5 text-[11px] text-rv-muted leading-relaxed pt-0.5"
           >
-            <Lightbulb className="w-3.5 h-3.5 text-[#38BDF8] shrink-0 mt-0.5" aria-hidden="true" />
+            <Lightbulb className="w-3.5 h-3.5 text-rv-accent shrink-0 mt-0.5" aria-hidden="true" />
             <span>{t('browserTrialFirstImportTip')}</span>
           </p>
         )}

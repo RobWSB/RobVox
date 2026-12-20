@@ -4,6 +4,8 @@
  * before falling back to the main application shell.
  */
 
+import { globalBackNavigation } from './backNavigation';
+
 export const PRIVACY_POLICY_ROUTE = '/privacidade';
 export const PRIVACY_POLICY_ALT_ROUTE = '/politica-de-privacidade';
 export const PRIVACY_POLICY_STATIC_PATH = '/privacidade.html';
@@ -40,7 +42,11 @@ export function navigateToAppRoute(targetPath: string): void {
   if (typeof window === 'undefined') return;
   const normalizedTarget = targetPath.startsWith('/') ? targetPath : `/${targetPath}`;
   if (window.location.pathname !== normalizedTarget) {
-    window.history.pushState({}, '', normalizedTarget);
+    if (globalBackNavigation.hasOrphanedLayerState()) {
+      window.history.replaceState({}, '', normalizedTarget);
+    } else {
+      window.history.pushState({}, '', normalizedTarget);
+    }
   }
   window.dispatchEvent(new PopStateEvent('popstate'));
   window.scrollTo({ top: 0, behavior: 'auto' });

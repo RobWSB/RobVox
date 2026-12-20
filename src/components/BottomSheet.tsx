@@ -1,6 +1,8 @@
 import { useEffect, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
+import { BackNavButton } from './BackNavButton';
+import { useHistoryBackClose } from '../hooks/useHistoryBackClose';
 
 interface BottomSheetProps {
   open: boolean;
@@ -10,6 +12,9 @@ interface BottomSheetProps {
   children: ReactNode;
   maxWidthClass?: string;
   zIndexClass?: string;
+  showBackButton?: boolean;
+  backLabel?: string;
+  backAriaLabel?: string;
 }
 
 const openSheetStack: symbol[] = [];
@@ -26,7 +31,12 @@ export function BottomSheet({
   children,
   maxWidthClass = 'md:max-w-xl',
   zIndexClass = 'z-50',
+  showBackButton = true,
+  backLabel = 'Voltar',
+  backAriaLabel,
 }: BottomSheetProps) {
+  useHistoryBackClose(open, onClose, 'sheet');
+
   useEffect(() => {
     if (!open) return;
     const sheetId = Symbol('bottom-sheet');
@@ -66,17 +76,31 @@ export function BottomSheet({
           <span className="w-10 h-1.5 rounded-full bg-rv-border/90" />
         </div>
 
-        {/* Sheet Header */}
-        <div className="flex items-start justify-between gap-4 px-5 py-4 border-b border-rv-border shrink-0">
-          <div className="min-w-0">
-            <h2 className="text-lg font-semibold tracking-tight text-rv-text truncate">{title}</h2>
-            {subtitle && <p className="text-xs text-rv-muted mt-0.5 leading-snug">{subtitle}</p>}
+        {/* Sheet Header with standardized top-left Back button and top-right Close button */}
+        <div className="flex items-center justify-between gap-2.5 sm:gap-3 px-4 sm:px-5 py-3.5 border-b border-rv-border shrink-0">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            {showBackButton && (
+              <BackNavButton
+                onClick={onClose}
+                label={backLabel}
+                ariaLabel={backAriaLabel ?? `Voltar e fechar ${title}`}
+                testId="sheet-back-btn"
+              />
+            )}
+            <div className="min-w-0">
+              <h2 className="text-base sm:text-lg font-semibold tracking-tight text-rv-text truncate">
+                {title}
+              </h2>
+              {subtitle && (
+                <p className="text-xs text-rv-muted mt-0.5 leading-snug line-clamp-2">{subtitle}</p>
+              )}
+            </div>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label={`Fechar ${title}`}
-            className="min-h-[44px] min-w-[44px] -mr-2 -mt-1 flex items-center justify-center rounded-2xl text-rv-muted hover:text-rv-text hover:bg-rv-hover active:scale-95 transition-transform cursor-pointer shrink-0"
+            className="min-h-[40px] min-w-[40px] sm:min-h-[44px] sm:min-w-[44px] -mr-1 flex items-center justify-center rounded-2xl text-rv-muted hover:text-rv-text hover:bg-rv-hover active:scale-95 transition-transform cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>

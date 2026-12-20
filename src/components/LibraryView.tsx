@@ -1314,7 +1314,10 @@ export function LibraryView({
 
             {/* Capturas Isolated Tab Panel (Plus) OR Book Collection Showcase */}
             {capturesTabActive && canUseCaptures ? (
-              <CapturesTabPanel onNotify={onNotify} />
+              <CapturesTabPanel
+                onNotify={onNotify}
+                onBackToLibrary={() => setCapturesTabActive(false)}
+              />
             ) : (
             <section aria-label={t('shelfTitle')}>
               {visibleBooks.length === 0 ? (
@@ -2039,9 +2042,9 @@ export function LibraryView({
                 <div
                   role="status"
                   data-testid="browser-trial-delete-first-notice"
-                  className="p-3.5 rounded-2xl bg-[#38BDF8]/10 border border-[#38BDF8]/35 flex items-start gap-2.5 text-xs text-[#BAE6FD]"
+                  className="p-3.5 rounded-2xl bg-rv-accent-soft border border-rv-accent/35 flex items-start gap-2.5 text-xs text-rv-text"
                 >
-                  <Info className="w-4 h-4 text-[#38BDF8] shrink-0 mt-0.5" aria-hidden="true" />
+                  <Info className="w-4 h-4 text-rv-accent shrink-0 mt-0.5" aria-hidden="true" />
                   <p className="leading-relaxed">
                     {t('browserTrialDeleteFirstNotice')}
                   </p>

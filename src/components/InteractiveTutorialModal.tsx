@@ -20,6 +20,8 @@ import {
 } from 'lucide-react';
 import { useI18n } from '../contexts/I18nContext';
 import { RobVoxLogo } from './RobVoxLogo';
+import { BackNavButton } from './BackNavButton';
+import { useHistoryBackClose } from '../hooks/useHistoryBackClose';
 import { evaluateHorizontalSwipe, resolveTutorialStep } from '../utils/onboardingState';
 
 interface InteractiveTutorialModalProps {
@@ -269,6 +271,8 @@ export function InteractiveTutorialModal({ open, onClose }: InteractiveTutorialM
     }
   }, [open]);
 
+  useHistoryBackClose(open, onClose, 'tutorial-modal');
+
   useEffect(() => {
     if (!open) return;
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -329,10 +333,15 @@ export function InteractiveTutorialModal({ open, onClose }: InteractiveTutorialM
           <span className="w-10 h-1.5 rounded-full bg-rv-border/90" />
         </div>
 
-        <div className="flex items-center justify-between gap-3 px-5 py-3.5 border-b border-rv-border shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <RobVoxLogo size={26} className="rounded-lg shrink-0" />
-            <h2 className="text-base font-bold tracking-tight text-rv-text truncate">
+        <div className="flex items-center justify-between gap-2.5 px-4 sm:px-5 py-3.5 border-b border-rv-border shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <BackNavButton
+              onClick={onClose}
+              ariaLabel="Voltar para a página inicial"
+              testId="tutorial-back-btn"
+            />
+            <RobVoxLogo size={24} className="rounded-lg shrink-0 hidden sm:block" />
+            <h2 className="text-sm sm:text-base font-bold tracking-tight text-rv-text truncate">
               {t('tutorialTitle')}
             </h2>
           </div>

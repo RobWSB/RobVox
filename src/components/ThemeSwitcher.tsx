@@ -131,7 +131,7 @@ export function ThemeSwitcher({
           </div>
         )}
 
-        <AccentColorPickerSection theme={theme} />
+        <AccentColorPickerSection theme={theme} editorialSepia={editorialSepia} />
       </div>
     );
   }

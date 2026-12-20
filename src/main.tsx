@@ -11,8 +11,10 @@ import App from './App.tsx';
 import { PrivacyPolicyPage } from './components/PrivacyPolicyPage';
 import { isPrivacyPolicyPath } from './utils/appRoutes';
 import { logAppAuthorshipSignature } from './utils/appAuthorship';
+import { bootstrapSavedThemeBeforeRender } from './utils/themePalette';
 import './index.css';
 
+bootstrapSavedThemeBeforeRender();
 logAppAuthorshipSignature();
 
 function RootRouter() {

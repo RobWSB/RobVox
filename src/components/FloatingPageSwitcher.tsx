@@ -184,7 +184,7 @@ export function FloatingPageSwitcher({
           {/* Pointer tail toward the floating page switcher */}
           <span
             aria-hidden="true"
-            className="absolute -bottom-1.5 right-10 w-3 h-3 rotate-45 bg-[#0E1117] border-r border-b border-[#38BDF8]/25"
+            className="absolute -bottom-1.5 right-10 w-3 h-3 rotate-45 rv-brand-surface border-t-0 border-l-0"
           />
         </div>
       )}

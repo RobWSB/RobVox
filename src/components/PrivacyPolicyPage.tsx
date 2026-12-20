@@ -4,9 +4,10 @@
  * Desenvolvedor / Controlador: RWSB Ecossistema de Soluções Inteligentes
  */
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type MouseEvent } from 'react';
 import {
   ArrowLeft,
+  ArrowUp,
   Check,
   Copy,
   CreditCard,
@@ -21,10 +22,15 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { RobVoxLogo } from './RobVoxLogo';
+import { BackNavButton } from './BackNavButton';
 import { APP_VERSION } from '../config.js';
 import { DEVELOPER_IDENTITY } from '../utils/appAuthorship';
 import { SUPPORT_EMAIL } from '../utils/supportDiagnostics';
-import { navigateToAppRoute, PRIVACY_POLICY_STATIC_PATH } from '../utils/appRoutes';
+import {
+  handleSpaLinkClick,
+  navigateToAppRoute,
+  PRIVACY_POLICY_STATIC_PATH,
+} from '../utils/appRoutes';
 
 interface PolicySection {
   id: string;
@@ -154,14 +160,53 @@ function renderSectionIcon(icon: PolicySection['icon']) {
 
 export function PrivacyPolicyPage() {
   const [copiedEmail, setCopiedEmail] = useState(false);
+  const [showBackToTop, setShowBackToTop] = useState(false);
+
+  const scrollToElementId = useCallback((elementId: string, updateHash = true) => {
+    const target = document.getElementById(elementId);
+    if (!target) return;
+    target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (updateHash && typeof window !== 'undefined') {
+      // replaceState updates the shareable hash without polluting the browser Back button stack
+      window.history.replaceState(
+        window.history.state,
+        '',
+        `${window.location.pathname}${window.location.search}#${elementId}`
+      );
+    }
+  }, []);
+
+  const handleAnchorClick = useCallback(
+    (event: MouseEvent<HTMLAnchorElement>, elementId: string) => {
+      event.preventDefault();
+      scrollToElementId(elementId, true);
+    },
+    [scrollToElementId]
+  );
+
+  const handleScrollToTop = useCallback(() => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (window.location.hash) {
+      window.history.replaceState(
+        window.history.state,
+        '',
+        `${window.location.pathname}${window.location.search}`
+      );
+    }
+  }, []);
 
   useEffect(() => {
     const previousTitle = document.title;
     document.title = 'Política de Privacidade (LGPD) — RobVox';
 
+    // Unlock native full-page vertical scrolling on html, body, and #root while on /privacidade
+    document.documentElement.setAttribute('data-page-scroll', 'true');
+
     // Respect user's saved RobVox theme when opening /privacidade directly
     try {
-      const savedTheme = window.localStorage.getItem('robvox-theme');
+      const savedTheme =
+        window.localStorage.getItem('robvox_theme_profile_v1') ??
+        window.localStorage.getItem('robvox-theme');
       if (savedTheme === 'editorial' || savedTheme === 'audio-dark' || savedTheme === 'study') {
         document.documentElement.setAttribute('data-theme', savedTheme);
       } else if (!document.documentElement.getAttribute('data-theme')) {
@@ -173,7 +218,26 @@ export function PrivacyPolicyPage() {
       }
     }
 
+    // Scroll to initial hash anchor if user arrived via a direct section link
+    const initialHash = window.location.hash.replace(/^#/, '');
+    if (initialHash) {
+      window.requestAnimationFrame(() => {
+        const target = document.getElementById(initialHash);
+        target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    } else {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+
+    const handleScroll = () => {
+      setShowBackToTop(window.scrollY > 240);
+    };
+    handleScroll();
+    window.addEventListener('scroll', handleScroll, { passive: true });
+
     return () => {
+      window.removeEventListener('scroll', handleScroll);
+      document.documentElement.removeAttribute('data-page-scroll');
       document.title = previousTitle;
     };
   }, []);
@@ -196,52 +260,66 @@ export function PrivacyPolicyPage() {
 
   return (
     <div
+      id="topo"
       data-testid="privacy-policy-page"
-      className="min-h-dvh bg-rv-bg text-rv-text flex flex-col selection:bg-rv-accent/25"
+      className="min-h-screen w-full overflow-x-clip bg-rv-bg text-rv-text flex flex-col selection:bg-rv-accent/25"
     >
       {/* Top sticky navigation header */}
-      <header className="sticky top-0 z-30 border-b border-rv-border bg-rv-bg/92 backdrop-blur-md">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <RobVoxLogo size={38} className="rounded-xl shrink-0" />
-            <div className="min-w-0">
-              <p className="text-sm font-bold text-rv-text truncate">
-                RobVox{' '}
-                <span className="text-xs font-semibold text-rv-accent">{APP_VERSION}</span>
-              </p>
-              <p className="text-[11px] text-rv-muted truncate">
-                Política de Privacidade • LGPD
-              </p>
-            </div>
+      <header className="sticky top-0 z-30 border-b border-rv-border bg-rv-bg/95 backdrop-blur-md">
+        <div className="max-w-4xl mx-auto px-3 sm:px-6 min-h-16 py-2 flex items-center justify-between gap-2 sm:gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+            <BackNavButton
+              href="/"
+              onClick={(e) => handleSpaLinkClick(e, '/')}
+              label="Voltar"
+              ariaLabel="Voltar para a página inicial do RobVox"
+              testId="privacy-header-back-btn"
+            />
+            <a
+              href="/"
+              onClick={(e) => handleSpaLinkClick(e, '/')}
+              data-testid="privacy-header-logo-link"
+              aria-label="Voltar para a página inicial do RobVox"
+              className="flex items-center gap-2 sm:gap-2.5 min-w-0 rounded-xl py-1 pr-2 hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rv-accent transition-opacity"
+            >
+              <RobVoxLogo size={34} className="rounded-xl shrink-0" />
+              <div className="min-w-0">
+                <p className="text-sm font-bold text-rv-text truncate">
+                  RobVox{' '}
+                  <span className="text-xs font-semibold text-rv-accent">{APP_VERSION}</span>
+                </p>
+                <p className="text-[11px] text-rv-muted truncate">Privacidade • LGPD</p>
+              </div>
+            </a>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => window.print()}
-              className="hidden sm:inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-xl border border-rv-border bg-rv-surface text-xs font-semibold text-rv-text hover:bg-rv-hover active:scale-95 transition-transform cursor-pointer"
+              className="hidden md:inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-xl border border-rv-border bg-rv-surface text-xs font-semibold text-rv-text hover:bg-rv-hover active:scale-95 transition-transform cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5 text-rv-accent" aria-hidden="true" />
               <span>Imprimir</span>
             </button>
-            <button
-              type="button"
-              onClick={() => navigateToAppRoute('/')}
+            <a
+              href="/"
+              onClick={(e) => handleSpaLinkClick(e, '/')}
               data-testid="privacy-back-home-btn"
-              className="inline-flex items-center gap-1.5 min-h-[40px] px-4 rounded-xl rv-brand-cta text-xs font-semibold active:scale-95 transition-transform cursor-pointer"
+              className="hidden sm:inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-xl rv-brand-cta text-xs font-semibold whitespace-nowrap active:scale-95 transition-transform"
             >
               <ArrowLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span>Voltar ao RobVox</span>
-            </button>
+              <span>Voltar para o RobVox</span>
+            </a>
           </div>
         </div>
       </header>
 
       {/* Main content */}
-      <main className="flex-1 w-full max-w-4xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-6">
+      <main className="flex-1 w-full max-w-4xl mx-auto px-4 sm:px-6 py-7 sm:py-10 space-y-6 rv-selectable-content">
         {/* Hero Card */}
-        <section className="rounded-3xl rv-brand-surface border border-[#38BDF8]/25 p-6 sm:p-8 text-white space-y-4">
-          <div className="flex items-center gap-2 text-xs font-semibold text-[#38BDF8]">
+        <section className="rounded-3xl rv-brand-surface border border-rv-brand-accent/25 p-6 sm:p-8 text-white space-y-4">
+          <div className="flex items-center gap-2 text-xs font-semibold text-rv-brand-accent">
             <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>{LAST_UPDATED_LABEL}</span>
           </div>
@@ -263,19 +341,19 @@ export function PrivacyPolicyPage() {
           {/* 3-pillar quick summary */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
             <div className="rounded-2xl bg-white/6 border border-white/10 p-3.5 space-y-1">
-              <p className="text-xs font-bold text-[#38BDF8]">PDFs e Capturas Locais</p>
+              <p className="text-xs font-bold text-rv-brand-accent">PDFs e Capturas Locais</p>
               <p className="text-xs text-[#CBD5E1] leading-relaxed">
                 Arquivos, pastas e fotos permanecem 100% no seu aparelho e nunca vão para a nuvem.
               </p>
             </div>
             <div className="rounded-2xl bg-white/6 border border-white/10 p-3.5 space-y-1">
-              <p className="text-xs font-bold text-[#38BDF8]">Conta via Supabase</p>
+              <p className="text-xs font-bold text-rv-brand-accent">Conta via Supabase</p>
               <p className="text-xs text-[#CBD5E1] leading-relaxed">
                 Apenas e-mail, UID e status da Licença Perpétua são sincronizados com segurança.
               </p>
             </div>
             <div className="rounded-2xl bg-white/6 border border-white/10 p-3.5 space-y-1">
-              <p className="text-xs font-bold text-[#38BDF8]">Pagamentos Seguros</p>
+              <p className="text-xs font-bold text-rv-brand-accent">Pagamentos Seguros</p>
               <p className="text-xs text-[#CBD5E1] leading-relaxed">
                 Processados por Mercado Pago (Web) ou Google Play, sem armazenar dados de cartão.
               </p>
@@ -285,24 +363,39 @@ export function PrivacyPolicyPage() {
 
         {/* Quick index navigation */}
         <nav
+          id="sumario-rapido"
+          data-testid="privacy-toc"
           aria-label="Índice da Política de Privacidade"
-          className="rounded-2xl bg-rv-surface border border-rv-border p-4 sm:p-5 space-y-2.5"
+          className="scroll-mt-24 rounded-2xl bg-rv-surface border border-rv-border p-4 sm:p-5 space-y-2.5"
         >
           <p className="text-xs font-bold uppercase tracking-wider text-rv-muted">
             Sumário rápido
           </p>
-          <ol className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5 text-xs">
+          <ol className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 text-xs sm:text-[13px]">
             {POLICY_SECTIONS.map((section) => (
               <li key={section.id}>
                 <a
                   href={`#${section.id}`}
-                  className="inline-flex items-baseline gap-2 text-rv-text hover:text-rv-accent hover:underline py-0.5"
+                  onClick={(e) => handleAnchorClick(e, section.id)}
+                  data-testid={`toc-link-${section.id}`}
+                  className="inline-flex items-baseline gap-2 text-rv-text hover:text-rv-accent hover:underline py-1"
                 >
                   <span className="font-bold text-rv-accent">{section.number}.</span>
                   <span>{section.title}</span>
                 </a>
               </li>
             ))}
+            <li>
+              <a
+                href="#contato-dpo"
+                onClick={(e) => handleAnchorClick(e, 'contato-dpo')}
+                data-testid="toc-link-contato-dpo"
+                className="inline-flex items-baseline gap-2 text-rv-text hover:text-rv-accent hover:underline py-1"
+              >
+                <span className="font-bold text-rv-accent">8.</span>
+                <span>Canal Oficial LGPD e Exclusão de Conta</span>
+              </a>
+            </li>
           </ol>
         </nav>
 
@@ -312,7 +405,7 @@ export function PrivacyPolicyPage() {
             <section
               key={section.id}
               id={section.id}
-              className="scroll-mt-20 rounded-2xl bg-rv-surface border border-rv-border p-5 sm:p-6 space-y-3"
+              className="scroll-mt-24 rounded-2xl bg-rv-surface border border-rv-border p-5 sm:p-6 space-y-3"
             >
               <div className="flex items-start gap-3">
                 <div className="w-10 h-10 rounded-xl bg-rv-accent-soft flex items-center justify-center shrink-0">
@@ -341,6 +434,18 @@ export function PrivacyPolicyPage() {
                   ))}
                 </ul>
               )}
+
+              <div className="pt-2 border-t border-rv-border/50 flex justify-end">
+                <a
+                  href="#sumario-rapido"
+                  onClick={(e) => handleAnchorClick(e, 'sumario-rapido')}
+                  data-testid={`back-to-toc-${section.id}`}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-rv-muted hover:text-rv-accent transition-colors py-1"
+                >
+                  <ArrowUp className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Voltar ao sumário</span>
+                </a>
+              </div>
             </section>
           ))}
         </div>
@@ -349,13 +454,16 @@ export function PrivacyPolicyPage() {
         <section
           id="contato-dpo"
           data-testid="privacy-contact-section"
-          className="rounded-2xl bg-rv-elevated border border-rv-accent/35 p-5 sm:p-6 space-y-4"
+          className="scroll-mt-24 rounded-2xl bg-rv-elevated border border-rv-accent/35 p-5 sm:p-6 space-y-4"
         >
           <div className="flex items-start gap-3">
             <div className="w-10 h-10 rounded-xl bg-rv-accent-soft flex items-center justify-center shrink-0">
               <Trash2 className="w-5 h-5 text-rv-accent" aria-hidden="true" />
             </div>
             <div className="space-y-1">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-rv-accent">
+                Seção 8
+              </p>
               <h2 className="text-base sm:text-lg font-bold text-rv-text">
                 Canal Oficial de Privacidade, LGPD e Exclusão de Conta
               </h2>
@@ -416,11 +524,23 @@ export function PrivacyPolicyPage() {
               <span>Versão HTML estática</span>
             </a>
           </div>
+
+          <div className="pt-2 border-t border-rv-border/50 flex justify-end">
+            <a
+              href="#sumario-rapido"
+              onClick={(e) => handleAnchorClick(e, 'sumario-rapido')}
+              data-testid="back-to-toc-contato-dpo"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-rv-muted hover:text-rv-accent transition-colors py-1"
+            >
+              <ArrowUp className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Voltar ao sumário</span>
+            </a>
+          </div>
         </section>
       </main>
 
       {/* Footer */}
-      <footer className="border-t border-rv-border/70 py-6 px-4 sm:px-6 mt-6">
+      <footer className="border-t border-rv-border/70 py-6 px-4 sm:px-6 pb-20 sm:pb-8 mt-6">
         <div className="max-w-4xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-center sm:text-left">
           <p className="text-xs text-rv-muted">
             RobVox {APP_VERSION} • {DEVELOPER_IDENTITY} • © 2026
@@ -434,6 +554,24 @@ export function PrivacyPolicyPage() {
           </button>
         </div>
       </footer>
+
+      {/* Floating Back-to-Top button */}
+      <button
+        type="button"
+        onClick={handleScrollToTop}
+        data-testid="privacy-scroll-top-btn"
+        aria-label="Voltar ao topo da Política de Privacidade"
+        aria-hidden={!showBackToTop}
+        tabIndex={showBackToTop ? 0 : -1}
+        className={`fixed right-4 sm:right-6 bottom-[max(1.25rem,env(safe-area-inset-bottom))] z-40 inline-flex items-center gap-1.5 min-h-[44px] px-3.5 sm:px-4 rounded-full rv-brand-cta shadow-xl text-xs font-semibold cursor-pointer transition-all duration-200 ${
+          showBackToTop
+            ? 'opacity-100 translate-y-0 pointer-events-auto'
+            : 'opacity-0 translate-y-3 pointer-events-none'
+        }`}
+      >
+        <ArrowUp className="w-4 h-4 shrink-0" aria-hidden="true" />
+        <span>Voltar ao topo</span>
+      </button>
     </div>
   );
 }

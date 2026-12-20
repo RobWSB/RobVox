@@ -10,7 +10,7 @@ import { LibraryView } from './components/LibraryView';
 import { ReaderView } from './components/ReaderView';
 import { SettingsModal, type SelectiveCacheCounts } from './components/SettingsModal';
 import { AppShellNav, type AppNavTab } from './components/AppShellNav';
-import { AppUpdateBanner } from './components/AppUpdateBanner';
+import { AppUpdateToast } from './components/AppUpdateToast';
 import { FloatingMiniPlayer } from './components/FloatingMiniPlayer';
 import { InstallBanner } from './components/InstallBanner';
 import { InteractiveTutorialModal } from './components/InteractiveTutorialModal';
@@ -40,7 +40,9 @@ import {
   applyCustomAccentToDocument,
   loadSavedCustomAccentHex,
 } from './utils/customAccentColor';
+import { persistThemeProfileHint } from './utils/themePalette';
 import { usePagePaper } from './hooks/usePagePaper';
+import { useHistoryBackClose } from './hooks/useHistoryBackClose';
 import { I18nProvider, useI18n } from './contexts/I18nContext';
 import { TranslationProvider } from './contexts/TranslationContext';
 import { TTSProvider, useTTS } from './contexts/TTSContext';
@@ -209,13 +211,19 @@ function RobVoxShell({
   const { t } = useI18n();
   const canUseCustomAccent = license.canUse('custom_accent_color');
 
-  // Apply persisted Plus custom accent color on app boot and whenever theme or tier changes
+  // Apply persisted harmonic custom theme palette on boot and whenever theme, sepia, or tier changes
   useEffect(() => {
+    persistThemeProfileHint(
+      preferences.theme,
+      preferences.editorialSepia,
+      canUseCustomAccent
+    );
     applyCustomAccentToDocument(
       canUseCustomAccent ? loadSavedCustomAccentHex() : null,
-      preferences.theme
+      preferences.theme,
+      preferences.editorialSepia
     );
-  }, [canUseCustomAccent, preferences.theme]);
+  }, [canUseCustomAccent, preferences.theme, preferences.editorialSepia]);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const cloudProgressSyncRef = useRef<DebouncedCloudProgressSync | null>(null);
   if (!cloudProgressSyncRef.current) {
@@ -428,6 +436,8 @@ function RobVoxShell({
       openGateForReason(access.gateAfterBatch);
     }
   };
+
+  useHistoryBackClose(Boolean(activeReader), onCloseReader, 'reader');
 
   const activeNavTab: AppNavTab = settingsOpen
     ? 'settings'
@@ -661,8 +671,8 @@ function RobVoxShell({
         </Suspense>
       )}
 
-      {/* User-authorized PWA version update banner (never forces reload automatically) */}
-      <AppUpdateBanner suppressed={splashVisible || consentModalMode !== null || settingsOpen} />
+      {/* User-authorized single-deploy PWA version update toast (never forces reload automatically) */}
+      <AppUpdateToast suppressed={splashVisible || consentModalMode !== null || settingsOpen} />
 
       <ToastHost
         toast={toast}
@@ -787,7 +797,7 @@ export default function App() {
     setToast({ id: Date.now() + Math.random(), type, message });
   }, []);
 
-  // Sync data-theme & data-sepia onto <html> for instant 200ms theme switching
+  // Sync data-theme, data-sepia & zero-FOUC localStorage hint onto <html> for instant 200ms theme switching
   useEffect(() => {
     const root = document.documentElement;
     root.setAttribute('data-theme', preferences.theme);
@@ -796,6 +806,7 @@ export default function App() {
     } else {
       root.removeAttribute('data-sepia');
     }
+    persistThemeProfileHint(preferences.theme, preferences.editorialSepia);
   }, [preferences.theme, preferences.editorialSepia]);
 
   const refreshStorage = useCallback(async () => {
