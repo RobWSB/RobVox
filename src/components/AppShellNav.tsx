@@ -10,11 +10,26 @@ import {
   Headphones,
   GraduationCap,
   User,
+  Check,
 } from 'lucide-react';
 import { RobVoxLogo } from './RobVoxLogo';
 import { AccentColorPickerSection } from './AccentColorPickerSection';
 import { useAboutModal } from '../contexts/AboutModalContext';
 import { useI18n } from '../contexts/I18nContext';
+import { useAppLicense } from '../contexts/LicenseContext';
+import {
+  BUILT_IN_HARMONIC_PALETTES,
+  CUSTOM_THEME_SYNC_EVENT,
+  THEME_PALETTE_SYNC_EVENT,
+  applyActivePaletteToDocument,
+  broadcastThemePaletteSync,
+  evaluateThemeContrast,
+  loadSavedCustomThemeHex,
+  loadSavedHarmonicPaletteId,
+  resolveActiveThemeTokens,
+  saveCustomThemeHex,
+  saveHarmonicPaletteId,
+} from '../utils/themePalette';
 import { APP_VERSION } from '../config.js';
 import type { ThemeProfile } from '../types/robvox';
 
@@ -50,9 +65,44 @@ export function AppShellNav({
 }: AppShellNavProps) {
   const { t } = useI18n();
   const { openAboutModal } = useAboutModal();
+  const { canUse } = useAppLicense();
+  const customUnlocked = canUse('custom_accent_color');
   const [themePopoverOpen, setThemePopoverOpen] = useState(false);
+  const [paletteId, setPaletteId] = useState<string>(() => loadSavedHarmonicPaletteId());
+  const [customHex, setCustomHex] = useState<string | null>(() => loadSavedCustomThemeHex());
   const themeTriggerRef = useRef<HTMLButtonElement | null>(null);
   const popoverRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const syncPalette = () => {
+      setPaletteId(loadSavedHarmonicPaletteId());
+      setCustomHex(loadSavedCustomThemeHex());
+    };
+    window.addEventListener(THEME_PALETTE_SYNC_EVENT, syncPalette);
+    window.addEventListener(CUSTOM_THEME_SYNC_EVENT, syncPalette);
+    return () => {
+      window.removeEventListener(THEME_PALETTE_SYNC_EVENT, syncPalette);
+      window.removeEventListener(CUSTOM_THEME_SYNC_EVENT, syncPalette);
+    };
+  }, []);
+
+  const effectiveCustomHex = customUnlocked ? customHex : null;
+  const activeTokens = resolveActiveThemeTokens(theme, editorialSepia, paletteId, effectiveCustomHex);
+  const activeContrast = evaluateThemeContrast(activeTokens);
+  const activeBuiltIn = BUILT_IN_HARMONIC_PALETTES.find((p) => p.id === paletteId);
+
+  const handleSelectBuiltInPalette = (nextId: string) => {
+    saveHarmonicPaletteId(nextId);
+    saveCustomThemeHex(null);
+    setPaletteId(nextId);
+    setCustomHex(null);
+    applyActivePaletteToDocument(theme, editorialSepia, customUnlocked, { animate: true });
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent<string | null>(CUSTOM_THEME_SYNC_EVENT, { detail: null }));
+    }
+    broadcastThemePaletteSync();
+  };
 
   // Left Sidebar Rail main list strictly shows Estante, Leitor, and Perfil (Settings gear lives in footer above Theme)
   const desktopNavItems: Array<{ id: AppNavTab; label: string; Icon: typeof Library }> = [
@@ -72,12 +122,11 @@ export function AppShellNav({
     id: ThemeProfile;
     label: string;
     desc: string;
-    swatch: string;
     Icon: typeof BookOpen;
   }> = [
-    { id: 'editorial', label: t('themeEditorial'), desc: t('themeEditorialDesc'), swatch: '#FAF8F5', Icon: BookOpen },
-    { id: 'audio-dark', label: t('themeAudioDark'), desc: t('themeAudioDarkDesc'), swatch: '#0E1117', Icon: Headphones },
-    { id: 'study', label: t('themeStudy'), desc: t('themeStudyDesc'), swatch: '#FFFFFF', Icon: GraduationCap },
+    { id: 'audio-dark', label: t('themeAudioDark'), desc: t('themeAudioDarkDesc'), Icon: Headphones },
+    { id: 'editorial', label: t('themeEditorial'), desc: t('themeEditorialDesc'), Icon: BookOpen },
+    { id: 'study', label: t('themeStudy'), desc: t('themeStudyDesc'), Icon: GraduationCap },
   ];
 
   useEffect(() => {
@@ -221,35 +270,64 @@ export function AppShellNav({
               role="dialog"
               aria-label={t('navVisualStyle')}
               data-testid="theme-popover"
-              className="fixed left-[calc(92px+env(safe-area-inset-left))] bottom-[max(1rem,env(safe-area-inset-bottom))] w-72 max-w-[calc(100vw-108px-env(safe-area-inset-left)-env(safe-area-inset-right))] max-h-[88dvh] overflow-y-auto overscroll-y-contain touch-pan-y rounded-3xl border border-rv-border bg-rv-elevated p-3.5 rv-float-shadow rv-animate-sheet space-y-2 z-50"
+              className="fixed left-[calc(92px+env(safe-area-inset-left))] bottom-[max(1rem,env(safe-area-inset-bottom))] w-80 max-w-[calc(100vw-108px-env(safe-area-inset-left)-env(safe-area-inset-right))] max-h-[88dvh] overflow-y-auto overscroll-y-contain touch-pan-y rounded-3xl border border-rv-border bg-rv-elevated p-4 rv-float-shadow rv-animate-sheet space-y-3 z-50"
             >
-              <p className="text-xs font-semibold text-rv-muted px-2 pt-0.5">{t('navVisualStyle')}</p>
-              <div className="space-y-1.5">
-                {themeQuickItems.map(({ id, label, desc, swatch, Icon }) => {
+              <div className="flex items-baseline justify-between gap-2 px-1">
+                <p className="text-xs font-semibold text-rv-text">{t('navVisualStyle')}</p>
+                <span className="text-[11px] font-medium text-rv-muted tabular-nums">
+                  WCAG {activeContrast.textGrade} · {activeContrast.textOnSurface.toFixed(1)}:1
+                </span>
+              </div>
+
+              <div className="space-y-1.5" role="radiogroup" aria-label={t('navVisualStyle')}>
+                {themeQuickItems.map(({ id, label, desc, Icon }) => {
                   const active = theme === id;
+                  const preview = resolveActiveThemeTokens(
+                    id,
+                    id === 'editorial' ? editorialSepia : false,
+                    paletteId,
+                    effectiveCustomHex
+                  );
                   return (
                     <button
                       key={id}
                       type="button"
-                      aria-pressed={active}
+                      role="radio"
+                      aria-checked={active}
+                      data-testid={`popover-theme-${id}`}
                       onClick={() => onChangeTheme(id)}
-                      className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-left border active:scale-[0.98] transition-transform cursor-pointer ${
+                      className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-left border active:scale-[0.985] transition-all cursor-pointer ${
                         active
-                          ? 'bg-rv-accent-soft/75 border-rv-accent text-rv-text'
-                          : 'bg-rv-surface/50 border-transparent hover:bg-rv-surface text-rv-text'
+                          ? 'bg-rv-accent-soft/65 border-rv-accent text-rv-text'
+                          : 'bg-rv-surface/55 border-transparent hover:bg-rv-surface text-rv-text'
                       }`}
                     >
                       <span
-                        className="w-8 h-8 rounded-xl border border-black/15 flex items-center justify-center shrink-0"
-                        style={{ backgroundColor: swatch }}
+                        className="w-10 h-9 rounded-xl border flex flex-col justify-between p-1.5 shrink-0"
+                        style={{
+                          backgroundColor: preview.bg,
+                          borderColor: preview.border,
+                        }}
+                        aria-hidden="true"
                       >
-                        <Icon className="w-4 h-4 text-rv-accent" aria-hidden="true" />
+                        <span className="flex items-center justify-between gap-1">
+                          <Icon className="w-3 h-3" style={{ color: preview.accent }} />
+                          <span
+                            className="w-1.5 h-1.5 rounded-full"
+                            style={{ backgroundColor: preview.accent }}
+                          />
+                        </span>
+                        <span
+                          className="h-1 w-full rounded-full"
+                          style={{ backgroundColor: preview.text, opacity: 0.7 }}
+                        />
                       </span>
                       <div className="min-w-0 flex-1">
-                        <p className="text-xs font-semibold leading-tight inline-flex items-center gap-1.5">
-                          <span>{label}</span>
+                        <p className="text-xs font-semibold leading-tight flex items-center justify-between gap-1.5">
+                          <span className="truncate">{label}</span>
+                          {active && <Check className="w-3.5 h-3.5 text-rv-accent shrink-0" aria-hidden="true" />}
                         </p>
-                        <p className="text-[11px] text-rv-muted truncate">{desc}</p>
+                        <p className="text-[11px] text-rv-muted truncate mt-0.5">{desc}</p>
                       </div>
                     </button>
                   );
@@ -259,11 +337,12 @@ export function AppShellNav({
               {theme === 'editorial' && (
                 <button
                   type="button"
-                  aria-pressed={editorialSepia}
+                  role="switch"
+                  aria-checked={editorialSepia}
                   onClick={onToggleSepia}
-                  className={`w-full mt-1 flex items-center justify-between gap-2 px-3 py-2.5 rounded-2xl border text-xs font-semibold active:scale-[0.98] transition-transform cursor-pointer ${
+                  className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-2xl border text-xs font-semibold active:scale-[0.985] transition-all cursor-pointer ${
                     editorialSepia
-                      ? 'bg-[#F4ECD8] text-[#22201E] border-rv-accent'
+                      ? 'bg-[#F3EAD6] text-[#1D1914] border-rv-accent'
                       : 'bg-rv-surface border-rv-border text-rv-text hover:bg-rv-hover'
                   }`}
                 >
@@ -277,14 +356,55 @@ export function AppShellNav({
                 </button>
               )}
 
-              <div className="pt-1">
-                <AccentColorPickerSection
-                  theme={theme}
-                  editorialSepia={editorialSepia}
-                  compact
-                  onLockedAction={() => setThemePopoverOpen(false)}
-                />
+              {/* Quick Built-in Harmonic Palettes */}
+              <div className="pt-2.5 border-t border-rv-border space-y-2">
+                <div className="flex items-baseline justify-between gap-2 px-0.5">
+                  <span className="text-[11px] font-semibold text-rv-text">Paletas harmônicas</span>
+                  <span className="text-[11px] text-rv-muted truncate">
+                    {effectiveCustomHex ? 'Personalizada' : activeBuiltIn?.label ?? 'Padrão'}
+                  </span>
+                </div>
+                <div
+                  className="grid grid-cols-6 gap-1.5"
+                  role="radiogroup"
+                  aria-label="Paletas harmônicas"
+                >
+                  {BUILT_IN_HARMONIC_PALETTES.map((palette) => {
+                    const selected = !effectiveCustomHex && paletteId === palette.id;
+                    const sample = resolveActiveThemeTokens(theme, editorialSepia, palette.id, null);
+                    return (
+                      <button
+                        key={palette.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        aria-label={palette.label}
+                        data-testid={`popover-palette-${palette.id}`}
+                        title={`${palette.label} · ${palette.mood}`}
+                        onClick={() => handleSelectBuiltInPalette(palette.id)}
+                        className={`h-10 rounded-xl border flex flex-col items-center justify-center gap-1 active:scale-95 transition-all cursor-pointer ${
+                          selected
+                            ? 'border-rv-accent bg-rv-accent-soft/60 ring-1 ring-rv-accent/35'
+                            : 'border-rv-border bg-rv-surface hover:bg-rv-hover'
+                        }`}
+                      >
+                        <span
+                          className="w-4 h-4 rounded-full border border-black/20"
+                          style={{ backgroundColor: sample.accent }}
+                          aria-hidden="true"
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
+
+              <AccentColorPickerSection
+                theme={theme}
+                editorialSepia={editorialSepia}
+                compact
+                onLockedAction={() => setThemePopoverOpen(false)}
+              />
             </div>,
             document.body
           )}

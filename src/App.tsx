@@ -37,10 +37,10 @@ import { AppInstallProvider, useAppInstall } from './contexts/AppInstallContext'
 import { AboutModalProvider } from './contexts/AboutModalContext';
 import { LicenseProvider, useAppLicense } from './contexts/LicenseContext';
 import {
-  applyCustomAccentToDocument,
-  loadSavedCustomAccentHex,
-} from './utils/customAccentColor';
-import { persistThemeProfileHint } from './utils/themePalette';
+  applyActivePaletteToDocument,
+  persistThemeProfileHint,
+  triggerSmoothThemeTransition,
+} from './utils/themePalette';
 import { usePagePaper } from './hooks/usePagePaper';
 import { useHistoryBackClose } from './hooks/useHistoryBackClose';
 import { I18nProvider, useI18n } from './contexts/I18nContext';
@@ -211,17 +211,17 @@ function RobVoxShell({
   const { t } = useI18n();
   const canUseCustomAccent = license.canUse('custom_accent_color');
 
-  // Apply persisted harmonic custom theme palette on boot and whenever theme, sepia, or tier changes
+  // Apply persisted harmonic palette (built-in or Plus custom) on boot and whenever theme, sepia, or tier changes
   useEffect(() => {
     persistThemeProfileHint(
       preferences.theme,
       preferences.editorialSepia,
       canUseCustomAccent
     );
-    applyCustomAccentToDocument(
-      canUseCustomAccent ? loadSavedCustomAccentHex() : null,
+    applyActivePaletteToDocument(
       preferences.theme,
-      preferences.editorialSepia
+      preferences.editorialSepia,
+      canUseCustomAccent
     );
   }, [canUseCustomAccent, preferences.theme, preferences.editorialSepia]);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -797,9 +797,15 @@ export default function App() {
     setToast({ id: Date.now() + Math.random(), type, message });
   }, []);
 
-  // Sync data-theme, data-sepia & zero-FOUC localStorage hint onto <html> for instant 200ms theme switching
+  // Sync data-theme, data-sepia & zero-FOUC localStorage hint onto <html> with smooth cross-theme transitions
+  const themeInitializedRef = useRef(false);
   useEffect(() => {
     const root = document.documentElement;
+    if (themeInitializedRef.current) {
+      triggerSmoothThemeTransition();
+    } else {
+      themeInitializedRef.current = true;
+    }
     root.setAttribute('data-theme', preferences.theme);
     if (preferences.theme === 'editorial' && preferences.editorialSepia) {
       root.setAttribute('data-sepia', 'true');

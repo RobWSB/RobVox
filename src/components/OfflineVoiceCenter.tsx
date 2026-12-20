@@ -1,13 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   Download,
+  FolderGit2,
   Headphones,
   Loader2,
   Lock,
+  RefreshCw,
   RotateCcw,
   Sparkles,
   Trash2,
@@ -21,9 +23,11 @@ import { useTTS } from '../contexts/TTSContext';
 import { formatBytesPt } from '../utils/libraryFilters';
 import {
   ALL_OFFLINE_VOICES,
+  resolveOfflineVoiceSpec,
   type DownloadableVoiceId,
   type OfflineVoiceSpec,
 } from '../utils/offlineVoicePacks';
+import { DEFAULT_HF_VOICE_REPO } from '../utils/hfVoiceCatalog';
 import type { AppEdition, FullEditionModuleId } from '../utils/appEdition';
 import { requiresBasicEditionModuleAuthorization } from '../utils/appEdition';
 import { canOpenNativeAndroidTtsSettings } from '../storage/platformRuntime';
@@ -36,8 +40,10 @@ interface OfflineVoiceCenterProps {
   onOpenSettings?: () => void;
 }
 
-// Keep Kokoro (Dora and Alex) hidden in UI while preserving Faber offline and AndroidTTS
-const VISIBLE_OFFLINE_VOICES: OfflineVoiceSpec[] = ALL_OFFLINE_VOICES.filter(
+type VoiceCatalogFilter = 'all' | 'pt' | 'en' | 'es' | 'installed';
+
+// Keep Kokoro (Dora and Alex) hidden in UI while preserving Piper ONNX voices and AndroidTTS
+const BUILTIN_VISIBLE_OFFLINE_VOICES: OfflineVoiceSpec[] = ALL_OFFLINE_VOICES.filter(
   (spec) => spec.engine !== 'kokoro'
 );
 
@@ -55,12 +61,97 @@ export function OfflineVoiceCenter({
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [showTechDetails, setShowTechDetails] = useState(false);
+  const [catalogFilter, setCatalogFilter] = useState<VoiceCatalogFilter>('all');
+  const [showRepoEditor, setShowRepoEditor] = useState(false);
+  const [repoInputValue, setRepoInputValue] = useState(tts.hfCatalogRepo);
 
   // Actively verify real stored bytes whenever the voice center opens
-  const { refreshInstalledVoicePacks } = tts;
+  const { refreshInstalledVoicePacks, refreshHfVoiceCatalog } = tts;
   useEffect(() => {
     void refreshInstalledVoicePacks();
-  }, [refreshInstalledVoicePacks]);
+    if (tts.hfCatalogStatus === 'idle') {
+      void refreshHfVoiceCatalog({ forceRefresh: false });
+    }
+  }, [refreshHfVoiceCatalog, refreshInstalledVoicePacks, tts.hfCatalogStatus]);
+
+  useEffect(() => {
+    setRepoInputValue(tts.hfCatalogRepo);
+  }, [tts.hfCatalogRepo]);
+
+  // Combine built-in Faber + dynamically discovered Hugging Face ONNX models + any already-installed ONNX voices
+  const availableOfflineVoices = useMemo<OfflineVoiceSpec[]>(() => {
+    const byCanonical = new Map<string, OfflineVoiceSpec>();
+    for (const spec of BUILTIN_VISIBLE_OFFLINE_VOICES) {
+      byCanonical.set(spec.canonicalId, spec);
+    }
+    for (const spec of tts.hfVoiceCatalog) {
+      if (spec.engine === 'kokoro') continue;
+      if (!byCanonical.has(spec.canonicalId)) {
+        byCanonical.set(spec.canonicalId, spec);
+      }
+    }
+    for (const installed of tts.installedVoicePacks) {
+      if (byCanonical.has(installed.id)) continue;
+      const resolved = resolveOfflineVoiceSpec(installed.id);
+      if (resolved && resolved.engine !== 'kokoro') {
+        byCanonical.set(resolved.canonicalId, resolved);
+      }
+    }
+    return Array.from(byCanonical.values());
+  }, [tts.hfVoiceCatalog, tts.installedVoicePacks]);
+
+  const installedIdSet = useMemo(
+    () => new Set(tts.installedVoicePacks.map((p) => p.id)),
+    [tts.installedVoicePacks]
+  );
+
+  const filteredSettingsVoices = useMemo<OfflineVoiceSpec[]>(() => {
+    return availableOfflineVoices.filter((spec) => {
+      if (catalogFilter === 'all') return true;
+      if (catalogFilter === 'installed') return installedIdSet.has(spec.canonicalId);
+      return spec.language.toLowerCase().startsWith(catalogFilter);
+    });
+  }, [availableOfflineVoices, catalogFilter, installedIdSet]);
+
+  const playerVisibleVoices = useMemo<OfflineVoiceSpec[]>(() => {
+    const installedFirst = availableOfflineVoices.filter((v) => installedIdSet.has(v.canonicalId));
+    const remainingPt = availableOfflineVoices.filter(
+      (v) => !installedIdSet.has(v.canonicalId) && v.language.toLowerCase().startsWith('pt')
+    );
+    const merged = [...installedFirst, ...remainingPt];
+    const unique = Array.from(new Map(merged.map((v) => [v.canonicalId, v])).values());
+    if (unique.length > 0) {
+      return unique.slice(0, Math.max(4, installedFirst.length + 2));
+    }
+    return availableOfflineVoices.slice(0, 4);
+  }, [availableOfflineVoices, installedIdSet]);
+
+  const availableLanguageFilters = useMemo(() => {
+    const hasPt = availableOfflineVoices.some((v) => v.language.toLowerCase().startsWith('pt'));
+    const hasEn = availableOfflineVoices.some((v) => v.language.toLowerCase().startsWith('en'));
+    const hasEs = availableOfflineVoices.some((v) => v.language.toLowerCase().startsWith('es'));
+    const installedCount = availableOfflineVoices.filter((v) => installedIdSet.has(v.canonicalId)).length;
+    const list: Array<{ id: VoiceCatalogFilter; label: string }> = [
+      { id: 'all', label: `Todos (${availableOfflineVoices.length})` },
+    ];
+    if (hasPt) list.push({ id: 'pt', label: 'Português' });
+    if (hasEn) list.push({ id: 'en', label: 'Inglês' });
+    if (hasEs) list.push({ id: 'es', label: 'Espanhol' });
+    if (installedCount > 0) list.push({ id: 'installed', label: `Baixadas (${installedCount})` });
+    return list;
+  }, [availableOfflineVoices, installedIdSet]);
+
+  const handleApplyCustomRepo = async (event: FormEvent) => {
+    event.preventDefault();
+    setFeedback(null);
+    setErrorMsg(null);
+    const ok = await tts.setHfCatalogRepo(repoInputValue);
+    if (ok) {
+      setCatalogFilter('all');
+      setShowRepoEditor(false);
+      setFeedback(`Modelos ONNX carregados do repositório ${repoInputValue.trim()}.`);
+    }
+  };
 
   const isDeviceActive = tts.activeVoiceTier === 'device';
   const isDownloadingAny = tts.installingVoiceId !== null;
@@ -200,7 +291,7 @@ export function OfflineVoiceCenter({
     if (!message) return null;
 
     const failedSpec = structuredErr
-      ? ALL_OFFLINE_VOICES.find((v) => v.canonicalId === structuredErr.packId)
+      ? resolveOfflineVoiceSpec(structuredErr.packId)
       : null;
 
     return (
@@ -442,8 +533,8 @@ export function OfflineVoiceCenter({
             )}
           </div>
 
-          {/* Downloadable Offline Voices (Faber active; Kokoro Dora/Alex hidden) */}
-          {VISIBLE_OFFLINE_VOICES.map((spec) => {
+          {/* Downloadable Offline ONNX Voices (Built-in + Hugging Face catalog) */}
+          {playerVisibleVoices.map((spec) => {
             const allowed = isVoiceAllowedByPlan(spec);
             const installed = getInstalledRecord(spec.canonicalId);
             const active = allowed && isVoiceActive(spec);
@@ -653,13 +744,20 @@ export function OfflineVoiceCenter({
           data-testid="hybrid-tts-mode-neural"
           aria-pressed={!isDeviceActive}
           onClick={() => {
-            const faberSpec = VISIBLE_OFFLINE_VOICES[0];
-            if (!faberSpec) return;
-            const faberInstalled = getInstalledRecord(faberSpec.canonicalId);
-            if (isVoiceAllowedByPlan(faberSpec) && faberInstalled) {
-              tts.selectOfflineVoice(faberSpec.id);
+            const preferredInstalled =
+              (tts.activeVoiceSpec &&
+              tts.activeVoiceSpec.engine === 'piper' &&
+              getInstalledRecord(tts.activeVoiceSpec.canonicalId)
+                ? tts.activeVoiceSpec
+                : null) ??
+              availableOfflineVoices.find((v) => Boolean(getInstalledRecord(v.canonicalId))) ??
+              availableOfflineVoices[0];
+            if (!preferredInstalled) return;
+            const isInstalled = getInstalledRecord(preferredInstalled.canonicalId);
+            if (isVoiceAllowedByPlan(preferredInstalled) && isInstalled) {
+              tts.selectOfflineVoice(preferredInstalled.id);
             } else {
-              handleRequestVoiceDownload(faberSpec);
+              handleRequestVoiceDownload(preferredInstalled);
             }
           }}
           className={`min-h-[44px] px-3 py-2 rounded-xl text-left transition-colors cursor-pointer ${
@@ -810,8 +908,171 @@ export function OfflineVoiceCenter({
           )}
         </article>
 
-        {/* ── Downloadable Offline Voices (Faber active; Kokoro Dora/Alex hidden) ── */}
-        {VISIBLE_OFFLINE_VOICES.map((spec) => {
+        {/* ── Catálogo Dinâmico Hugging Face (Modelos ONNX) ── */}
+        <div
+          data-testid="hf-onnx-catalog-toolbar"
+          className="p-3.5 rounded-2xl bg-rv-surface border border-rv-border space-y-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0 space-y-0.5">
+              <div className="flex items-center gap-1.5">
+                <FolderGit2 className="w-4 h-4 text-rv-accent shrink-0" aria-hidden="true" />
+                <h4 className="text-xs font-semibold text-rv-text">
+                  Modelos ONNX do Hugging Face
+                </h4>
+              </div>
+              <p
+                data-testid="hf-catalog-repo-label"
+                className="text-[11px] text-rv-muted truncate"
+              >
+                Repositório: <span className="font-mono text-rv-text">{tts.hfCatalogRepo}</span> ·{' '}
+                {availableOfflineVoices.length}{' '}
+                {availableOfflineVoices.length === 1 ? 'modelo' : 'modelos'}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                data-testid="hf-catalog-refresh-btn"
+                disabled={tts.hfCatalogStatus === 'loading'}
+                onClick={() => void tts.refreshHfVoiceCatalog({ forceRefresh: true })}
+                className="inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded-xl border border-rv-border bg-rv-elevated hover:bg-rv-hover text-xs font-semibold text-rv-text active:scale-95 transition-transform cursor-pointer disabled:opacity-55"
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 text-rv-accent ${
+                    tts.hfCatalogStatus === 'loading' ? 'animate-spin' : ''
+                  }`}
+                  aria-hidden="true"
+                />
+                <span>
+                  {tts.hfCatalogStatus === 'loading' ? 'Buscando...' : 'Atualizar lista'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="hf-catalog-repo-toggle"
+                aria-expanded={showRepoEditor}
+                onClick={() => setShowRepoEditor((prev) => !prev)}
+                className="inline-flex items-center gap-1 min-h-[38px] px-3 rounded-xl border border-rv-border bg-rv-elevated hover:bg-rv-hover text-xs font-semibold text-rv-text active:scale-95 transition-transform cursor-pointer"
+              >
+                <span>Trocar repositório</span>
+                {showRepoEditor ? (
+                  <ChevronUp className="w-3.5 h-3.5 text-rv-muted" aria-hidden="true" />
+                ) : (
+                  <ChevronDown className="w-3.5 h-3.5 text-rv-muted" aria-hidden="true" />
+                )}
+              </button>
+            </div>
+          </div>
+
+          {showRepoEditor && (
+            <form
+              onSubmit={(e) => void handleApplyCustomRepo(e)}
+              data-testid="hf-catalog-repo-form"
+              className="pt-2.5 border-t border-rv-border/70 space-y-2"
+            >
+              <label
+                htmlFor="hf-voice-repo-input"
+                className="block text-[11px] font-medium text-rv-muted"
+              >
+                Repositório Hugging Face (ex: <span className="font-mono">rhasspy/piper-voices</span>{' '}
+                ou URL completa do repositório)
+              </label>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  id="hf-voice-repo-input"
+                  data-testid="hf-voice-repo-input"
+                  type="text"
+                  value={repoInputValue}
+                  onChange={(e) => setRepoInputValue(e.target.value)}
+                  placeholder="usuario/repositorio-vozes-onnx"
+                  className="flex-1 min-w-0 min-h-[42px] px-3 rounded-xl bg-rv-elevated border border-rv-border text-xs text-rv-text font-mono focus:outline-none focus:border-rv-accent"
+                />
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="submit"
+                    data-testid="hf-voice-repo-submit"
+                    disabled={tts.hfCatalogStatus === 'loading' || !repoInputValue.trim()}
+                    className="min-h-[42px] px-3.5 rounded-xl rv-brand-cta text-xs font-semibold active:scale-95 transition-transform cursor-pointer disabled:opacity-55 whitespace-nowrap"
+                  >
+                    Buscar modelos
+                  </button>
+                  {tts.hfCatalogRepo !== DEFAULT_HF_VOICE_REPO && (
+                    <button
+                      type="button"
+                      data-testid="hf-voice-repo-reset"
+                      onClick={() => {
+                        setShowRepoEditor(false);
+                        void tts.resetHfCatalogRepoToDefault();
+                      }}
+                      className="min-h-[42px] px-3 rounded-xl border border-rv-border bg-rv-elevated text-xs font-semibold text-rv-muted hover:text-rv-text cursor-pointer whitespace-nowrap"
+                    >
+                      Padrão
+                    </button>
+                  )}
+                </div>
+              </div>
+            </form>
+          )}
+
+          {tts.hfCatalogError && (
+            <p
+              role="alert"
+              data-testid="hf-catalog-error"
+              className="text-xs px-3 py-2 rounded-xl bg-rv-danger-soft text-rv-danger border border-rv-danger/30"
+            >
+              {tts.hfCatalogError}
+            </p>
+          )}
+
+          {tts.hfCatalogNotice && !tts.hfCatalogError && (
+            <p
+              role="status"
+              data-testid="hf-catalog-notice"
+              className="text-[11px] px-3 py-2 rounded-xl bg-rv-elevated text-rv-muted border border-rv-border"
+            >
+              {tts.hfCatalogNotice}
+            </p>
+          )}
+
+          {availableLanguageFilters.length > 1 && (
+            <div
+              className="flex flex-wrap items-center gap-1.5 pt-1"
+              role="group"
+              aria-label="Filtrar modelos ONNX por idioma"
+            >
+              {availableLanguageFilters.map((filterItem) => {
+                const selected = catalogFilter === filterItem.id;
+                return (
+                  <button
+                    key={filterItem.id}
+                    type="button"
+                    data-testid={`hf-filter-${filterItem.id}`}
+                    aria-pressed={selected}
+                    onClick={() => setCatalogFilter(filterItem.id)}
+                    className={`min-h-[34px] px-3 rounded-xl text-[11px] font-semibold transition-colors cursor-pointer ${
+                      selected
+                        ? 'bg-rv-accent text-rv-accent-contrast'
+                        : 'bg-rv-elevated text-rv-muted border border-rv-border hover:text-rv-text hover:bg-rv-hover'
+                    }`}
+                  >
+                    {filterItem.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* ── Downloadable Offline ONNX Voices (Built-in + Hugging Face catalog) ── */}
+        {filteredSettingsVoices.length === 0 ? (
+          <div className="p-4 rounded-2xl border border-rv-border bg-rv-surface text-xs text-rv-muted text-center">
+            Nenhum modelo ONNX corresponde a este filtro.
+          </div>
+        ) : null}
+        {filteredSettingsVoices.map((spec) => {
           const allowed = isVoiceAllowedByPlan(spec);
           const installed = getInstalledRecord(spec.canonicalId);
           const active = allowed && isVoiceActive(spec);
@@ -873,8 +1134,9 @@ export function OfflineVoiceCenter({
                   </div>
 
                   <p className="text-[11px] font-medium text-rv-accent tabular-nums">
-                    {spec.engine === 'piper' ? 'Motor local Piper' : 'Motor local Kokoro'} ·{' '}
-                    {spec.sizeLabel}
+                    {spec.engine === 'piper' ? 'Piper ONNX' : 'Motor local Kokoro'} ·{' '}
+                    {spec.language} · {spec.sizeLabel}
+                    {spec.repoId ? ` · ${spec.repoId}` : ''}
                     {installed ? ` · ${formatBytesPt(installed.sizeBytes)} verificados` : ''}
                   </p>
                   <p className="text-xs text-rv-muted leading-relaxed">{spec.description}</p>

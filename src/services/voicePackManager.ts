@@ -28,12 +28,13 @@ import {
   VOICE_MODELS_CACHE_NAME,
 } from './platform/webAdapters';
 import {
-  ALL_OFFLINE_VOICES,
+  getAllAvailableOfflineVoices,
   MIN_VALID_VOICE_BYTES,
   ONNX_WASM_BINARY_FILE,
   ONNX_WASM_PROBE_FILE,
   formatVoiceFailureDiagnostic,
   normalizeDownloadableVoiceId,
+  registerDynamicOfflineVoice,
   resolveLocalOnnxWasmBase,
   resolveOfflineVoiceSpec,
   type DownloadableVoiceId,
@@ -41,11 +42,10 @@ import {
   type VoiceAssetSpec,
   type VoiceFailureStage,
 } from '../utils/offlineVoicePacks';
+import { hydrateOfflineVoiceSpecFromConfigJson } from '../utils/hfVoiceCatalog';
 import { recordSanitizedAppError } from './supportService';
 import { recordRobvoxLastError } from '../utils/supportDiagnostics';
 import type { VoicePackRecord } from '../types/robvox';
-
-const VALID_CANONICAL_IDS = new Set<DownloadableVoiceId>(['faber', 'dora', 'alex']);
 
 export interface VoicePackDownloadProgress {
   progress: number;
@@ -431,7 +431,7 @@ async function cleanupExclusiveVoiceAssets(
     }
 
     // Shared Kokoro ONNX/config is removed ONLY when no other Kokoro voice remains installed
-    const isUsedByOther = ALL_OFFLINE_VOICES.some(
+    const isUsedByOther = getAllAvailableOfflineVoices().some(
       (other) =>
         other.canonicalId !== voiceId &&
         otherInstalledVoices.has(other.canonicalId) &&
@@ -524,8 +524,17 @@ export async function getInstalledOfficialVoicePacks(): Promise<VoicePackRecord[
   const seenCanonical = new Set<DownloadableVoiceId>();
 
   for (const pack of all) {
+    // Re-register dynamic Hugging Face ONNX voice metadata from IndexedDB so offline boot works
+    if (!resolveOfflineVoiceSpec(pack.id) && pack.configJson) {
+      const hydrated = hydrateOfflineVoiceSpecFromConfigJson(pack.configJson);
+      if (hydrated) {
+        registerDynamicOfflineVoice(hydrated);
+      }
+    }
+
     const canonical = normalizeDownloadableVoiceId(pack.id);
-    if (!canonical || !VALID_CANONICAL_IDS.has(canonical)) {
+    const spec = canonical ? resolveOfflineVoiceSpec(canonical) : null;
+    if (!canonical || !spec) {
       invalidIdsToRemove.push(pack.id);
       continue;
     }
@@ -544,7 +553,6 @@ export async function getInstalledOfficialVoicePacks(): Promise<VoicePackRecord[
     }
 
     seenCanonical.add(canonical);
-    const spec = resolveOfflineVoiceSpec(canonical)!;
     const normalizedRecord: VoicePackRecord = {
       ...pack,
       id: canonical,
@@ -552,7 +560,7 @@ export async function getInstalledOfficialVoicePacks(): Promise<VoicePackRecord[
       sizeBytes: integrity.totalVerifiedBytes,
     };
 
-    // Migrate legacy ID record cleanly to canonical per-voice ID (`faber`, `dora`, `alex`)
+    // Migrate legacy ID record cleanly to canonical per-voice ID
     if (pack.id !== canonical) {
       invalidIdsToRemove.push(pack.id);
       await saveVoicePack(normalizedRecord).catch(() => undefined);
@@ -717,15 +725,28 @@ export async function installOfficialVoicePack(
     });
 
     try {
-      await downloadPackInWorker(canonical, (ev) => {
-        const mappedPct = Math.min(99, Math.max(98, 98 + Math.round((ev.progress / 100) * 1)));
-        onProgress?.({
-          progress: mappedPct,
-          downloadedBytes: integrity.totalVerifiedBytes,
-          totalBytes: integrity.totalVerifiedBytes,
-          statusLabel: ev.statusLabel || `Finalizando ${spec.shortName}...`,
-        });
-      });
+      const configAsset = spec.assets.find((a) => a.contentType === 'application/json');
+      const modelAsset = spec.assets.find((a) => a.contentType !== 'application/json');
+      await downloadPackInWorker(
+        canonical,
+        (ev) => {
+          const mappedPct = Math.min(99, Math.max(98, 98 + Math.round((ev.progress / 100) * 1)));
+          onProgress?.({
+            progress: mappedPct,
+            downloadedBytes: integrity.totalVerifiedBytes,
+            totalBytes: integrity.totalVerifiedBytes,
+            statusLabel: ev.statusLabel || `Finalizando ${spec.shortName}...`,
+          });
+        },
+        spec.engine === 'piper'
+          ? {
+              modelVoiceId: spec.modelVoiceId,
+              modelUrl: spec.modelUrl ?? modelAsset?.url,
+              configUrl: spec.configUrl ?? configAsset?.url,
+              timeoutMs: 12000,
+            }
+          : undefined
+      );
     } catch (workerRawErr) {
       const workerErr = workerRawErr as OfflineTtsWorkerError;
       if (workerErr?.httpStatus && workerErr.httpStatus >= 400) {
@@ -767,10 +788,12 @@ export async function installOfficialVoicePack(
       });
     }
 
+    const configAsset = spec.assets.find((a) => a.contentType === 'application/json');
+    const modelAsset = spec.assets.find((a) => a.contentType !== 'application/json');
     const record: VoicePackRecord = {
       id: canonical,
       name: spec.displayName,
-      language: 'pt-BR',
+      language: spec.language || 'pt-BR',
       quality: spec.engine === 'kokoro' ? 'alta' : 'media',
       format: spec.engine === 'kokoro' ? 'kokoro-web-cache' : 'piper-web-opfs',
       sampleRate: spec.engine === 'kokoro' ? 24000 : 22050,
@@ -784,6 +807,10 @@ export async function installOfficialVoicePack(
         modelId: spec.modelId,
         modelVoiceId: spec.modelVoiceId,
         engine: spec.engine,
+        repoId: spec.repoId,
+        filePath: spec.filePath,
+        modelUrl: spec.modelUrl ?? modelAsset?.url,
+        configUrl: spec.configUrl ?? configAsset?.url,
         cacheName: VOICE_MODELS_CACHE_NAME,
         verifiedBytes: finalCheck.totalVerifiedBytes,
         savedUrls,
@@ -847,9 +874,13 @@ export async function removeOfficialVoicePack(packId: OfflineVoicePackId): Promi
       .filter((id): id is DownloadableVoiceId => Boolean(id && id !== canonical))
   );
 
+  const spec = resolveOfflineVoiceSpec(canonical);
   await cleanupExclusiveVoiceAssets(canonical, otherSet);
   try {
-    await removePackInWorker(canonical);
+    await removePackInWorker(
+      canonical,
+      spec?.engine === 'piper' ? { modelVoiceId: spec.modelVoiceId } : undefined
+    );
   } catch {
     // Still delete local metadata cleanly
   }

@@ -157,27 +157,47 @@ export function cancelPendingWorkerSynthesis(minValidUtteranceId: number): void 
   }
 }
 
+export interface PiperWorkerModelOptions {
+  modelVoiceId?: string;
+  modelUrl?: string;
+  configUrl?: string;
+  timeoutMs?: number;
+}
+
 /**
- * Downloads and warms an official offline voice pack (`faber`, `dora`, `alex`) in the background worker.
+ * Downloads and warms an official or Hugging Face ONNX offline voice pack in the background worker.
  */
 export async function downloadPackInWorker(
   packId: OfflineVoicePackId,
-  onProgress?: (ev: OfflineTtsProgressEvent) => void
+  onProgress?: (ev: OfflineTtsProgressEvent) => void,
+  piperOptions?: PiperWorkerModelOptions
 ): Promise<number> {
   const worker = getOrCreateOfflineTtsWorker();
   const requestId = makeRequestId('dl');
 
   return new Promise<number>((resolve, reject) => {
+    const timeoutId =
+      typeof piperOptions?.timeoutMs === 'number' && piperOptions.timeoutMs > 0
+        ? setTimeout(() => {
+            pendingRequests.delete(requestId);
+            reject(new Error('Tempo limite excedido ao hidratar pacote de voz no worker.'));
+          }, piperOptions.timeoutMs)
+        : undefined;
+
     pendingRequests.set(requestId, {
       kind: 'download',
       resolve: (val) => resolve(typeof val === 'number' ? val : 0),
       reject,
       onProgress,
+      timeoutId,
     });
     worker.postMessage({
       type: 'DOWNLOAD_PACK',
       requestId,
       packId,
+      ...(piperOptions?.modelVoiceId ? { modelVoiceId: piperOptions.modelVoiceId } : {}),
+      ...(piperOptions?.modelUrl ? { modelUrl: piperOptions.modelUrl } : {}),
+      ...(piperOptions?.configUrl ? { configUrl: piperOptions.configUrl } : {}),
     });
   });
 }
@@ -185,7 +205,10 @@ export async function downloadPackInWorker(
 /**
  * Purges a downloaded voice pack from OPFS / Cache Storage inside the background worker.
  */
-export async function removePackInWorker(packId: OfflineVoicePackId): Promise<void> {
+export async function removePackInWorker(
+  packId: OfflineVoicePackId,
+  piperOptions?: Pick<PiperWorkerModelOptions, 'modelVoiceId'>
+): Promise<void> {
   const worker = getOrCreateOfflineTtsWorker();
   const requestId = makeRequestId('rm');
 
@@ -206,6 +229,7 @@ export async function removePackInWorker(packId: OfflineVoicePackId): Promise<vo
       type: 'REMOVE_PACK',
       requestId,
       packId,
+      ...(piperOptions?.modelVoiceId ? { modelVoiceId: piperOptions.modelVoiceId } : {}),
     });
   });
 }
@@ -216,6 +240,8 @@ export async function removePackInWorker(packId: OfflineVoicePackId): Promise<vo
 export async function synthesizeSentenceInWorker(params: {
   engine: OfflineVoiceEngine;
   modelVoiceId: string;
+  modelUrl?: string;
+  configUrl?: string;
   text: string;
   utteranceId: number;
   speed?: number;
@@ -251,6 +277,8 @@ export async function synthesizeSentenceInWorker(params: {
       utteranceId: params.utteranceId,
       engine: params.engine,
       modelVoiceId: params.modelVoiceId,
+      ...(params.modelUrl ? { modelUrl: params.modelUrl } : {}),
+      ...(params.configUrl ? { configUrl: params.configUrl } : {}),
       text: params.text,
       speed: params.speed ?? 1.0,
     });
@@ -258,14 +286,23 @@ export async function synthesizeSentenceInWorker(params: {
 }
 
 /**
- * Silently spawns the offline TTS Web Worker and preloads locally installed Faber weights
+ * Silently spawns the offline TTS Web Worker and preloads locally installed weights
  * in the background when a PDF opens, avoiding cold-start latency on first Play tap.
  */
-export function prewarmOfflineVoiceWorker(engine: OfflineVoiceEngine = 'piper'): boolean {
+export function prewarmOfflineVoiceWorker(
+  engine: OfflineVoiceEngine = 'piper',
+  piperOptions?: PiperWorkerModelOptions
+): boolean {
   if (typeof Worker === 'undefined') return false;
   try {
     const worker = getOrCreateOfflineTtsWorker();
-    worker.postMessage({ type: 'PREWARM', engine });
+    worker.postMessage({
+      type: 'PREWARM',
+      engine,
+      ...(piperOptions?.modelVoiceId ? { modelVoiceId: piperOptions.modelVoiceId } : {}),
+      ...(piperOptions?.modelUrl ? { modelUrl: piperOptions.modelUrl } : {}),
+      ...(piperOptions?.configUrl ? { configUrl: piperOptions.configUrl } : {}),
+    });
     return true;
   } catch {
     return false;

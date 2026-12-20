@@ -3,17 +3,21 @@ import { Check, Lock, Palette, RotateCcw } from 'lucide-react';
 import { useAppLicense } from '../contexts/LicenseContext';
 import { PlusBadge } from './FeatureUpgradeModal';
 import {
+  CUSTOM_THEME_SYNC_EVENT,
   THEME_COLOR_PRESETS,
+  THEME_PALETTE_SYNC_EVENT,
+  applyActivePaletteToDocument,
   applyHarmonicThemeToDocument,
+  broadcastThemePaletteSync,
+  evaluateThemeContrast,
   generateHarmonicThemePalette,
   hexToHsl,
   hslToHex,
   loadSavedCustomThemeHex,
   saveCustomThemeHex,
+  triggerSmoothThemeTransition,
 } from '../utils/themePalette';
 import type { ThemeProfile } from '../types/robvox';
-
-const CUSTOM_THEME_SYNC_EVENT = 'robvox:custom-theme-change';
 
 interface AccentColorPickerSectionProps {
   theme: ThemeProfile;
@@ -26,8 +30,7 @@ interface AccentColorPickerSectionProps {
  * "Paleta personalizada (Plus)" section inside Visual Style / Theme controls.
  * - Free & Basic: visible with discreet Lock + Plus badge; clicking opens Plus upgrade modal.
  * - Plus: live harmonic gradient slider + free color picker + refined one-tap presets
- *   (Rosé Elegante, Azul Petróleo, Verde Sálvia, Lavanda Suave, Âmbar Quente, Azul Névoa)
- *   + "Restaurar padrão" to return cleanly to the untouched default theme.
+ *   + live WCAG AAA/AA contrast readout + "Restaurar padrão".
  */
 export function AccentColorPickerSection({
   theme,
@@ -40,52 +43,68 @@ export function AccentColorPickerSection({
   const [accentHex, setAccentHex] = useState<string | null>(() => loadSavedCustomThemeHex());
 
   useEffect(() => {
-    if (unlocked) {
-      applyHarmonicThemeToDocument(accentHex, theme, editorialSepia);
-    } else {
-      applyHarmonicThemeToDocument(null, theme, editorialSepia);
-    }
+    applyActivePaletteToDocument(theme, editorialSepia, unlocked);
   }, [accentHex, theme, editorialSepia, unlocked]);
 
-  // Keep multiple picker instances (Settings modal + Sidebar popover) synchronized
+  // Keep multiple picker instances (Settings modal + Sidebar popover + ThemeSwitcher) synchronized
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const handleSync = (event: Event) => {
+    const handleCustomSync = (event: Event) => {
       const detail = (event as CustomEvent<string | null>).detail ?? null;
       setAccentHex(detail);
     };
-    window.addEventListener(CUSTOM_THEME_SYNC_EVENT, handleSync);
-    return () => window.removeEventListener(CUSTOM_THEME_SYNC_EVENT, handleSync);
+    const handlePaletteSync = () => {
+      setAccentHex(loadSavedCustomThemeHex());
+    };
+    window.addEventListener(CUSTOM_THEME_SYNC_EVENT, handleCustomSync);
+    window.addEventListener(THEME_PALETTE_SYNC_EVENT, handlePaletteSync);
+    return () => {
+      window.removeEventListener(CUSTOM_THEME_SYNC_EVENT, handleCustomSync);
+      window.removeEventListener(THEME_PALETTE_SYNC_EVENT, handlePaletteSync);
+    };
   }, []);
 
-  const effectiveHex = accentHex ?? '#0F766E';
+  const effectiveHex = accentHex ?? '#0B5D56';
   const currentHsl = hexToHsl(effectiveHex);
   const currentHue = currentHsl.h;
 
-  const livePreviewPalette = useMemo(() => {
+  const livePreview = useMemo(() => {
     if (!accentHex) return null;
-    return generateHarmonicThemePalette(
+    const palette = generateHarmonicThemePalette(
       accentHex,
-      theme === 'audio-dark' ? 'dark' : 'light'
+      theme === 'audio-dark' ? 'dark' : 'light',
+      { themeProfile: theme, editorialSepia }
     );
-  }, [accentHex, theme]);
+    const contrast = evaluateThemeContrast(palette);
+    return { palette, contrast };
+  }, [accentHex, theme, editorialSepia]);
 
   const triggerLockedUpgrade = () => {
     onLockedAction?.();
     requestUpgrade('custom_accent_color');
   };
 
-  const applyHex = (nextHex: string | null) => {
+  const applyHex = (nextHex: string | null, animate = true) => {
     if (!unlocked) {
       triggerLockedUpgrade();
       return;
     }
+    if (animate) {
+      triggerSmoothThemeTransition();
+    }
     setAccentHex(nextHex);
     saveCustomThemeHex(nextHex);
-    applyHarmonicThemeToDocument(nextHex, theme, editorialSepia);
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent<string | null>(CUSTOM_THEME_SYNC_EVENT, { detail: nextHex }));
+    if (nextHex) {
+      applyHarmonicThemeToDocument(nextHex, theme, editorialSepia);
+    } else {
+      applyActivePaletteToDocument(theme, editorialSepia, unlocked);
     }
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent<string | null>(CUSTOM_THEME_SYNC_EVENT, { detail: nextHex })
+      );
+    }
+    broadcastThemePaletteSync();
   };
 
   return (
@@ -93,15 +112,15 @@ export function AccentColorPickerSection({
       data-testid="custom-accent-section"
       data-locked={unlocked ? 'false' : 'true'}
       data-active-hex={accentHex ?? 'default'}
-      className={`rounded-2xl border border-rv-border bg-rv-surface/85 ${
-        compact ? 'p-3 space-y-2.5' : 'p-4 space-y-3.5'
+      className={`border-t border-rv-border ${
+        compact ? 'pt-3 space-y-2.5' : 'pt-4 space-y-3.5'
       }`}
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <Palette className="w-4 h-4 text-rv-accent shrink-0" aria-hidden="true" />
-          <p className="text-xs font-bold text-rv-text truncate">
-            Paleta personalizada (Plus)
+          <p className="text-xs font-semibold text-rv-text truncate">
+            Cor personalizada livre (Plus)
           </p>
         </div>
         {unlocked ? (
@@ -109,8 +128,8 @@ export function AccentColorPickerSection({
             <button
               type="button"
               data-testid="accent-reset-btn"
-              onClick={() => applyHex(null)}
-              className="inline-flex items-center gap-1 min-h-[32px] px-2 rounded-lg text-[11px] font-semibold text-rv-accent hover:bg-rv-accent-soft transition-colors cursor-pointer shrink-0"
+              onClick={() => applyHex(null, true)}
+              className="inline-flex items-center gap-1 min-h-[34px] px-2.5 rounded-lg text-[11px] font-semibold text-rv-accent hover:bg-rv-accent-soft transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               <RotateCcw className="w-3 h-3" aria-hidden="true" />
               <span>Restaurar padrão</span>
@@ -126,26 +145,29 @@ export function AccentColorPickerSection({
           type="button"
           data-testid="accent-locked-trigger"
           onClick={triggerLockedUpgrade}
-          className="w-full text-left rounded-xl bg-rv-elevated border border-rv-border/90 p-3 space-y-2 hover:border-rv-accent/55 transition-colors cursor-pointer touch-manipulation"
+          className="w-full text-left rounded-2xl bg-rv-surface border border-rv-border p-3.5 space-y-2.5 hover:border-rv-accent/55 transition-colors cursor-pointer touch-manipulation"
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-rv-text">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-rv-text min-w-0">
               <Lock className="w-3.5 h-3.5 text-rv-accent shrink-0" aria-hidden="true" />
-              <span>Personalizar paleta do app</span>
+              <span className="truncate">
+                {compact ? 'Gradiente livre de cor' : 'Gradiente livre e seletor de cor exata'}
+              </span>
             </span>
-            <span className="text-[11px] font-semibold text-rv-accent">Desbloquear</span>
+            <span className="text-[11px] font-semibold text-rv-accent whitespace-nowrap shrink-0">
+              Desbloquear
+            </span>
           </div>
-          {/* Visual preview of the harmonic hue gradient bar (locked) */}
           <div
             aria-hidden="true"
-            className="h-2.5 w-full rounded-full opacity-80"
+            className="h-2.5 w-full rounded-full opacity-85"
             style={{
               background:
-                'linear-gradient(90deg, #C86D88 0%, #C4792B 20%, #4E8A6E 40%, #0F766E 58%, #4A89C4 78%, #846BBF 100%)',
+                'linear-gradient(90deg, #A54866 0%, #9C5714 20%, #2F6F55 40%, #0B5D56 58%, #2558B3 78%, #6B52A8 100%)',
             }}
           />
           <p className="text-[11px] text-rv-muted leading-snug">
-            Recurso exclusivo Plus. Harmoniza fundo, cartões, leitura e botões com contraste WCAG AA automático.
+            Escolha qualquer matiz no espectro com calibração automática de contraste WCAG AAA/AA.
           </p>
         </button>
       ) : (
@@ -165,11 +187,11 @@ export function AccentColorPickerSection({
                   type="color"
                   data-testid="accent-color-input"
                   value={effectiveHex}
-                  onChange={(e) => applyHex(e.target.value)}
+                  onChange={(e) => applyHex(e.target.value, false)}
                   className="w-6 h-6 rounded-md border border-rv-border bg-transparent cursor-pointer"
                 />
                 <span className="font-mono text-[11px] font-semibold text-rv-text tabular-nums">
-                  {accentHex ? effectiveHex : 'Tema padrão'}
+                  {accentHex ? effectiveHex : 'Usando paleta'}
                 </span>
               </label>
             </div>
@@ -184,44 +206,47 @@ export function AccentColorPickerSection({
               onChange={(e) => {
                 const nextHue = Number(e.target.value);
                 // Keep slider output in a refined editorial saturation band (not neon)
-                const refinedSat = Math.max(46, Math.min(68, currentHsl.s || 58));
-                applyHex(hslToHex(nextHue, refinedSat, 50));
+                const refinedSat = Math.max(44, Math.min(68, currentHsl.s || 56));
+                applyHex(hslToHex(nextHue, refinedSat, 48), false);
               }}
               aria-label="Selecionar matiz da paleta personalizada do aplicativo"
               className="rv-hue-slider w-full h-3.5 rounded-full appearance-none cursor-pointer border border-black/15"
               style={{
                 background:
-                  'linear-gradient(90deg, #D95F6A 0%, #D98A46 16%, #5DA375 34%, #2B9A94 50%, #4E8CC7 68%, #8B72C4 84%, #CF6B9A 100%)',
+                  'linear-gradient(90deg, #C75262 0%, #C77C3A 16%, #458A61 34%, #1B807A 50%, #3A72B5 68%, #775EB5 84%, #BA5888 100%)',
               }}
             />
 
-            {/* Live harmonic preview swatches when custom palette is active */}
-            {livePreviewPalette && (
+            {/* Live harmonic preview swatches + real WCAG contrast grade */}
+            {livePreview && (
               <div
                 data-testid="harmonic-palette-preview"
                 className="flex items-center justify-between gap-2 pt-0.5 text-[11px] text-rv-muted"
               >
-                <span>Paleta harmônica ativa (WCAG AA)</span>
+                <span className="tabular-nums truncate">
+                  Texto {livePreview.contrast.textGrade} {livePreview.contrast.textOnSurface.toFixed(1)}:1 · Acento{' '}
+                  {livePreview.contrast.accentGrade} {livePreview.contrast.accentOnSurface.toFixed(1)}:1
+                </span>
                 <span className="inline-flex items-center gap-1.5 shrink-0" aria-hidden="true">
                   <span
                     title="Fundo"
                     className="w-4 h-4 rounded-full border border-rv-border"
-                    style={{ backgroundColor: livePreviewPalette.bg }}
+                    style={{ backgroundColor: livePreview.palette.bg }}
                   />
                   <span
                     title="Superfície"
                     className="w-4 h-4 rounded-full border border-rv-border"
-                    style={{ backgroundColor: livePreviewPalette.surfaceElevated }}
+                    style={{ backgroundColor: livePreview.palette.surfaceElevated }}
                   />
                   <span
                     title="Destaque"
                     className="w-4 h-4 rounded-full border border-black/15"
-                    style={{ backgroundColor: livePreviewPalette.accent }}
+                    style={{ backgroundColor: livePreview.palette.accent }}
                   />
                   <span
                     title="Gradiente"
                     className="w-6 h-4 rounded-full border border-black/15"
-                    style={{ backgroundImage: livePreviewPalette.gradient }}
+                    style={{ backgroundImage: livePreview.palette.gradient }}
                   />
                 </span>
               </div>
@@ -230,12 +255,12 @@ export function AccentColorPickerSection({
 
           {/* Refined One-Tap Presets */}
           <div className="space-y-1.5">
-            <p className="text-[11px] font-semibold text-rv-muted">Atalhos elegantes</p>
+            <p className="text-[11px] font-semibold text-rv-muted">Atalhos cromáticos</p>
             <div
               className={
                 compact
                   ? 'grid grid-cols-2 gap-1.5'
-                  : 'grid grid-cols-2 sm:grid-cols-3 gap-2'
+                  : 'grid grid-cols-2 sm:grid-cols-4 gap-2'
               }
               role="group"
               aria-label="Paletas rápidas"
@@ -250,8 +275,8 @@ export function AccentColorPickerSection({
                     aria-label={`Paleta ${preset.label}`}
                     aria-pressed={active}
                     title={preset.description}
-                    onClick={() => applyHex(preset.hex)}
-                    className={`min-h-[40px] px-2.5 rounded-xl border text-left text-[11px] font-semibold inline-flex items-center justify-between gap-1.5 cursor-pointer transition-all active:scale-[0.98] touch-manipulation ${
+                    onClick={() => applyHex(preset.hex, true)}
+                    className={`min-h-[42px] px-2.5 rounded-xl border text-left text-[11px] font-semibold inline-flex items-center justify-between gap-1.5 cursor-pointer transition-all active:scale-[0.98] touch-manipulation ${
                       active
                         ? 'border-rv-accent bg-rv-accent-soft text-rv-text'
                         : 'border-rv-border bg-rv-elevated text-rv-muted hover:text-rv-text hover:bg-rv-hover'
@@ -273,12 +298,6 @@ export function AccentColorPickerSection({
               })}
             </div>
           </div>
-
-          {!accentHex && (
-            <p className="text-[11px] text-rv-muted leading-snug">
-              Os temas padrão continuam intactos. Escolha um atalho ou deslize o gradiente para harmonizar todo o app.
-            </p>
-          )}
         </div>
       )}
     </div>

@@ -136,9 +136,9 @@ function StepIllustration({ stepIndex }: { stepIndex: number }) {
       <div className="w-full max-w-[290px] mx-auto space-y-2.5">
         <div className="grid grid-cols-3 gap-2">
           {[
-            { name: t('themeEditorial'), bg: '#FAF8F5', text: '#22201E', dot: '#0F766E' },
-            { name: t('themeAudioDark'), bg: '#0E1117', text: '#F3F4F6', dot: '#38BDF8' },
-            { name: t('themeStudy'), bg: '#FFFFFF', text: '#0F172A', dot: '#0284C7' },
+            { name: t('themeAudioDark'), bg: '#0C1017', text: '#F4F6FA', dot: '#49C8F5' },
+            { name: t('themeEditorial'), bg: '#FAF7F1', text: '#1B1917', dot: '#0B5D56' },
+            { name: t('themeStudy'), bg: '#FFFFFF', text: '#0B1220', dot: '#1A4B9C' },
           ].map((item) => (
             <div
               key={item.name}

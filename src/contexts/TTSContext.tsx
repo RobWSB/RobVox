@@ -69,6 +69,7 @@ import {
   computeOfflineAudioPrefetchPlan,
   getOfflineVoicePackById,
   normalizeDownloadableVoiceId,
+  registerDynamicOfflineVoices,
   resolveEffectiveVoiceSelection,
   resolveFallbackVoiceAfterError,
   resolveOfflineVoiceSpec,
@@ -79,6 +80,16 @@ import {
   type VoiceFailureStage,
   type VoiceTierId,
 } from '../utils/offlineVoicePacks';
+import {
+  DEFAULT_HF_VOICE_REPO,
+  fetchHuggingFaceOnnxVoiceCatalog,
+  getCuratedFallbackHfOnnxVoices,
+  loadCachedHfVoiceCatalog,
+  loadSavedHfVoiceRepo,
+  parseHuggingFaceRepoInput,
+  resolveActiveHfVoiceRepoTarget,
+  saveHfVoiceRepo,
+} from '../utils/hfVoiceCatalog';
 import {
   getSleepTimerInitialSeconds,
   parseSleepTimerMode,
@@ -211,9 +222,18 @@ interface TTSContextValue {
   hasMiniPlayerSession: boolean;
   clearSession: () => void;
 
-  // Offline voice pack management
+  // Offline voice pack management & dynamic Hugging Face ONNX catalog
   installVoicePack: (packId: OfflineVoicePackId) => Promise<void>;
   removeVoicePack: (packId: OfflineVoicePackId) => Promise<void>;
+  hfVoiceCatalog: OfflineVoiceSpec[];
+  hfCatalogStatus: 'idle' | 'loading' | 'ready' | 'fallback' | 'error';
+  hfCatalogSource: 'huggingface-live' | 'cache' | 'curated-fallback' | null;
+  hfCatalogRepo: string;
+  hfCatalogNotice: string | null;
+  hfCatalogError: string | null;
+  refreshHfVoiceCatalog: (options?: { forceRefresh?: boolean; repoInput?: string | null }) => Promise<void>;
+  setHfCatalogRepo: (repoInput: string) => Promise<boolean>;
+  resetHfCatalogRepoToDefault: () => Promise<void>;
 
   // v2.0 Zero-Lag Pre-warming & Android TTS Diagnostics
   missingLocalPtBrAndroidVoice: boolean;
@@ -331,6 +351,24 @@ export function TTSProvider({
     url?: string;
   } | null>(null);
   const [testingVoiceTargetId, setTestingVoiceTargetId] = useState<string | null>(null);
+  const initialHfTarget = useMemo(
+    () => resolveActiveHfVoiceRepoTarget({ savedRepoOverride: loadSavedHfVoiceRepo() }),
+    []
+  );
+  const [hfCatalogRepo, setHfCatalogRepoState] = useState<string>(initialHfTarget.repoId);
+  const [hfVoiceCatalog, setHfVoiceCatalog] = useState<OfflineVoiceSpec[]>(() => {
+    const cached = loadCachedHfVoiceCatalog(initialHfTarget.repoId);
+    const initialList = cached?.voices ?? (initialHfTarget.isOfficialPiperRepo ? getCuratedFallbackHfOnnxVoices() : []);
+    if (initialList.length > 0) {
+      registerDynamicOfflineVoices(initialList);
+    }
+    return initialList;
+  });
+  const [hfCatalogStatus, setHfCatalogStatus] = useState<'idle' | 'loading' | 'ready' | 'fallback' | 'error'>('idle');
+  const [hfCatalogSource, setHfCatalogSource] = useState<'huggingface-live' | 'cache' | 'curated-fallback' | null>(null);
+  const [hfCatalogNotice, setHfCatalogNotice] = useState<string | null>(null);
+  const [hfCatalogError, setHfCatalogError] = useState<string | null>(null);
+  const [catalogRevision, setCatalogRevision] = useState(0);
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [isBuffering, setIsBuffering] = useState(false);
@@ -372,6 +410,7 @@ export function TTSProvider({
         allowPlusVoices: plusVoiceAccess.allowed,
       }),
     [
+      catalogRevision,
       installedPackIds,
       piperVoiceAccess.allowed,
       plusVoiceAccess.allowed,
@@ -448,13 +487,86 @@ export function TTSProvider({
     try {
       const verifiedPacks = await getInstalledOfficialVoicePacks();
       setInstalledVoicePacks(verifiedPacks);
+      setCatalogRevision((prev) => prev + 1);
     } catch {
       // Ignore storage access errors
     }
   }, []);
 
+  const refreshHfVoiceCatalog = useCallback(
+    async (options?: { forceRefresh?: boolean; repoInput?: string | null }) => {
+      setHfCatalogStatus('loading');
+      setHfCatalogError(null);
+      try {
+        const res = await fetchHuggingFaceOnnxVoiceCatalog({
+          forceRefresh: options?.forceRefresh,
+          repoInput: options?.repoInput,
+        });
+        registerDynamicOfflineVoices(res.voices);
+        setHfCatalogRepoState(res.repoId);
+        setHfVoiceCatalog(res.voices);
+        setHfCatalogSource(res.source);
+        setHfCatalogNotice(res.warning ?? null);
+        setHfCatalogStatus(res.source === 'curated-fallback' ? 'fallback' : 'ready');
+        setCatalogRevision((prev) => prev + 1);
+      } catch (err) {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : 'Não foi possível buscar modelos ONNX neste repositório do Hugging Face.';
+        setHfCatalogError(msg);
+        setHfCatalogStatus('error');
+      }
+    },
+    []
+  );
+
+  const setHfCatalogRepo = useCallback(
+    async (repoInput: string): Promise<boolean> => {
+      const parsed = parseHuggingFaceRepoInput(repoInput);
+      if (!parsed) {
+        setHfCatalogError(
+          'Informe um repositório válido do Hugging Face (ex: rhasspy/piper-voices ou https://huggingface.co/usuario/repositorio).'
+        );
+        return false;
+      }
+      setHfCatalogError(null);
+      setHfCatalogStatus('loading');
+      try {
+        const res = await fetchHuggingFaceOnnxVoiceCatalog({
+          repoInput: parsed.repoId,
+          forceRefresh: true,
+        });
+        saveHfVoiceRepo(parsed.repoId);
+        registerDynamicOfflineVoices(res.voices);
+        setHfCatalogRepoState(res.repoId);
+        setHfVoiceCatalog(res.voices);
+        setHfCatalogSource(res.source);
+        setHfCatalogNotice(res.warning ?? null);
+        setHfCatalogStatus(res.source === 'curated-fallback' ? 'fallback' : 'ready');
+        setCatalogRevision((prev) => prev + 1);
+        return true;
+      } catch (err) {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : 'Não foi possível listar modelos .onnx nesse repositório.';
+        setHfCatalogError(msg);
+        setHfCatalogStatus('error');
+        return false;
+      }
+    },
+    []
+  );
+
+  const resetHfCatalogRepoToDefault = useCallback(async () => {
+    saveHfVoiceRepo(null);
+    await refreshHfVoiceCatalog({ forceRefresh: true, repoInput: DEFAULT_HF_VOICE_REPO });
+  }, [refreshHfVoiceCatalog]);
+
   useEffect(() => {
     void refreshInstalledVoicePacks();
+    void refreshHfVoiceCatalog({ forceRefresh: false });
     const handleVisibilityRefresh = () => {
       if (document.visibilityState === 'visible') {
         void refreshInstalledVoicePacks();
@@ -464,7 +576,7 @@ export function TTSProvider({
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityRefresh);
     };
-  }, [refreshInstalledVoicePacks]);
+  }, [refreshHfVoiceCatalog, refreshInstalledVoicePacks]);
 
   // Subscribe to silent background neural voice pack sync & schedule Wi-Fi-preferred sync after boot
   useEffect(() => {
@@ -775,6 +887,8 @@ export function TTSProvider({
         const result = await synthesizeSentenceInWorker({
           engine: voiceSpec.engine,
           modelVoiceId: voiceSpec.modelVoiceId,
+          modelUrl: voiceSpec.modelUrl,
+          configUrl: voiceSpec.configUrl,
           text: normalizedSpoken,
           utteranceId,
           speed: 1.0,
@@ -1083,15 +1197,25 @@ export function TTSProvider({
         // Ignore bridge warmup errors
       }
     }
-    // Pre-warm Faber / offline voice worker & weights silently when an installed offline pack is active
+    // Pre-warm active offline voice worker & weights silently when an installed offline pack is active
     if (effectiveVoice.tier !== 'device') {
-      prewarmOfflineVoiceWorker(effectiveVoice.tier === 'piper' ? 'piper' : 'kokoro');
+      const activeSpec = effectiveVoice.activeVoice;
+      prewarmOfflineVoiceWorker(
+        effectiveVoice.tier === 'piper' ? 'piper' : 'kokoro',
+        activeSpec?.engine === 'piper'
+          ? {
+              modelVoiceId: activeSpec.modelVoiceId,
+              modelUrl: activeSpec.modelUrl,
+              configUrl: activeSpec.configUrl,
+            }
+          : undefined
+      );
     }
     if (!prewarmedRef.current) {
       prewarmedRef.current = true;
       void ensureVoicesReady();
     }
-  }, [effectiveVoice.tier, ensureVoicesReady]);
+  }, [effectiveVoice.activeVoice, effectiveVoice.tier, ensureVoicesReady]);
 
   /**
    * Synchronously unlocks Chrome/Android speechSynthesis and persistent <audio>
@@ -2625,15 +2749,18 @@ export function TTSProvider({
     setInstallStatusLabel('');
   }, []);
 
-  // Offline voice pack management actions (independent verified downloads: faber, dora, alex)
+  // Offline voice pack management actions (built-in + dynamically discovered Hugging Face ONNX models)
   const installVoicePack = useCallback(
     async (packId: OfflineVoicePackId) => {
       const canonical = normalizeDownloadableVoiceId(packId) ?? 'faber';
-      if (canonical === 'faber' && !piperVoiceAccess.allowed) {
+      const targetSpec = resolveOfflineVoiceSpec(canonical);
+      const needsPlus =
+        canonical === 'dora' || canonical === 'alex' || targetSpec?.requiredPlan === 'plus';
+      if (!needsPlus && !piperVoiceAccess.allowed) {
         openPlusLimitModal('piper-voice');
         return;
       }
-      if ((canonical === 'dora' || canonical === 'alex') && !plusVoiceAccess.allowed) {
+      if (needsPlus && !plusVoiceAccess.allowed) {
         openPlusLimitModal('kokoro-voice');
         return;
       }
@@ -2838,6 +2965,15 @@ export function TTSProvider({
       clearSession: () => bindSession(null),
       installVoicePack,
       removeVoicePack,
+      hfVoiceCatalog,
+      hfCatalogStatus,
+      hfCatalogSource,
+      hfCatalogRepo,
+      hfCatalogNotice,
+      hfCatalogError,
+      refreshHfVoiceCatalog,
+      setHfCatalogRepo,
+      resetHfCatalogRepoToDefault,
       missingLocalPtBrAndroidVoice,
       openNativeTtsSettings,
       prewarmEngine,
@@ -2922,6 +3058,15 @@ export function TTSProvider({
       speakSnippet,
       installVoicePack,
       removeVoicePack,
+      hfVoiceCatalog,
+      hfCatalogStatus,
+      hfCatalogSource,
+      hfCatalogRepo,
+      hfCatalogNotice,
+      hfCatalogError,
+      refreshHfVoiceCatalog,
+      setHfCatalogRepo,
+      resetHfCatalogRepoToDefault,
       missingLocalPtBrAndroidVoice,
       openNativeTtsSettings,
       prewarmEngine,

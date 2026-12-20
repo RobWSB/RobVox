@@ -18,11 +18,15 @@ export type VoiceFailureStage =
   | 'kokoro-model'
   | 'kokoro-voice';
 
+export type BuiltinDownloadableVoiceId = 'faber' | 'dora' | 'alex';
+
 /**
  * Canonical per-voice downloadable package IDs.
+ * Supports built-in voices (`faber`, `dora`, `alex`) AND dynamically discovered
+ * Hugging Face ONNX models (`hf-...`).
  * Legacy aggregate IDs (`piper-faber-ptbr`, `kokoro-plus-ptbr`) are mapped transparently.
  */
-export type DownloadableVoiceId = 'faber' | 'dora' | 'alex';
+export type DownloadableVoiceId = BuiltinDownloadableVoiceId | (string & {});
 
 export type OfflineVoicePackId = DownloadableVoiceId | 'piper-faber-ptbr' | 'kokoro-plus-ptbr';
 
@@ -121,12 +125,18 @@ export interface OfflineVoiceSpec {
   displayName: string;
   shortName: string;
   gender: 'female' | 'male';
-  language: 'pt-BR';
+  language: string;
   description: string;
   requiredPlan: 'basic' | 'plus';
   sizeLabel: string;
   approxBytes: number;
   requiresConfirm: boolean;
+  source?: 'builtin' | 'huggingface';
+  repoId?: string;
+  filePath?: string;
+  qualityLabel?: string;
+  modelUrl?: string;
+  configUrl?: string;
   assets: readonly VoiceAssetSpec[];
 }
 
@@ -333,11 +343,47 @@ export const OFFLINE_VOICE_PACKS: readonly OfflineVoicePackDefinition[] = ALL_OF
   })
 );
 
+/* ───────────────────────────────────────────────────────────────────────────
+ * Dynamic Hugging Face ONNX voice registry (keeps static ALL_OFFLINE_VOICES intact)
+ * ─────────────────────────────────────────────────────────────────────────── */
+
+const dynamicOfflineVoiceMap = new Map<string, OfflineVoiceSpec>();
+
+export function registerDynamicOfflineVoices(
+  voices: ReadonlyArray<OfflineVoiceSpec>,
+  options?: { replace?: boolean }
+): void {
+  if (options?.replace) {
+    dynamicOfflineVoiceMap.clear();
+  }
+  for (const voice of voices) {
+    if (!voice || !voice.canonicalId) continue;
+    // Never overwrite built-in canonical IDs (`faber`, `dora`, `alex`)
+    if (ALL_OFFLINE_VOICES.some((b) => b.canonicalId === voice.canonicalId)) {
+      continue;
+    }
+    dynamicOfflineVoiceMap.set(voice.canonicalId, voice);
+  }
+}
+
+export function registerDynamicOfflineVoice(voice: OfflineVoiceSpec): void {
+  registerDynamicOfflineVoices([voice]);
+}
+
+export function getDynamicOfflineVoices(): OfflineVoiceSpec[] {
+  return Array.from(dynamicOfflineVoiceMap.values());
+}
+
+export function getAllAvailableOfflineVoices(): OfflineVoiceSpec[] {
+  return [...ALL_OFFLINE_VOICES, ...dynamicOfflineVoiceMap.values()];
+}
+
 export function normalizeDownloadableVoiceId(
   rawId: string | null | undefined
 ): DownloadableVoiceId | null {
   if (!rawId) return null;
-  const lower = rawId.trim().toLowerCase();
+  const trimmed = rawId.trim();
+  const lower = trimmed.toLowerCase();
   if (
     lower === 'faber' ||
     lower === 'piper-faber-ptbr' ||
@@ -352,6 +398,26 @@ export function normalizeDownloadableVoiceId(
   if (lower === 'alex' || lower === 'kokoro-pm_alex' || lower === 'pm_alex') {
     return 'alex';
   }
+
+  for (const voice of dynamicOfflineVoiceMap.values()) {
+    if (
+      voice.canonicalId.toLowerCase() === lower ||
+      voice.id.toLowerCase() === lower ||
+      voice.modelVoiceId.toLowerCase() === lower ||
+      voice.modelId.toLowerCase() === lower
+    ) {
+      return voice.canonicalId;
+    }
+  }
+
+  // Preserve dynamic `hf-...` IDs even if checked before catalog hydration finishes
+  if (lower.startsWith('piper-hf-')) {
+    return trimmed.slice('piper-hf-'.length);
+  }
+  if (lower.startsWith('hf-')) {
+    return trimmed;
+  }
+
   return null;
 }
 
@@ -360,13 +426,30 @@ export function getOfflineVoicePackById(
 ): OfflineVoicePackDefinition | undefined {
   const canonical = normalizeDownloadableVoiceId(packId);
   if (!canonical) return undefined;
-  return OFFLINE_VOICE_PACKS.find((p) => p.id === canonical);
+  const builtin = OFFLINE_VOICE_PACKS.find((p) => p.id === canonical);
+  if (builtin) return builtin;
+  const dynamicSpec = dynamicOfflineVoiceMap.get(canonical);
+  if (!dynamicSpec) return undefined;
+  return {
+    id: dynamicSpec.canonicalId,
+    engine: dynamicSpec.engine,
+    title: dynamicSpec.displayName,
+    subtitle: 'Modelo Neural ONNX (Hugging Face)',
+    description: dynamicSpec.description,
+    sizeLabel: dynamicSpec.sizeLabel,
+    approxBytes: dynamicSpec.approxBytes,
+    requiresConfirm: dynamicSpec.requiresConfirm,
+    isPlus: dynamicSpec.requiredPlan === 'plus',
+    voices: [dynamicSpec],
+  };
 }
 
 export function resolveOfflineVoiceSpec(voiceId: string | null | undefined): OfflineVoiceSpec | null {
   const canonical = normalizeDownloadableVoiceId(voiceId);
   if (!canonical) return null;
-  return ALL_OFFLINE_VOICES.find((v) => v.canonicalId === canonical) ?? null;
+  const builtin = ALL_OFFLINE_VOICES.find((v) => v.canonicalId === canonical);
+  if (builtin) return builtin;
+  return dynamicOfflineVoiceMap.get(canonical) ?? null;
 }
 
 /**
@@ -448,7 +531,7 @@ export function resolveEffectiveVoiceSelection(params: {
   }
 
   // Among already-downloaded allowed packs, prefer the first available downloadable voice
-  const fallbackVoice = ALL_OFFLINE_VOICES.find((v) => canUseVoice(v)) ?? null;
+  const fallbackVoice = getAllAvailableOfflineVoices().find((v) => canUseVoice(v)) ?? null;
   if (fallbackVoice) {
     return {
       tier: fallbackVoice.engine,

@@ -25,11 +25,15 @@ type WorkerRequest =
       type: 'DOWNLOAD_PACK';
       requestId: string;
       packId: OfflineVoicePackId;
+      modelVoiceId?: string;
+      modelUrl?: string;
+      configUrl?: string;
     }
   | {
       type: 'REMOVE_PACK';
       requestId: string;
       packId: OfflineVoicePackId;
+      modelVoiceId?: string;
     }
   | {
       type: 'SYNTHESIZE';
@@ -37,6 +41,8 @@ type WorkerRequest =
       utteranceId: number;
       engine: OfflineVoiceEngine;
       modelVoiceId: string;
+      modelUrl?: string;
+      configUrl?: string;
       text: string;
       speed?: number;
     }
@@ -47,10 +53,21 @@ type WorkerRequest =
   | {
       type: 'PREWARM';
       engine: OfflineVoiceEngine;
+      modelVoiceId?: string;
+      modelUrl?: string;
+      configUrl?: string;
     }
   | {
       type: 'DISPOSE';
     };
+
+interface PiperVoiceRuntimeConfig {
+  voiceId: string;
+  modelFileName: string;
+  configFileName: string;
+  modelUrl: string;
+  configUrl: string;
+}
 
 interface PiperProgressInfo {
   loaded: number;
@@ -66,6 +83,7 @@ interface PiperSession {
 interface PiperModule {
   ONNX_BASE: string;
   WASM_BASE: string;
+  PATH_MAP?: Record<string, string>;
   TtsSession: new (options: {
     voiceId: string;
     wasmPaths?: {
@@ -144,9 +162,7 @@ const PIPER_ESM_URL = 'https://cdn.jsdelivr.net/npm/@mintplex-labs/piper-tts-web
 const KOKORO_ESM_URL = 'https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/+esm';
 const PHONEMIZER_ESM_URL = 'https://cdn.jsdelivr.net/npm/phonemizer@1.2.1/+esm';
 
-const PIPER_VOICE_ID = 'pt_BR-faber-medium' as const;
-const PIPER_MODEL_FILENAME = 'pt_BR-faber-medium.onnx' as const;
-const PIPER_CONFIG_FILENAME = 'pt_BR-faber-medium.onnx.json' as const;
+const DEFAULT_PIPER_VOICE_ID = 'pt_BR-faber-medium' as const;
 const PIPER_OPFS_DIR = 'piper' as const;
 const ROBVOX_VOICE_CACHE_NAME = 'robvox-voice-models-v1' as const;
 
@@ -158,11 +174,33 @@ const KOKORO_MODEL_BASE_URL = `https://huggingface.co/${KOKORO_MODEL_ID}/resolve
 let piperModulePromise: Promise<PiperModule> | null = null;
 let kokoroModulePromise: Promise<KokoroModule> | null = null;
 let piperSession: PiperSession | null = null;
+let activePiperVoiceId: string | null = null;
 let piperInitPromise: Promise<PiperSession> | null = null;
+let piperInitVoiceId: string | null = null;
 let kokoroInstance: KokoroInstance | null = null;
 let kokoroInitPromise: Promise<KokoroInstance> | null = null;
 let phonemizerFn: ((text: string, language?: string) => Promise<string[]>) | null = null;
 let minValidUtteranceId = 0;
+
+function resolvePiperVoiceConfig(params?: {
+  modelVoiceId?: string;
+  modelUrl?: string;
+  configUrl?: string;
+}): PiperVoiceRuntimeConfig {
+  const voiceId = (params?.modelVoiceId || DEFAULT_PIPER_VOICE_ID).trim() || DEFAULT_PIPER_VOICE_ID;
+  const isFaber = voiceId.toLowerCase() === DEFAULT_PIPER_VOICE_ID.toLowerCase();
+  const modelUrl =
+    params?.modelUrl?.trim() || (isFaber ? PIPER_FABER_DIRECT_MODEL_URL : PIPER_FABER_DIRECT_MODEL_URL);
+  const configUrl =
+    params?.configUrl?.trim() || (params?.modelUrl ? `${params.modelUrl.trim()}.json` : PIPER_FABER_DIRECT_CONFIG_URL);
+  return {
+    voiceId,
+    modelFileName: `${voiceId}.onnx`,
+    configFileName: `${voiceId}.onnx.json`,
+    modelUrl,
+    configUrl,
+  };
+}
 
 function getLocalOnnxWasmBase(): string {
   const href = typeof self !== 'undefined' && self.location ? self.location.href : undefined;
@@ -339,10 +377,23 @@ async function writeToVoiceCache(
   }
 }
 
-async function validatePiperOpfsFiles(): Promise<{ valid: boolean; totalBytes: number }> {
+async function deletePiperOpfsFile(fileName: string): Promise<void> {
+  try {
+    if (!navigator.storage || typeof navigator.storage.getDirectory !== 'function') return;
+    const root = await navigator.storage.getDirectory();
+    const dir = await root.getDirectoryHandle(PIPER_OPFS_DIR, { create: false });
+    await dir.removeEntry(fileName);
+  } catch {
+    // Ignore if already absent
+  }
+}
+
+async function validatePiperOpfsFiles(
+  voiceConfig: PiperVoiceRuntimeConfig
+): Promise<{ valid: boolean; totalBytes: number }> {
   const [configBuf, modelBuf] = await Promise.all([
-    readPiperOpfsFile(PIPER_CONFIG_FILENAME),
-    readPiperOpfsFile(PIPER_MODEL_FILENAME),
+    readPiperOpfsFile(voiceConfig.configFileName),
+    readPiperOpfsFile(voiceConfig.modelFileName),
   ]);
   if (!configBuf || !modelBuf) {
     return { valid: false, totalBytes: 0 };
@@ -440,32 +491,33 @@ async function fetchDirectAssetWithStage(params: {
 }
 
 /**
- * Direct HuggingFace fallback for Piper `pt_BR-faber-medium`:
- * Hydrates OPFS `piper/` from verified `robvox-voice-models-v1` Cache Storage if already downloaded,
- * otherwise fetches directly from `rhasspy/piper-voices` (.onnx.json + .onnx), validates both files,
+ * Direct HuggingFace hydration/fallback for any Piper ONNX voice model:
+ * Hydrates OPFS `piper/{voiceId}.onnx(.json)` from verified `robvox-voice-models-v1` Cache Storage
+ * if already downloaded, otherwise fetches directly from Hugging Face, validates both files,
  * and saves them to both OPFS (`piper/`) and Cache Storage.
  */
 async function ensurePiperDirectFallbackFiles(
+  voiceConfig: PiperVoiceRuntimeConfig,
   onProgress?: (pct: number) => void
 ): Promise<number> {
   // 1. Config (.onnx.json)
-  let configBuf = await readFromVoiceCache(PIPER_FABER_DIRECT_CONFIG_URL);
+  let configBuf = await readFromVoiceCache(voiceConfig.configUrl);
   if (!configBuf || !isValidJsonBuffer(configBuf)) {
     configBuf = await fetchDirectAssetWithStage({
-      url: PIPER_FABER_DIRECT_CONFIG_URL,
+      url: voiceConfig.configUrl,
       stage: 'piper-model',
       isJson: true,
     });
-    await writeToVoiceCache(PIPER_FABER_DIRECT_CONFIG_URL, configBuf, 'application/json');
+    await writeToVoiceCache(voiceConfig.configUrl, configBuf, 'application/json');
   }
-  await writePiperOpfsFile(PIPER_CONFIG_FILENAME, configBuf);
+  await writePiperOpfsFile(voiceConfig.configFileName, configBuf);
   onProgress?.(12);
 
   // 2. Model (.onnx)
-  let modelBuf = await readFromVoiceCache(PIPER_FABER_DIRECT_MODEL_URL);
+  let modelBuf = await readFromVoiceCache(voiceConfig.modelUrl);
   if (!modelBuf || !isValidBinaryModelBuffer(modelBuf)) {
     modelBuf = await fetchDirectAssetWithStage({
-      url: PIPER_FABER_DIRECT_MODEL_URL,
+      url: voiceConfig.modelUrl,
       stage: 'piper-model',
       isJson: false,
       onProgress: (loaded, total) => {
@@ -474,9 +526,9 @@ async function ensurePiperDirectFallbackFiles(
         onProgress(Math.min(88, Math.max(12, pct)));
       },
     });
-    await writeToVoiceCache(PIPER_FABER_DIRECT_MODEL_URL, modelBuf, 'application/octet-stream');
+    await writeToVoiceCache(voiceConfig.modelUrl, modelBuf, 'application/octet-stream');
   }
-  await writePiperOpfsFile(PIPER_MODEL_FILENAME, modelBuf);
+  await writePiperOpfsFile(voiceConfig.modelFileName, modelBuf);
   onProgress?.(90);
 
   return configBuf.byteLength + modelBuf.byteLength;
@@ -536,28 +588,45 @@ async function verifyLocalOnnxWasmRuntime(): Promise<string> {
 }
 
 async function ensurePiperSession(
+  voiceConfig: PiperVoiceRuntimeConfig,
   onProgress?: (pct: number) => void
 ): Promise<PiperSession> {
-  if (piperSession && piperSession.ready) {
+  if (piperSession && piperSession.ready && activePiperVoiceId === voiceConfig.voiceId) {
     return piperSession;
   }
-  if (piperInitPromise) {
+  if (piperInitPromise && piperInitVoiceId === voiceConfig.voiceId) {
     return piperInitPromise;
   }
 
+  // Switching to a different ONNX voice model cleanly resets the previous session
+  if (activePiperVoiceId !== voiceConfig.voiceId) {
+    piperSession = null;
+    activePiperVoiceId = null;
+  }
+
+  piperInitVoiceId = voiceConfig.voiceId;
   piperInitPromise = (async () => {
     const piper = await loadPiperModule();
     const localOnnxBase = await verifyLocalOnnxWasmRuntime();
     const wasmPaths = resolvePiperWasmPaths(piper);
 
     // Ensure valid model files exist in OPFS before TtsSession.init() runs
-    const opfsStatus = await validatePiperOpfsFiles();
+    const opfsStatus = await validatePiperOpfsFiles(voiceConfig);
     if (!opfsStatus.valid) {
-      await ensurePiperDirectFallbackFiles(onProgress);
+      await ensurePiperDirectFallbackFiles(voiceConfig, onProgress);
+    }
+
+    // Register custom voiceId into piper.PATH_MAP when exposed so custom HF repo filenames load smoothly
+    if (piper.PATH_MAP && !piper.PATH_MAP[voiceConfig.voiceId]) {
+      try {
+        piper.PATH_MAP[voiceConfig.voiceId] = voiceConfig.modelFileName;
+      } catch {
+        // Ignore if PATH_MAP is frozen
+      }
     }
 
     const session = new piper.TtsSession({
-      voiceId: PIPER_VOICE_ID,
+      voiceId: voiceConfig.voiceId,
       wasmPaths,
       progress: (p) => {
         if (!onProgress) return;
@@ -580,8 +649,8 @@ async function ensurePiperSession(
       const extractedStatus = extractHttpStatusFromErrorText(rawMsg);
 
       const isModelIssue =
-        lower.includes('pt_br-faber-medium') ||
-        lower.includes('.onnx.json') ||
+        lower.includes(voiceConfig.voiceId.toLowerCase()) ||
+        lower.includes('.onnx') ||
         lower.includes('unexpected token') ||
         lower.includes('json');
 
@@ -590,7 +659,7 @@ async function ensurePiperSession(
         url:
           extractedUrl ||
           (isModelIssue
-            ? PIPER_FABER_DIRECT_MODEL_URL
+            ? voiceConfig.modelUrl
             : `${localOnnxBase}${ONNX_WASM_PROBE_FILE}`),
         httpStatus: extractedStatus,
         detail: rawMsg,
@@ -598,32 +667,34 @@ async function ensurePiperSession(
     }
 
     piperSession = session;
+    activePiperVoiceId = voiceConfig.voiceId;
     return session;
   })().finally(() => {
     piperInitPromise = null;
+    piperInitVoiceId = null;
   });
 
   return piperInitPromise;
 }
 
-async function downloadPiperPack(requestId: string): Promise<number> {
+async function downloadPiperPack(
+  requestId: string,
+  voiceConfig: PiperVoiceRuntimeConfig
+): Promise<number> {
   postProgress(requestId, 3, 'Conectando...');
-  const piper = await loadPiperModule();
 
   let lastReported = 3;
   let downloadedBytes = 0;
 
-  // If valid OPFS files are not yet present, hydrate from Cache Storage or try piper.download()
-  // with guaranteed direct HuggingFace fallback to rhasspy/piper-voices.
-  const preCheck = await validatePiperOpfsFiles();
+  // Hydrate OPFS from verified Cache Storage or fetch directly from Hugging Face
+  const preCheck = await validatePiperOpfsFiles(voiceConfig);
   if (preCheck.valid) {
     downloadedBytes = preCheck.totalBytes;
     postProgress(requestId, 86, 'Validando modelo Piper local...');
   } else {
-    // Check if Cache Storage already holds verified Faber files from voicePackManager
     const [cachedConfig, cachedModel] = await Promise.all([
-      readFromVoiceCache(PIPER_FABER_DIRECT_CONFIG_URL),
-      readFromVoiceCache(PIPER_FABER_DIRECT_MODEL_URL),
+      readFromVoiceCache(voiceConfig.configUrl),
+      readFromVoiceCache(voiceConfig.modelUrl),
     ]);
 
     if (
@@ -632,62 +703,63 @@ async function downloadPiperPack(requestId: string): Promise<number> {
       isValidJsonBuffer(cachedConfig) &&
       isValidBinaryModelBuffer(cachedModel)
     ) {
-      postProgress(requestId, 60, 'Salvando modelo Piper no armazenamento local...');
-      await writePiperOpfsFile(PIPER_CONFIG_FILENAME, cachedConfig);
-      await writePiperOpfsFile(PIPER_MODEL_FILENAME, cachedModel);
+      postProgress(requestId, 60, 'Salvando modelo ONNX no armazenamento local...');
+      await writePiperOpfsFile(voiceConfig.configFileName, cachedConfig);
+      await writePiperOpfsFile(voiceConfig.modelFileName, cachedModel);
       downloadedBytes = cachedConfig.byteLength + cachedModel.byteLength;
     } else {
-      // Try library's internal download first; if it fails OR leaves invalid files, use direct fallback!
       let libDownloadValid = false;
-      try {
-        await piper.download(PIPER_VOICE_ID, (p) => {
-          if (typeof p.total === 'number' && p.total > 0) {
-            downloadedBytes = Math.max(downloadedBytes, p.total);
+      if (voiceConfig.voiceId === DEFAULT_PIPER_VOICE_ID) {
+        try {
+          const piper = await loadPiperModule();
+          await piper.download(voiceConfig.voiceId, (p) => {
+            if (typeof p.total === 'number' && p.total > 0) {
+              downloadedBytes = Math.max(downloadedBytes, p.total);
+            }
+            const pct = Math.min(82, Math.max(5, computeDownloadPercent(p.loaded, p.total)));
+            if (pct > lastReported) {
+              lastReported = pct;
+              postProgress(requestId, pct, 'Baixando...');
+            }
+          });
+          const afterLibCheck = await validatePiperOpfsFiles(voiceConfig);
+          if (afterLibCheck.valid) {
+            libDownloadValid = true;
+            downloadedBytes = afterLibCheck.totalBytes;
+            const [opfsCfg, opfsMdl] = await Promise.all([
+              readPiperOpfsFile(voiceConfig.configFileName),
+              readPiperOpfsFile(voiceConfig.modelFileName),
+            ]);
+            if (opfsCfg) {
+              await writeToVoiceCache(voiceConfig.configUrl, opfsCfg, 'application/json');
+            }
+            if (opfsMdl) {
+              await writeToVoiceCache(voiceConfig.modelUrl, opfsMdl, 'application/octet-stream');
+            }
           }
-          const pct = Math.min(82, Math.max(5, computeDownloadPercent(p.loaded, p.total)));
-          if (pct > lastReported) {
-            lastReported = pct;
-            postProgress(requestId, pct, 'Baixando...');
-          }
-        });
-        const afterLibCheck = await validatePiperOpfsFiles();
-        if (afterLibCheck.valid) {
-          libDownloadValid = true;
-          downloadedBytes = afterLibCheck.totalBytes;
-          // Mirror verified OPFS files into robvox-voice-models-v1 Cache Storage too
-          const [opfsCfg, opfsMdl] = await Promise.all([
-            readPiperOpfsFile(PIPER_CONFIG_FILENAME),
-            readPiperOpfsFile(PIPER_MODEL_FILENAME),
-          ]);
-          if (opfsCfg) {
-            await writeToVoiceCache(PIPER_FABER_DIRECT_CONFIG_URL, opfsCfg, 'application/json');
-          }
-          if (opfsMdl) {
-            await writeToVoiceCache(PIPER_FABER_DIRECT_MODEL_URL, opfsMdl, 'application/octet-stream');
-          }
+        } catch {
+          libDownloadValid = false;
         }
-      } catch {
-        libDownloadValid = false;
       }
 
       if (!libDownloadValid) {
-        postProgress(requestId, 10, 'Baixando modelo Faber diretamente...');
-        downloadedBytes = await ensurePiperDirectFallbackFiles((pct) => {
+        postProgress(requestId, 10, `Baixando modelo ${voiceConfig.voiceId}...`);
+        downloadedBytes = await ensurePiperDirectFallbackFiles(voiceConfig, (pct) => {
           if (pct > lastReported) {
             lastReported = pct;
-            postProgress(requestId, pct, 'Baixando modelo Faber...');
+            postProgress(requestId, pct, `Baixando ${voiceConfig.voiceId}...`);
           }
         });
       }
     }
   }
 
-  // Final local storage verification BEFORE initializing ONNX runtime & reporting success
-  const finalOpfsCheck = await validatePiperOpfsFiles();
+  // Final local storage verification BEFORE reporting success
+  const finalOpfsCheck = await validatePiperOpfsFiles(voiceConfig);
   if (!finalOpfsCheck.valid) {
     const [cachedCfg, cachedMdl] = await Promise.all([
-      readFromVoiceCache(PIPER_FABER_DIRECT_CONFIG_URL),
-      readFromVoiceCache(PIPER_FABER_DIRECT_MODEL_URL),
+      readFromVoiceCache(voiceConfig.configUrl),
+      readFromVoiceCache(voiceConfig.modelUrl),
     ]);
     if (
       !cachedCfg ||
@@ -697,8 +769,8 @@ async function downloadPiperPack(requestId: string): Promise<number> {
     ) {
       throw new WorkerStageError({
         stage: 'piper-model',
-        url: PIPER_FABER_DIRECT_MODEL_URL,
-        detail: 'Falha ao validar arquivos salvos do modelo Faber no armazenamento local.',
+        url: voiceConfig.modelUrl,
+        detail: `Falha ao validar arquivos salvos do modelo ${voiceConfig.voiceId} no armazenamento local.`,
       });
     }
     downloadedBytes = cachedCfg.byteLength + cachedMdl.byteLength;
@@ -706,18 +778,27 @@ async function downloadPiperPack(requestId: string): Promise<number> {
     downloadedBytes = finalOpfsCheck.totalBytes;
   }
 
-  postProgress(requestId, 92, 'Preparando runtime ONNX local...');
-  await ensurePiperSession();
+  // Session initializes lazily on first play/preview so downloading multiple ONNX voices stays fast & low-RAM
   postProgress(requestId, 100, 'Pronto para uso offline');
   return downloadedBytes;
 }
 
-async function removePiperPack(): Promise<void> {
-  piperSession = null;
-  piperInitPromise = null;
+async function removePiperPack(voiceConfig: PiperVoiceRuntimeConfig): Promise<void> {
+  if (activePiperVoiceId === voiceConfig.voiceId) {
+    piperSession = null;
+    activePiperVoiceId = null;
+  }
+  if (piperInitVoiceId === voiceConfig.voiceId) {
+    piperInitPromise = null;
+    piperInitVoiceId = null;
+  }
+  await Promise.all([
+    deletePiperOpfsFile(voiceConfig.modelFileName),
+    deletePiperOpfsFile(voiceConfig.configFileName),
+  ]);
   try {
     const piper = await loadPiperModule();
-    await piper.remove(PIPER_VOICE_ID);
+    await piper.remove(voiceConfig.voiceId);
   } catch {
     // Ignore if already absent from OPFS
   }
@@ -1026,7 +1107,8 @@ async function synthesizeSentence(
   engine: OfflineVoiceEngine,
   modelVoiceId: string,
   rawText: string,
-  speed = 1.0
+  speed = 1.0,
+  piperUrls?: { modelUrl?: string; configUrl?: string }
 ): Promise<ArrayBuffer> {
   const cleanText = sanitizeTextForOfflineSpeech(rawText);
   if (!cleanText) {
@@ -1034,7 +1116,12 @@ async function synthesizeSentence(
   }
 
   if (engine === 'piper') {
-    const session = await ensurePiperSession();
+    const voiceConfig = resolvePiperVoiceConfig({
+      modelVoiceId,
+      modelUrl: piperUrls?.modelUrl,
+      configUrl: piperUrls?.configUrl,
+    });
+    const session = await ensurePiperSession(voiceConfig);
     try {
       const wavBlob = await session.predict(cleanText);
       return await wavBlob.arrayBuffer();
@@ -1128,9 +1215,14 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
   if (msg.type === 'PREWARM') {
     try {
       if (msg.engine === 'piper') {
-        const opfsStatus = await validatePiperOpfsFiles();
+        const voiceConfig = resolvePiperVoiceConfig({
+          modelVoiceId: msg.modelVoiceId,
+          modelUrl: msg.modelUrl,
+          configUrl: msg.configUrl,
+        });
+        const opfsStatus = await validatePiperOpfsFiles(voiceConfig);
         if (opfsStatus.valid) {
-          await ensurePiperSession();
+          await ensurePiperSession(voiceConfig);
         }
       }
     } catch {
@@ -1142,12 +1234,17 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
   if (msg.type === 'DOWNLOAD_PACK') {
     try {
       const canonical = normalizeDownloadableVoiceId(msg.packId);
-      const sizeBytes =
-        canonical === 'faber'
-          ? await downloadPiperPack(msg.requestId)
-          : canonical === 'dora' || canonical === 'alex'
-            ? await downloadKokoroPack(msg.requestId, canonical)
-            : 0;
+      let sizeBytes = 0;
+      if (canonical === 'dora' || canonical === 'alex') {
+        sizeBytes = await downloadKokoroPack(msg.requestId, canonical);
+      } else if (canonical) {
+        const voiceConfig = resolvePiperVoiceConfig({
+          modelVoiceId: msg.modelVoiceId,
+          modelUrl: msg.modelUrl,
+          configUrl: msg.configUrl,
+        });
+        sizeBytes = await downloadPiperPack(msg.requestId, voiceConfig);
+      }
 
       self.postMessage({
         type: 'PACK_DOWNLOADED',
@@ -1164,10 +1261,13 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
   if (msg.type === 'REMOVE_PACK') {
     try {
       const canonical = normalizeDownloadableVoiceId(msg.packId);
-      if (canonical === 'faber') {
-        await removePiperPack();
-      } else if (canonical === 'dora' || canonical === 'alex') {
+      if (canonical === 'dora' || canonical === 'alex') {
         await removeKokoroPack(canonical);
+      } else if (canonical) {
+        const voiceConfig = resolvePiperVoiceConfig({
+          modelVoiceId: msg.modelVoiceId,
+        });
+        await removePiperPack(voiceConfig);
       }
       self.postMessage({
         type: 'PACK_REMOVED',
@@ -1198,7 +1298,11 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
         msg.engine,
         msg.modelVoiceId,
         msg.text,
-        msg.speed ?? 1.0
+        msg.speed ?? 1.0,
+        {
+          modelUrl: msg.modelUrl,
+          configUrl: msg.configUrl,
+        }
       );
 
       // Re-check after async synthesis so stale audio is never posted back
@@ -1236,7 +1340,9 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
 
   if (msg.type === 'DISPOSE') {
     piperSession = null;
+    activePiperVoiceId = null;
     piperInitPromise = null;
+    piperInitVoiceId = null;
     kokoroInstance = null;
     kokoroInitPromise = null;
   }

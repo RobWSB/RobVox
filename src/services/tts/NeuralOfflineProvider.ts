@@ -13,6 +13,7 @@ import { synthesizeSentenceInWorker } from '../offlineTtsClient';
 import { verifyVoicePackBytesIntegrity } from '../voicePackManager';
 import {
   PIPER_FABER_VOICE_ID,
+  getAllAvailableOfflineVoices,
   resolveOfflineVoiceSpec,
 } from '../../utils/offlineVoicePacks';
 import { buildAudioCacheKey, ttsAudioCache, type TtsAudioCache } from '../../utils/audioCache';
@@ -96,18 +97,21 @@ export class NeuralOfflineProvider implements TtsProvider {
   }
 
   async getVoices(): Promise<TtsVoiceDescriptor[]> {
-    const ready = await this.isReady(PIPER_FABER_VOICE_ID);
-    return [
-      {
-        id: PIPER_FABER_VOICE_ID,
-        name: 'Faber Neural (pt-BR · Piper ONNX)',
-        lang: 'pt-BR',
+    const piperVoices = getAllAvailableOfflineVoices().filter((v) => v.engine === 'piper');
+    const results: TtsVoiceDescriptor[] = [];
+    for (const spec of piperVoices) {
+      const ready = await this.isReady(spec.id);
+      results.push({
+        id: spec.id,
+        name: `${spec.displayName} · Piper ONNX`,
+        lang: spec.language || 'pt-BR',
         provider: 'neural',
         localService: true,
-        isPortuguese: true,
+        isPortuguese: (spec.language || 'pt-BR').toLowerCase().startsWith('pt'),
         offlineBadge: ready ? '100% offline' : 'Download sob demanda',
-      },
-    ];
+      });
+    }
+    return results;
   }
 
   private async synthesizeToBlob(spokenText: string, voiceId: string): Promise<Blob> {
@@ -154,6 +158,8 @@ export class NeuralOfflineProvider implements TtsProvider {
         const res = await synthesizeSentenceInWorker({
           engine: spec.engine,
           modelVoiceId: spec.modelVoiceId,
+          modelUrl: spec.modelUrl,
+          configUrl: spec.configUrl,
           text: spokenText,
           utteranceId,
           speed: 1.0,
