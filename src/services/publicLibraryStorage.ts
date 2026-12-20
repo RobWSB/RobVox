@@ -29,6 +29,10 @@ export interface CatalogBookItem {
   wikisourceTitle?: string | null;
   /** Optional Open Library work key or Gutenberg numeric ID */
   externalId?: string | null;
+  /** Original edition URL preserved for discrete CC BY-SA attribution in book details */
+  sourceUrl?: string | null;
+  /** Optional open-license note shown only inside the book details modal */
+  licenseNote?: string | null;
 }
 
 export interface DownloadedPublicBook {
@@ -41,6 +45,10 @@ export interface DownloadedPublicBook {
   resolvedFromSource?: PublicBookSource;
   coverUrl: string | null;
   summary: string;
+  /** Original edition URL preserved privately in metadata (displayed in details as "Ver origem da edição") */
+  sourceUrl?: string | null;
+  /** Optional open-license note (e.g. CC BY-SA) */
+  licenseNote?: string | null;
   cleanText: string;
   paragraphs: string[];
   pages: string[][];

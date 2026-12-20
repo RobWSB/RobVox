@@ -17,6 +17,7 @@ import {
   cleanPublicBookText,
   normalizeSearchText,
   sanitizeHttpsCoverUrl,
+  sanitizeHttpsExternalUrl,
 } from '../utils/publicBookTextCleaner';
 import type {
   CatalogBookItem,
@@ -279,7 +280,7 @@ export async function searchGutendex(
         source: 'Gutenberg',
         format: textUrl ? 'txt' : 'html',
         coverUrl,
-        summary: `Edição aberta em português do Projeto Gutenberg${subject ? ` (${subject})` : ''}.`,
+        summary: `Edição aberta em português disponível em domínio público${subject ? ` (${subject})` : ''}.`,
         textUrl,
         htmlUrl,
         externalId: String(book.id),
@@ -301,6 +302,11 @@ interface WikisourceSearchResponse {
   query?: {
     search?: WikisourceSearchItem[];
   };
+}
+
+function buildWikisourcePageUrl(pageTitle: string): string {
+  const normalizedTitle = pageTitle.trim().replace(/\s+/g, '_');
+  return `https://pt.wikisource.org/wiki/${encodeURIComponent(normalizedTitle)}`;
 }
 
 export async function searchWikisourcePt(
@@ -338,8 +344,8 @@ export async function searchWikisourcePt(
       return {
         id: `wikisource-${row.pageid}`,
         title: row.title,
-        author: 'Acervo Wikisource PT',
-        category: 'Acervo Livre',
+        author: 'Edição colaborativa aberta',
+        category: 'Acervo Colaborativo',
         year: null,
         source: 'Wikisource',
         format: 'html',
@@ -347,9 +353,11 @@ export async function searchWikisourcePt(
         summary:
           cleanSnippet.length > 20
             ? `${cleanSnippet.slice(0, 140)}…`
-            : 'Texto em domínio público disponível no Wikisource em português.',
+            : 'Texto em domínio público disponível em acervo colaborativo aberto.',
         wikisourceTitle: row.title,
         externalId: String(row.pageid),
+        sourceUrl: sanitizeHttpsExternalUrl(buildWikisourcePageUrl(row.title)),
+        licenseNote: 'Texto disponibilizado sob licença aberta Creative Commons (CC BY-SA).',
       };
     });
 }
@@ -364,22 +372,36 @@ interface OpenLibraryDoc {
   first_publish_year?: number;
   cover_i?: number;
   subject?: string[];
+  ebook_access?: string;
+  public_scan_b?: boolean;
+  has_fulltext?: boolean;
 }
 
 interface OpenLibrarySearchResponse {
   docs?: OpenLibraryDoc[];
 }
 
+function isOpenLibraryPublicDomainOrOpenAccess(doc: OpenLibraryDoc): boolean {
+  // Strictly accept only works flagged as public / open-access full text,
+  // excluding restricted lending ("borrowable", "printdisabled", "no_ebook").
+  if (doc.ebook_access === 'public') return true;
+  if (doc.public_scan_b === true && doc.ebook_access !== 'borrowable' && doc.ebook_access !== 'printdisabled') {
+    return true;
+  }
+  return false;
+}
+
 export async function searchOpenLibrary(
   query: string,
   signal?: AbortSignal
 ): Promise<CatalogBookItem[]> {
-  const effectiveQuery = query.trim() || 'literatura brasileira classica';
+  const baseQuery = query.trim() || 'literatura brasileira classica';
   const params = new URLSearchParams({
-    q: effectiveQuery,
+    q: `${baseQuery} ebook_access:public`,
     language: 'por',
-    limit: '12',
-    fields: 'key,title,author_name,first_publish_year,cover_i,subject',
+    limit: '18',
+    fields:
+      'key,title,author_name,first_publish_year,cover_i,subject,ebook_access,public_scan_b,has_fulltext',
   });
 
   const url = `https://openlibrary.org/search.json?${params.toString()}`;
@@ -391,14 +413,14 @@ export async function searchOpenLibrary(
   const docs = Array.isArray(data?.docs) ? data.docs : [];
 
   return docs
-    .filter((doc) => Boolean(doc.title && doc.key))
+    .filter((doc) => Boolean(doc.title && doc.key) && isOpenLibraryPublicDomainOrOpenAccess(doc))
     .slice(0, 12)
     .map((doc): CatalogBookItem => {
       const coverUrl = doc.cover_i
         ? sanitizeHttpsCoverUrl(`https://covers.openlibrary.org/b/id/${doc.cover_i}-M.jpg`)
         : null;
       const author = doc.author_name?.[0] ?? 'Autor não informado';
-      const subject = doc.subject?.[0] ?? 'Catálogo Open Library';
+      const subject = doc.subject?.[0] ?? 'Domínio Público';
       const cleanKey = (doc.key ?? '').replace(/[^a-zA-Z0-9_-]/g, '');
 
       return {
@@ -410,7 +432,7 @@ export async function searchOpenLibrary(
         source: 'Open Library',
         format: 'txt',
         coverUrl,
-        summary: `Registro bibliográfico da Open Library${doc.first_publish_year ? ` (${doc.first_publish_year})` : ''}. Texto em domínio público obtido automaticamente quando disponível.`,
+        summary: `Obra catalogada em acesso aberto${doc.first_publish_year ? ` (${doc.first_publish_year})` : ''}, com texto obtido automaticamente quando disponível em domínio público.`,
         externalId: doc.key ?? null,
       };
     });
@@ -446,7 +468,7 @@ export async function searchPublicLibrary(
       searchGutendex(query, signal)
         .then((items) => ({ source: 'Gutenberg' as const, items }))
         .catch(() => {
-          sourceErrors.Gutenberg = 'Não foi possível consultar o Projeto Gutenberg agora.';
+          sourceErrors.Gutenberg = 'Não foi possível consultar o Acervo Internacional agora.';
           return { source: 'Gutenberg' as const, items: [] };
         })
     );
@@ -457,7 +479,7 @@ export async function searchPublicLibrary(
       searchWikisourcePt(query, signal)
         .then((items) => ({ source: 'Wikisource' as const, items }))
         .catch(() => {
-          sourceErrors.Wikisource = 'Não foi possível consultar o Wikisource PT agora.';
+          sourceErrors.Wikisource = 'Não foi possível consultar o Acervo Colaborativo agora.';
           return { source: 'Wikisource' as const, items: [] };
         })
     );
@@ -468,7 +490,7 @@ export async function searchPublicLibrary(
       searchOpenLibrary(query, signal)
         .then((items) => ({ source: 'Open Library' as const, items }))
         .catch(() => {
-          sourceErrors['Open Library'] = 'Não foi possível consultar a Open Library agora.';
+          sourceErrors['Open Library'] = 'Não foi possível consultar o Catálogo Aberto agora.';
           return { source: 'Open Library' as const, items: [] };
         })
     );
@@ -681,8 +703,10 @@ async function resolveTextViaGutendexOrWikisource(
   format: 'txt' | 'html';
   resolvedFromSource: PublicBookSource;
   coverUrl: string | null;
+  sourceUrl: string | null;
+  licenseNote: string | null;
 }> {
-  // 0. Fast path: verified Project Gutenberg mirror for curated MEC classics (via /api/library-proxy)
+  // 0. Fast path: verified Project Gutenberg mirror for curated classics (via /api/library-proxy)
   const verifiedGutenbergId = VERIFIED_MEC_GUTENBERG_IDS[item.id];
   if (verifiedGutenbergId) {
     const directUrl = `https://www.gutenberg.org/ebooks/${verifiedGutenbergId}.txt.utf-8`;
@@ -693,6 +717,8 @@ async function resolveTextViaGutendexOrWikisource(
           ...direct,
           resolvedFromSource: 'Gutenberg',
           coverUrl: item.coverUrl,
+          sourceUrl: item.sourceUrl ?? null,
+          licenseNote: item.licenseNote ?? null,
         };
       }
     } catch {
@@ -718,6 +744,8 @@ async function resolveTextViaGutendexOrWikisource(
             ...fetched,
             resolvedFromSource: 'Gutenberg',
             coverUrl: item.coverUrl ?? cand.coverUrl,
+            sourceUrl: item.sourceUrl ?? null,
+            licenseNote: item.licenseNote ?? null,
           };
         }
       }
@@ -726,7 +754,7 @@ async function resolveTextViaGutendexOrWikisource(
     }
   }
 
-  // 2. Fallback to Wikisource PT (exact title first, then search)
+  // 2. Fallback to Wikisource PT (exact title first, then search) — preserve CC BY-SA sourceUrl
   try {
     const exact = await fetchWikisourcePageClean(item.title, signal);
     if (exact) {
@@ -734,6 +762,8 @@ async function resolveTextViaGutendexOrWikisource(
         ...exact,
         resolvedFromSource: 'Wikisource',
         coverUrl: item.coverUrl,
+        sourceUrl: sanitizeHttpsExternalUrl(buildWikisourcePageUrl(item.title)),
+        licenseNote: 'Texto disponibilizado sob licença aberta Creative Commons (CC BY-SA).',
       };
     }
   } catch {
@@ -753,6 +783,10 @@ async function resolveTextViaGutendexOrWikisource(
           ...extracted,
           resolvedFromSource: 'Wikisource',
           coverUrl: item.coverUrl,
+          sourceUrl: sanitizeHttpsExternalUrl(
+            best.cand.sourceUrl || buildWikisourcePageUrl(best.cand.wikisourceTitle)
+          ),
+          licenseNote: 'Texto disponibilizado sob licença aberta Creative Commons (CC BY-SA).',
         };
       }
     }
@@ -777,6 +811,8 @@ export async function downloadPublicBookContent(
   let format: 'txt' | 'html' = item.format;
   let resolvedFromSource: PublicBookSource = item.source;
   let coverUrl: string | null = sanitizeHttpsCoverUrl(item.coverUrl);
+  let sourceUrl: string | null = sanitizeHttpsExternalUrl(item.sourceUrl);
+  let licenseNote: string | null = item.licenseNote ?? null;
 
   if (item.source === 'Gutenberg') {
     const direct = await fetchDirectGutenbergText(item.textUrl, item.htmlUrl, signal);
@@ -786,6 +822,8 @@ export async function downloadPublicBookContent(
       format = fallback.format;
       resolvedFromSource = fallback.resolvedFromSource;
       coverUrl = coverUrl ?? fallback.coverUrl;
+      sourceUrl = sourceUrl ?? fallback.sourceUrl;
+      licenseNote = licenseNote ?? fallback.licenseNote;
     } else {
       raw = direct.raw;
       format = direct.format;
@@ -795,24 +833,29 @@ export async function downloadPublicBookContent(
     const wsTitle = item.wikisourceTitle || item.title;
     const direct = await fetchWikisourcePageClean(wsTitle, signal);
     if (!direct) {
-      throw new Error('Não foi possível extrair o texto desta página no Wikisource PT.');
+      throw new Error('Não foi possível extrair o texto desta edição no acervo colaborativo.');
     }
     raw = direct.raw;
     format = direct.format;
     resolvedFromSource = 'Wikisource';
+    sourceUrl = sourceUrl ?? sanitizeHttpsExternalUrl(buildWikisourcePageUrl(wsTitle));
+    licenseNote =
+      licenseNote ?? 'Texto disponibilizado sob licença aberta Creative Commons (CC BY-SA).';
   } else {
-    // MEC (Domínio Público) & Open Library auto-resolve clean text via Gutendex PT -> Wikisource PT
+    // Curated classics & open-catalog entries auto-resolve clean text via open archives
     const resolved = await resolveTextViaGutendexOrWikisource(item, signal);
     raw = resolved.raw;
     format = resolved.format;
     resolvedFromSource = resolved.resolvedFromSource;
     coverUrl = coverUrl ?? resolved.coverUrl;
+    sourceUrl = sourceUrl ?? resolved.sourceUrl;
+    licenseNote = licenseNote ?? resolved.licenseNote;
   }
 
   const cleaned = cleanPublicBookText(raw, format);
   if (cleaned.paragraphs.length === 0 || cleaned.wordCount < 30) {
     throw new Error(
-      'O texto obtido para esta obra estava incompleto ou vazio. Tente outra fonte ou edição.'
+      'O texto obtido para esta obra estava incompleto ou vazio. Tente outra coleção ou edição.'
     );
   }
 
@@ -827,6 +870,8 @@ export async function downloadPublicBookContent(
     resolvedFromSource,
     coverUrl,
     summary: item.summary,
+    sourceUrl,
+    licenseNote,
     cleanText: cleaned.cleanText,
     paragraphs: cleaned.paragraphs,
     pages: cleaned.pages,

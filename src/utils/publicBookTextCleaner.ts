@@ -145,53 +145,86 @@ export function stripHtmlToPlainText(html: string): string {
 }
 
 /**
- * Removes Project Gutenberg start/end license headers, footers, and transcriber preambles.
+ * Removes Project Gutenberg start/end license headers, footers, promotional blocks,
+ * foundation notices, and transcriber preambles so offline text contains purely
+ * title, author, and literary prose for fluent neural voice narration.
  */
 export function stripGutenbergBoilerplate(raw: string): string {
   if (!raw) return '';
   let text = raw.replace(/\r\n?/g, '\n');
 
-  // Strip everything up to and including "*** START OF THE PROJECT GUTENBERG EBOOK ... ***"
+  // 1. Strip everything up to and including "*** START OF THE PROJECT GUTENBERG EBOOK ... ***"
   const startMatch = text.match(
-    /\*{3}\s*START OF (?:THE|THIS) PROJECT GUTENBERG EBOOK[^\n]*\*{3}/i
+    /\*{3}\s*START OF (?:THE|THIS) PROJECT GUTENBERG E(?:-?BOOK|TEXT)[^\n]*\*{3}/i
   );
   if (startMatch && startMatch.index !== undefined) {
     text = text.slice(startMatch.index + startMatch[0].length);
   }
 
-  // Strip everything starting from "*** END OF THE PROJECT GUTENBERG EBOOK ... ***"
+  // 2. Strip everything starting from "*** END OF THE PROJECT GUTENBERG EBOOK ... ***"
   const endMatch = text.match(
-    /\*{3}\s*END OF (?:THE|THIS) PROJECT GUTENBERG EBOOK[^\n]*\*{3}/i
+    /\*{3}\s*END OF (?:THE|THIS) PROJECT GUTENBERG E(?:-?BOOK|TEXT)[^\n]*\*{3}/i
   );
   if (endMatch && endMatch.index !== undefined) {
     text = text.slice(0, endMatch.index);
   }
 
-  // Also trim legacy Gutenberg footer markers if present
-  const legacyEnd = text.search(
-    /^\s*End of (?:the )?Project Gutenberg(?:'s)? E(?:Book|text)/im
-  );
-  if (legacyEnd > 200) {
-    text = text.slice(0, legacyEnd);
+  // 3. Also trim legacy Gutenberg footer markers & full license appendices if present
+  const legacyEndPatterns = [
+    /^\s*End of (?:the )?Project Gutenberg(?:'s)? E(?:-?Book|text)/im,
+    /^\s*START:\s*FULL LICENSE\b/im,
+    /^\s*THE FULL PROJECT GUTENBERG LICENSE\b/im,
+    /^\s*Section\s+1\.\s+General Terms of Use and Redistributing Project Gutenberg/im,
+  ];
+  for (const pattern of legacyEndPatterns) {
+    const idx = text.search(pattern);
+    if (idx > 120) {
+      text = text.slice(0, idx);
+    }
   }
 
-  // Remove common "Produced by ..." leading block if it appears at the very top
-  text = text.replace(
-    /^\s*(?:Produced by|Transcribed by|Prepared by|Nota de transcri[çc][ãa]o|E-text prepared by)[\s\S]{0,600}?\n\s*\n/i,
-    '\n'
-  );
+  // 4. Remove leading Project Gutenberg preamble / donation / transcriber blocks even when *** markers are absent
+  text = text
+    .replace(
+      /^\s*The Project Gutenberg e(?:-?Book|Text) of[^\n]*(?:\n[\s\S]{0,1200}?)?(?=\n\s*\n)/i,
+      '\n'
+    )
+    .replace(
+      /^\s*(?:This eBook is for the use of anyone anywhere|Produced by|Transcribed by|Prepared by|Nota de transcri[çc][ãa]o|E-text prepared by|Updated editions will replace the previous one)[\s\S]{0,900}?\n\s*\n/gi,
+      '\n'
+    );
 
   return text.trim();
 }
+
+const TRADEMARK_AND_LICENSE_NOISE_PATTERNS: RegExp[] = [
+  /\bproject\s+gutenberg\b/i,
+  /\bgutenberg\.org\b/i,
+  /\bgutenberg\s+literary\s+archive\s+foundation\b/i,
+  /\bdistributed\s+proofreaders\b/i,
+  /\bpgdp\.net\b/i,
+  /\bthis\s+ebook\s+is\s+for\s+the\s+use\s+of\s+anyone\s+anywhere\b/i,
+  /\bupdated\s+editions\s+will\s+replace\s+the\s+previous\s+one\b/i,
+  /\bcreating\s+the\s+works\s+from\s+print\s+editions\s+not\s+protected\s+by\s+u\.?s\.?\s+copyright\s+law\b/i,
+  /\bmost\s+people\s+start\s+at\s+our\s+website\s+which\s+has\s+the\s+main\s+pg\s+search\b/i,
+  /\bplease\s+check\s+the\s+project\s+gutenberg\s+web\s+pages\s+for\s+current\s+donation\b/i,
+];
 
 function isNoiseParagraph(paragraph: string): boolean {
   const trimmed = paragraph.trim();
   if (!trimmed) return true;
   if (/^[-_=*~•·\s]{3,}$/.test(trimmed)) return true;
-  if (/^\[(?:Ilustra[çc][ãa]o|Illustration|Nota do revisor|Nota de rodap[ée]|editar)[^\]]*\]$/i.test(trimmed)) {
+  if (
+    /^\[(?:Ilustra[çc][ãa]o|Illustration|Nota do revisor|Nota de rodap[ée]|editar)[^\]]*\]$/i.test(
+      trimmed
+    )
+  ) {
     return true;
   }
   if (/^https?:\/\/\S+$/i.test(trimmed)) return true;
+  if (TRADEMARK_AND_LICENSE_NOISE_PATTERNS.some((rx) => rx.test(trimmed))) {
+    return true;
+  }
   return false;
 }
 
@@ -349,6 +382,13 @@ export function sanitizeHttpsCoverUrl(url: string | null | undefined): string | 
   } catch {
     return null;
   }
+}
+
+/**
+ * Validates external attribution links (e.g. CC BY-SA sourceUrl) strictly to HTTPS.
+ */
+export function sanitizeHttpsExternalUrl(url: string | null | undefined): string | null {
+  return sanitizeHttpsCoverUrl(url);
 }
 
 /**

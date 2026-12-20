@@ -12,6 +12,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Headphones,
+  Info,
   Loader2,
   Pause,
   Play,
@@ -23,6 +24,8 @@ import {
   Volume2,
 } from 'lucide-react';
 import { BackNavButton } from './BackNavButton';
+import { LibraryLegalModal } from './LibraryLegalModal';
+import { PublicBookDetailsModal } from './PublicBookDetailsModal';
 import { useTTS, type ActiveNarrationSession } from '../contexts/TTSContext';
 import { useHistoryBackClose } from '../hooks/useHistoryBackClose';
 import {
@@ -31,6 +34,7 @@ import {
   type BlockWithSentences,
   type NarrationSentence,
 } from '../utils/sentenceSplitter';
+import { getPublicSourceDisplayLabel } from '../utils/publicLibraryLabels';
 import type { ReflowBlock } from '../utils/textReflow';
 import {
   updatePublicBookProgress,
@@ -91,8 +95,8 @@ function buildSyntheticBookRecord(book: DownloadedPublicBook): BookRecord {
     currentSentenceIndex: Math.max(0, book.currentSentenceIndex || 0),
     progressPercent: book.progressPercent || 0,
     coverDataUrl: book.coverUrl,
-    folder: book.source,
-    tags: [book.category, book.source],
+    folder: getPublicSourceDisplayLabel(book.source),
+    tags: [book.category, getPublicSourceDisplayLabel(book.source)],
     isFavorite: false,
     addedAt: book.downloadedAt,
     lastReadAt: book.lastReadAt || book.downloadedAt,
@@ -122,6 +126,9 @@ export function PublicBookReaderView({
   const [fontScale, setFontScale] = useState<number>(
     preferences.reflowFontSize >= 20 ? 1.15 : preferences.reflowFontSize <= 15 ? 0.92 : 1.0
   );
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [legalOpen, setLegalOpen] = useState(false);
+  const collectionLabel = getPublicSourceDisplayLabel(book.source);
 
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const pendingAutoPlayPageRef = useRef<boolean>(false);
@@ -310,12 +317,23 @@ export function PublicBookReaderView({
                 {book.title}
               </h1>
               <p className="text-[11px] sm:text-xs text-rv-muted truncate">
-                {book.author} · {book.source} · Offline
+                {book.author} · {collectionLabel} · Offline
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setDetailsOpen(true)}
+              aria-label="Detalhes da obra e origem da edição"
+              title="Detalhes da obra"
+              data-testid="public-reader-info-btn"
+              className="w-10 h-10 rounded-xl border border-rv-border bg-rv-surface hover:bg-rv-hover text-rv-muted hover:text-rv-text flex items-center justify-center transition-colors cursor-pointer"
+            >
+              <Info className="w-4 h-4" aria-hidden="true" />
+            </button>
+
             {/* Font size quick adjust */}
             <div className="hidden sm:flex items-center rounded-xl border border-rv-border bg-rv-surface overflow-hidden">
               <button
@@ -376,17 +394,14 @@ export function PublicBookReaderView({
         >
           {currentPage === 1 && (
             <div className="pb-6 mb-4 border-b border-rv-border">
-              <p className="text-xs font-sans font-semibold uppercase tracking-widest text-rv-accent">
+              <p className="text-xs font-sans font-semibold text-rv-accent">
                 {book.category} {book.year ? `· ${book.year}` : ''}
               </p>
               <h2 className="text-2xl sm:text-3xl font-bold text-rv-text mt-1.5 leading-snug">
                 {book.title}
               </h2>
               <p className="text-sm font-sans text-rv-muted mt-1.5">
-                {book.author} · Fonte: {book.source}
-                {book.resolvedFromSource && book.resolvedFromSource !== book.source
-                  ? ` (texto via ${book.resolvedFromSource})`
-                  : ''}
+                {book.author} · {collectionLabel}
               </p>
             </div>
           )}
@@ -551,6 +566,31 @@ export function PublicBookReaderView({
           </div>
         </div>
       </footer>
+
+      <PublicBookDetailsModal
+        book={
+          detailsOpen
+            ? {
+                id: book.id,
+                title: book.title,
+                author: book.author,
+                category: book.category,
+                year: book.year,
+                source: book.source,
+                summary: book.summary,
+                sourceUrl: book.sourceUrl ?? null,
+                licenseNote: book.licenseNote ?? null,
+                wordCount: book.wordCount,
+                pageCount: totalPages,
+                isOffline: true,
+              }
+            : null
+        }
+        onClose={() => setDetailsOpen(false)}
+        onOpenLegalModal={() => setLegalOpen(true)}
+      />
+
+      <LibraryLegalModal open={legalOpen} onClose={() => setLegalOpen(false)} />
     </div>
   );
 }

@@ -18,7 +18,9 @@ import {
   Check,
   Download,
   Headphones,
+  Info,
   Loader2,
+  Scale,
   Search,
   Settings,
   Trash2,
@@ -38,6 +40,15 @@ import {
   type PublicBookSource,
   type PublicLibraryFilter,
 } from '../services/publicLibraryStorage';
+import {
+  PUBLIC_FILTER_OPTIONS,
+  getPublicSourceDisplayLabel,
+} from '../utils/publicLibraryLabels';
+import { LibraryLegalModal } from './LibraryLegalModal';
+import {
+  PublicBookDetailsModal,
+  type PublicBookInfoTarget,
+} from './PublicBookDetailsModal';
 import type { ToastMessage } from './ToastHost';
 
 interface PublicLibraryViewProps {
@@ -48,14 +59,6 @@ interface PublicLibraryViewProps {
   onOpenSettings: () => void;
   onShowToast: (type: ToastMessage['type'], message: string) => void;
 }
-
-const FILTER_OPTIONS: PublicLibraryFilter[] = [
-  'Todas',
-  'MEC',
-  'Gutenberg',
-  'Wikisource',
-  'Open Library',
-];
 
 function getTypographicCoverAccent(source: PublicBookSource, id: string): string {
   // Subtle deterministic tonal accents that harmonize cleanly in dark, editorial, and studio themes
@@ -107,6 +110,7 @@ function BookCoverArt({
 
   const spineTint = getTypographicCoverAccent(source, id);
   const authorSurname = author.trim().split(/\s+/).pop() || author;
+  const collectionLabel = getPublicSourceDisplayLabel(source);
 
   return (
     <div
@@ -116,20 +120,15 @@ function BookCoverArt({
         backgroundImage: `linear-gradient(155deg, ${spineTint}26 0%, transparent 62%)`,
       }}
     >
-      {/* Subtle book spine bar */}
-      <span
-        className="absolute inset-y-0 left-0 w-1.5"
-        style={{ backgroundColor: spineTint }}
-      />
-      <div className="pl-1.5 space-y-1">
-        <p className="text-[9px] font-bold uppercase tracking-widest text-rv-muted truncate">
-          {source}
+      <div className="space-y-1">
+        <p className="text-[9px] font-semibold tracking-wide text-rv-muted truncate">
+          {collectionLabel}
         </p>
         <p className="font-reading text-xs font-bold leading-snug text-rv-text line-clamp-4">
           {title}
         </p>
       </div>
-      <div className="pl-1.5 pt-2 border-t border-rv-border/70">
+      <div className="pt-2 border-t border-rv-border/70">
         <p className="text-[10px] font-medium text-rv-muted truncate">{authorSurname}</p>
         {year && (
           <p className="text-[9px] text-rv-muted/80 tabular-nums">{year}</p>
@@ -156,6 +155,8 @@ export function PublicLibraryView({
   const [sourceErrors, setSourceErrors] = useState<Partial<Record<PublicBookSource, string>>>({});
   const [downloadingIds, setDownloadingIds] = useState<Record<string, boolean>>({});
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [legalModalOpen, setLegalModalOpen] = useState(false);
+  const [selectedBookInfo, setSelectedBookInfo] = useState<PublicBookInfoTarget | null>(null);
   const [isOffline, setIsOffline] = useState<boolean>(
     typeof navigator !== 'undefined' ? !navigator.onLine : false
   );
@@ -305,6 +306,18 @@ export function PublicLibraryView({
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setLegalModalOpen(true)}
+                aria-label="Sobre, fontes abertas e aviso jurídico"
+                title="Sobre e Jurídico"
+                data-testid="library-legal-btn"
+                className="min-h-[40px] px-3 rounded-xl border border-rv-border bg-rv-surface hover:bg-rv-hover text-xs font-semibold text-rv-muted hover:text-rv-text inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+              >
+                <Scale className="w-4 h-4 text-rv-accent shrink-0" aria-hidden="true" />
+                <span className="hidden sm:inline">Sobre e Jurídico</span>
+              </button>
+
               {/* Mobile Settings gear (matches LibraryView top-right pattern) */}
               <button
                 type="button"
@@ -389,26 +402,26 @@ export function PublicLibraryView({
               {/* Interactive Source Filter Chips */}
               <div
                 role="radiogroup"
-                aria-label="Filtrar por fonte"
+                aria-label="Filtrar por coleção"
                 className="flex flex-wrap items-center gap-1.5 sm:gap-2"
               >
-                {FILTER_OPTIONS.map((filter) => {
-                  const selected = activeFilter === filter;
+                {PUBLIC_FILTER_OPTIONS.map((filter) => {
+                  const selected = activeFilter === filter.id;
                   return (
                     <button
-                      key={filter}
+                      key={filter.id}
                       type="button"
                       role="radio"
                       aria-checked={selected}
-                      data-testid={`library-filter-${filter.toLowerCase().replace(/\s+/g, '-')}`}
-                      onClick={() => setActiveFilter(filter)}
+                      data-testid={`library-filter-${filter.id.toLowerCase().replace(/\s+/g, '-')}`}
+                      onClick={() => setActiveFilter(filter.id)}
                       className={`h-10 px-3 sm:px-3.5 rounded-xl border text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                         selected
                           ? 'bg-rv-accent-soft border-rv-accent text-rv-accent'
                           : 'bg-rv-surface border-rv-border text-rv-muted hover:text-rv-text hover:bg-rv-hover'
                       }`}
                     >
-                      {filter}
+                      {filter.label}
                     </button>
                   );
                 })}
@@ -431,7 +444,7 @@ export function PublicLibraryView({
                 <div className="rounded-2xl border border-rv-border bg-rv-surface px-4 py-3 flex items-center gap-3 text-xs text-rv-muted">
                   <WifiOff className="w-4 h-4 text-rv-accent shrink-0" aria-hidden="true" />
                   <span>
-                    Você está sem conexão. O catálogo local do MEC continua disponível para consulta e seus livros baixados podem ser ouvidos em <strong>Minha Biblioteca</strong>.
+                    Você está sem conexão. A coleção local de Clássicos Brasileiros continua disponível para consulta e seus livros baixados podem ser ouvidos em <strong>Minha Biblioteca</strong>.
                   </span>
                 </div>
               )}
@@ -451,7 +464,7 @@ export function PublicLibraryView({
                     : `${catalogItems.length} ${catalogItems.length === 1 ? 'obra encontrada' : 'obras encontradas'}`}
                 </span>
                 {activeFilter === 'MEC' && !debouncedQuery && (
-                  <span className="tabular-nums">20 clássicos curados · MEC</span>
+                  <span className="tabular-nums">20 clássicos curados · Clássicos Brasileiros</span>
                 )}
               </div>
 
@@ -467,7 +480,7 @@ export function PublicLibraryView({
                     Nenhuma obra encontrada para esta busca
                   </p>
                   <p className="text-xs text-rv-muted max-w-md mx-auto">
-                    Tente outro título, autor ou altere o filtro para &ldquo;Todas&rdquo; ou &ldquo;MEC&rdquo;.
+                    Tente outro título, autor ou altere o filtro para &ldquo;Todas&rdquo; ou &ldquo;Clássicos Brasileiros&rdquo;.
                   </p>
                 </div>
               ) : (
@@ -496,10 +509,37 @@ export function PublicLibraryView({
 
                         <div className="min-w-0 flex-1 flex flex-col justify-between gap-2.5">
                           <div className="space-y-1">
-                            <p className="text-[11px] font-semibold text-rv-accent truncate">
-                              {item.source}
-                              {item.year ? ` · ${item.year}` : ''}
-                            </p>
+                            <div className="flex items-center justify-between gap-1.5">
+                              <p className="text-[11px] font-semibold text-rv-accent truncate">
+                                {getPublicSourceDisplayLabel(item.source)}
+                                {item.year ? ` · ${item.year}` : ''}
+                              </p>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setSelectedBookInfo({
+                                    id: item.id,
+                                    title: item.title,
+                                    author: item.author,
+                                    category: item.category,
+                                    year: item.year,
+                                    source: item.source,
+                                    summary: item.summary,
+                                    sourceUrl: downloaded?.sourceUrl ?? item.sourceUrl ?? null,
+                                    licenseNote: downloaded?.licenseNote ?? item.licenseNote ?? null,
+                                    wordCount: downloaded?.wordCount,
+                                    pageCount: downloaded?.pages.length,
+                                    isOffline: Boolean(downloaded),
+                                  })
+                                }
+                                aria-label={`Informações da obra ${item.title}`}
+                                title="Detalhes da obra"
+                                data-testid={`library-info-btn-${item.id}`}
+                                className="w-7 h-7 -mr-1 rounded-lg text-rv-muted hover:text-rv-text hover:bg-rv-hover flex items-center justify-center transition-colors shrink-0 cursor-pointer"
+                              >
+                                <Info className="w-3.5 h-3.5" aria-hidden="true" />
+                              </button>
+                            </div>
                             <h2 className="text-sm sm:text-[15px] font-bold text-rv-text leading-snug line-clamp-2">
                               {item.title}
                             </h2>
@@ -562,7 +602,7 @@ export function PublicLibraryView({
                       Sua biblioteca offline ainda está vazia
                     </h2>
                     <p className="text-xs sm:text-sm text-rv-muted max-w-md mx-auto">
-                      Baixe clássicos do MEC, Projeto Gutenberg, Wikisource ou Open Library para ouvir com voz neural sem precisar de internet.
+                      Baixe clássicos em domínio público de nossas coleções abertas para ouvir com voz neural sem precisar de internet.
                     </p>
                   </div>
                   <button
@@ -598,13 +638,42 @@ export function PublicLibraryView({
                         <div className="min-w-0 flex-1 flex flex-col justify-between gap-2.5">
                           <div className="space-y-1">
                             <div className="flex items-center justify-between gap-2">
-                              <span className="text-[11px] font-semibold text-rv-accent inline-flex items-center gap-1">
-                                <Check className="w-3.5 h-3.5" aria-hidden="true" />
-                                Offline · {book.source}
+                              <span className="text-[11px] font-semibold text-rv-accent inline-flex items-center gap-1 truncate">
+                                <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                                <span className="truncate">
+                                  Offline · {getPublicSourceDisplayLabel(book.source)}
+                                </span>
                               </span>
-                              <span className="text-[11px] text-rv-muted tabular-nums">
-                                {book.progressPercent}%
-                              </span>
+                              <div className="flex items-center gap-1 shrink-0">
+                                <span className="text-[11px] text-rv-muted tabular-nums">
+                                  {book.progressPercent}%
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setSelectedBookInfo({
+                                      id: book.id,
+                                      title: book.title,
+                                      author: book.author,
+                                      category: book.category,
+                                      year: book.year,
+                                      source: book.source,
+                                      summary: book.summary,
+                                      sourceUrl: book.sourceUrl ?? null,
+                                      licenseNote: book.licenseNote ?? null,
+                                      wordCount: book.wordCount,
+                                      pageCount: totalPages,
+                                      isOffline: true,
+                                    })
+                                  }
+                                  aria-label={`Informações da obra ${book.title}`}
+                                  title="Detalhes da obra"
+                                  data-testid={`my-library-info-btn-${book.id}`}
+                                  className="w-7 h-7 rounded-lg text-rv-muted hover:text-rv-text hover:bg-rv-hover flex items-center justify-center transition-colors cursor-pointer"
+                                >
+                                  <Info className="w-3.5 h-3.5" aria-hidden="true" />
+                                </button>
+                              </div>
                             </div>
 
                             <h2 className="text-sm sm:text-[15px] font-bold text-rv-text leading-snug line-clamp-2">
@@ -675,6 +744,25 @@ export function PublicLibraryView({
           )}
         </div>
       </main>
+
+      <LibraryLegalModal
+        open={legalModalOpen}
+        onClose={() => setLegalModalOpen(false)}
+      />
+
+      <PublicBookDetailsModal
+        book={selectedBookInfo}
+        onClose={() => setSelectedBookInfo(null)}
+        onOpenLegalModal={() => setLegalModalOpen(true)}
+        onListenOffline={
+          selectedBookInfo?.isOffline
+            ? () => {
+                const match = downloadedMap.get(selectedBookInfo.id);
+                if (match) onOpenDownloadedBook(match, { autoPlay: false });
+              }
+            : undefined
+        }
+      />
     </div>
   );
 }

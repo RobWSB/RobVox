@@ -6,9 +6,14 @@ import {
   normalizeSearchText,
   paginateParagraphs,
   sanitizeHttpsCoverUrl,
+  sanitizeHttpsExternalUrl,
   stripGutenbergBoilerplate,
   stripHtmlToPlainText,
 } from './publicBookTextCleaner.ts';
+import {
+  PUBLIC_FILTER_OPTIONS,
+  getPublicSourceDisplayLabel,
+} from './publicLibraryLabels.ts';
 
 test('decodeHtmlEntities decodes Portuguese named and numeric entities', () => {
   const input = 'Mem&oacute;rias P&oacute;stumas &mdash; Jo&atilde;o &amp; Capitu &#8220;olhos&#x201D;';
@@ -103,4 +108,48 @@ test('sanitizeHttpsCoverUrl allows only clean HTTPS URLs', () => {
 
 test('normalizeSearchText strips Portuguese accents and punctuation', () => {
   assert.equal(normalizeSearchText('Memórias Póstumas de Brás Cubas!'), 'memorias postumas de bras cubas');
+});
+
+test('cleanPublicBookText strips Project Gutenberg trademark, foundation, and donation notices even without *** markers', () => {
+  const raw = [
+    'The Project Gutenberg eBook of Dom Casmurro',
+    'This eBook is for the use of anyone anywhere in the United States and most other parts of the world at no cost.',
+    '',
+    'Produced by Distributed Proofreaders (pgdp.net).',
+    '',
+    'CAPÍTULO I',
+    '',
+    'Uma noite destas, vindo da cidade para o Engenho Novo, encontrei no trem da Central um rapaz aqui do bairro.',
+    '',
+    'Please check the Project Gutenberg Web pages for current donation methods and the Project Gutenberg Literary Archive Foundation.',
+    '',
+    'START: FULL LICENSE',
+    'Section 1. General Terms of Use and Redistributing Project Gutenberg electronic works.',
+  ].join('\n');
+
+  const res = cleanPublicBookText(raw, 'txt');
+  assert.doesNotMatch(res.cleanText, /project gutenberg|gutenberg\.org|distributed proofreaders|pgdp\.net|full license|donation/i);
+  assert.match(res.cleanText, /CAPÍTULO I/);
+  assert.match(res.cleanText, /Engenho Novo/);
+});
+
+test('public library UI labels strictly use neutral descriptive collections without external institutional trademarks', () => {
+  assert.equal(getPublicSourceDisplayLabel('MEC'), 'Clássicos Brasileiros');
+  assert.equal(getPublicSourceDisplayLabel('Gutenberg'), 'Acervo Internacional');
+  assert.equal(getPublicSourceDisplayLabel('Wikisource'), 'Acervo Colaborativo');
+  assert.equal(getPublicSourceDisplayLabel('Open Library'), 'Catálogo Aberto');
+
+  const forbidden = /\b(mec|gutenberg|wikisource|open library)\b/i;
+  for (const opt of PUBLIC_FILTER_OPTIONS) {
+    assert.equal(forbidden.test(opt.label), false, `Forbidden institutional label leaked: ${opt.label}`);
+  }
+});
+
+test('sanitizeHttpsExternalUrl accepts valid HTTPS attribution links and rejects unsafe schemes', () => {
+  assert.equal(
+    sanitizeHttpsExternalUrl('https://pt.wikisource.org/wiki/Dom_Casmurro'),
+    'https://pt.wikisource.org/wiki/Dom_Casmurro'
+  );
+  assert.equal(sanitizeHttpsExternalUrl('http://pt.wikisource.org/wiki/Dom_Casmurro'), null);
+  assert.equal(sanitizeHttpsExternalUrl('javascript:alert(1)'), null);
 });
