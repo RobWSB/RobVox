@@ -2,7 +2,10 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
+import {fileURLToPath} from 'url';
 import {defineConfig} from 'vite';
+
+const ROOT_DIR = import.meta.dirname ?? path.dirname(fileURLToPath(import.meta.url));
 
 function syncOnnxRuntimeAssets(sourceDir: string, targetDir: string): void {
   if (!fs.existsSync(sourceDir)) {
@@ -28,8 +31,8 @@ function syncOnnxRuntimeAssets(sourceDir: string, targetDir: string): void {
 }
 
 export default defineConfig(() => {
-  const onnxDistDir = path.resolve(__dirname, 'node_modules/onnxruntime-web/dist');
-  const publicOnnxDir = path.resolve(__dirname, 'public/onnx');
+  const onnxDistDir = path.resolve(ROOT_DIR, 'node_modules/onnxruntime-web/dist');
+  const publicOnnxDir = path.resolve(ROOT_DIR, 'public/onnx');
 
   return {
     base: './',
@@ -50,8 +53,8 @@ export default defineConfig(() => {
           if (error) {
             return;
           }
-          const distOnnxDir = path.resolve(__dirname, 'dist/onnx');
-          if (fs.existsSync(path.resolve(__dirname, 'dist'))) {
+          const distOnnxDir = path.resolve(ROOT_DIR, 'dist/onnx');
+          if (fs.existsSync(path.resolve(ROOT_DIR, 'dist'))) {
             syncOnnxRuntimeAssets(onnxDistDir, distOnnxDir);
           }
         },
@@ -81,8 +84,8 @@ export default defineConfig(() => {
           if (error) {
             return;
           }
-          const distDir = path.resolve(__dirname, 'dist');
-          const srcAssets = path.resolve(__dirname, 'src/assets');
+          const distDir = path.resolve(ROOT_DIR, 'dist');
+          const srcAssets = path.resolve(ROOT_DIR, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
@@ -94,13 +97,14 @@ export default defineConfig(() => {
       outDir: 'dist',
       assetsDir: 'assets',
       sourcemap: false,
+      chunkSizeWarningLimit: 3000,
     },
     worker: {
       format: 'es' as const,
     },
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(ROOT_DIR, '.'),
       },
     },
     server: {
