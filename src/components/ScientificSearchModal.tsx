@@ -27,6 +27,7 @@ import {
   X,
 } from 'lucide-react';
 import { useTTS } from '../contexts/TTSContext';
+import { useAppLicense } from '../contexts/LicenseContext';
 import { useHistoryBackClose } from '../hooks/useHistoryBackClose';
 import { BackNavButton } from './BackNavButton';
 import { getBookBlob, saveBookWithBlob } from '../services/storage';
@@ -79,6 +80,8 @@ export function ScientificSearchModal({
   onShowToast,
 }: ScientificSearchModalProps) {
   const tts = useTTS();
+  const { canUse, requestUpgrade } = useAppLicense();
+  const canUseScientificSearch = canUse('scientific_search');
 
   const [activeTab, setActiveTab] = useState<'search' | 'vault'>('search');
   const [query, setQuery] = useState('');
@@ -103,6 +106,11 @@ export function ScientificSearchModal({
 
   useEffect(() => {
     if (!open) return;
+    if (!canUseScientificSearch) {
+      requestUpgrade('scientific_search');
+      onClose();
+      return;
+    }
     setRecentQueries(getRecentScientificQueries());
     setVaultLinks(getSavedScientificVaultLinks());
 
@@ -114,7 +122,7 @@ export function ScientificSearchModal({
       window.removeEventListener('keydown', handleEsc);
       abortRef.current?.abort();
     };
-  }, [onClose, open]);
+  }, [canUseScientificSearch, onClose, open, requestUpgrade]);
 
   // Sincroniza estado de leitura do resumo caso usuário pause/pare pelo mini-player
   useEffect(() => {
@@ -146,6 +154,12 @@ export function ScientificSearchModal({
       cochraneOnly?: boolean;
       bypassCache?: boolean;
     }) => {
+      if (!canUseScientificSearch) {
+        requestUpgrade('scientific_search');
+        onClose();
+        return;
+      }
+
       const targetQuery = (override?.query ?? query).trim();
       const targetFilter = override?.sourceFilter ?? sourceFilter;
       const targetCochrane = override?.cochraneOnly ?? cochraneOnly;
@@ -191,11 +205,16 @@ export function ScientificSearchModal({
         }
       }
     },
-    [cochraneOnly, onShowToast, query, sourceFilter]
+    [canUseScientificSearch, cochraneOnly, onClose, onShowToast, query, requestUpgrade, sourceFilter]
   );
 
   const handleToggleSpeakAbstract = useCallback(
     (article: ScientificArticle) => {
+      if (!canUseScientificSearch) {
+        requestUpgrade('scientific_search');
+        onClose();
+        return;
+      }
       if (speakingArticleId === article.id && tts.isPlaying) {
         tts.pause();
         setSpeakingArticleId(null);
@@ -258,11 +277,16 @@ export function ScientificSearchModal({
         setSpeakingArticleId(article.id);
       }
     },
-    [speakingArticleId, tts]
+    [canUseScientificSearch, onClose, requestUpgrade, speakingArticleId, tts]
   );
 
   const handleSavePdfToVault = useCallback(
     async (article: ScientificArticle) => {
+      if (!canUseScientificSearch) {
+        requestUpgrade('scientific_search');
+        onClose();
+        return;
+      }
       if (!article.pdfUrl || savingIds[article.id]) return;
 
       const existingBookId = vaultLinks[article.id];
@@ -324,7 +348,7 @@ export function ScientificSearchModal({
         });
       }
     },
-    [booksById, onClose, onOpenVaultBook, onShowToast, onVaultBookAdded, savingIds, vaultLinks]
+    [booksById, canUseScientificSearch, onClose, onOpenVaultBook, onShowToast, onVaultBookAdded, requestUpgrade, savingIds, vaultLinks]
   );
 
   const handleExportVaultPdf = useCallback(
@@ -344,7 +368,7 @@ export function ScientificSearchModal({
     [onShowToast]
   );
 
-  if (!open) return null;
+  if (!open || !canUseScientificSearch) return null;
 
   const activeErrorList = Object.values(sourceErrors).filter((m): m is string => Boolean(m));
   const pedroUrl = buildPedroSearchUrl(query);

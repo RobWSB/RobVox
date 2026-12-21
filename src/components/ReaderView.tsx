@@ -54,6 +54,8 @@ import {
   type PageTurnSource,
 } from '../hooks/useReaderPageGestures';
 import { useViewportOrientation } from '../hooks/useViewportOrientation';
+import { useKeepScreenAwake } from '../hooks/useKeepScreenAwake';
+import { useImmersiveReader } from '../hooks/useImmersiveReader';
 import {
   BOOK_TURN_DURATION_MS,
   BOOK_TURN_LOCK_MS,
@@ -206,6 +208,14 @@ export function ReaderView({
   );
   const [zoom, setZoom] = useState<number>(1);
   const [focusMode, setFocusMode] = useState(false);
+
+  const handleExitFocusMode = useCallback(() => {
+    setFocusMode(false);
+  }, []);
+
+  // Keep screen awake during PDF reading mode and sync Web Fullscreen / Android sticky immersive mode
+  useKeepScreenAwake(preferences.keepScreenAwake, 'pdf-reader');
+  useImmersiveReader(focusMode, handleExitFocusMode);
 
   useEffect(() => {
     if (mode === 'reflow' && !canReading3D) {

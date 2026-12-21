@@ -10,7 +10,9 @@ export type FeatureKey =
   | 'captures_camera'
   | 'custom_dictionary'
   | 'multi_bookmarks'
-  | 'audio_export';
+  | 'audio_export'
+  | 'scientific_search'
+  | 'public_library_tts';
 
 export const TIER_FEATURES: Record<LicenseTier, Record<FeatureKey, boolean>> = {
   free: {
@@ -24,6 +26,8 @@ export const TIER_FEATURES: Record<LicenseTier, Record<FeatureKey, boolean>> = {
     custom_dictionary: false,
     multi_bookmarks: false,
     audio_export: false,
+    scientific_search: false,
+    public_library_tts: false,
   },
   basic: {
     pdf_offline: true,
@@ -36,6 +40,8 @@ export const TIER_FEATURES: Record<LicenseTier, Record<FeatureKey, boolean>> = {
     custom_dictionary: false,
     multi_bookmarks: false,
     audio_export: false,
+    scientific_search: false,
+    public_library_tts: false,
   },
   plus: {
     pdf_offline: true,
@@ -48,6 +54,8 @@ export const TIER_FEATURES: Record<LicenseTier, Record<FeatureKey, boolean>> = {
     custom_dictionary: true,
     multi_bookmarks: true,
     audio_export: true,
+    scientific_search: true,
+    public_library_tts: true,
   },
 };
 

@@ -65,6 +65,16 @@ const FEATURE_META: Record<FeatureKey, FeatureMeta> = {
     description:
       'Salve capítulos e páginas narradas para ouvir offline quando quiser, sem depender da tela aberta.',
   },
+  scientific_search: {
+    title: 'Modo Pesquisa Científica',
+    description:
+      'Pesquise artigos no PubMed, Revisões Cochrane, OpenAlex, Europe PMC, SciELO e PEDro, ouça resumos com voz neural e salve PDFs em Acesso Aberto no cofre offline.',
+  },
+  public_library_tts: {
+    title: 'Narração da Biblioteca',
+    description:
+      'Você pode baixar e ler os livros da Biblioteca Pública normalmente no plano Básico, mas a narração em áudio (TTS) dos acervos da biblioteca é exclusiva do Plano Plus.',
+  },
 };
 
 export function getUpgradeCtaLabel(tier: LicenseTier, feature?: FeatureKey | null): string {
@@ -119,7 +129,7 @@ export function FeatureUpgradeModal({
       title={meta.title}
       subtitle={`${isBasicEligible ? 'Disponível nos planos Basic e Plus' : 'Recurso exclusivo Plus'} • ${PERPETUAL_LICENSE_MODEL_LABEL}`}
       maxWidthClass="md:max-w-md"
-      zIndexClass="z-[72]"
+      zIndexClass="z-[90]"
     >
       <div className="space-y-4" data-testid="feature-upgrade-modal" data-tier={tier}>
         <div className="rounded-2xl bg-rv-surface border border-rv-border p-4 space-y-2.5">

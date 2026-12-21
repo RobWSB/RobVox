@@ -15,6 +15,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   BookMarked,
+  BookOpen,
   Check,
   ChevronDown,
   Download,
@@ -55,6 +56,7 @@ import {
   PublicBookDetailsModal,
   type PublicBookInfoTarget,
 } from './PublicBookDetailsModal';
+import { useAppLicense } from '../contexts/LicenseContext';
 import type { ToastMessage } from './ToastHost';
 
 interface PublicLibraryViewProps {
@@ -190,6 +192,8 @@ export function PublicLibraryView({
   onOpenSettings,
   onShowToast,
 }: PublicLibraryViewProps) {
+  const { canUse } = useAppLicense();
+  const canUsePublicLibraryTts = canUse('public_library_tts');
   const [section, setSection] = useState<'explore' | 'my-library'>('explore');
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
@@ -362,7 +366,9 @@ export function PublicLibraryView({
         await onRefreshDownloadedBooks();
         onShowToast(
           'success',
-          `"${item.title}" salvo em Minha Biblioteca para ouvir offline.`
+          canUsePublicLibraryTts
+            ? `"${item.title}" salvo em Minha Biblioteca para ler e ouvir offline.`
+            : `"${item.title}" salvo em Minha Biblioteca para leitura visual offline.`
         );
       } catch (err) {
         const msg =
@@ -378,7 +384,7 @@ export function PublicLibraryView({
         });
       }
     },
-    [downloadedMap, downloadingIds, onOpenDownloadedBook, onRefreshDownloadedBooks, onShowToast]
+    [canUsePublicLibraryTts, downloadedMap, downloadingIds, onOpenDownloadedBook, onRefreshDownloadedBooks, onShowToast]
   );
 
   const handleDeleteDownloaded = useCallback(
@@ -414,7 +420,9 @@ export function PublicLibraryView({
                 Biblioteca
               </h1>
               <p className="text-xs sm:text-sm text-rv-muted mt-0.5">
-                Obras em domínio público para leitura e narração neural offline
+                {canUsePublicLibraryTts
+                  ? 'Obras em domínio público para leitura e narração neural offline'
+                  : 'Obras em domínio público para baixar e ler offline (narração em áudio no Plano Plus)'}
               </p>
             </div>
 
@@ -720,8 +728,12 @@ export function PublicLibraryView({
                                 onClick={() => onOpenDownloadedBook(downloaded, { autoPlay: false })}
                                 className="w-full h-11 px-3.5 rounded-xl bg-rv-accent-soft border border-rv-accent/50 text-rv-accent hover:bg-rv-accent hover:text-rv-on-accent text-xs font-bold whitespace-nowrap inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
                               >
-                                <Headphones className="w-4 h-4 shrink-0" aria-hidden="true" />
-                                <span>Ouvir Offline</span>
+                                {canUsePublicLibraryTts ? (
+                                  <Headphones className="w-4 h-4 shrink-0" aria-hidden="true" />
+                                ) : (
+                                  <BookOpen className="w-4 h-4 shrink-0" aria-hidden="true" />
+                                )}
+                                <span>{canUsePublicLibraryTts ? 'Ouvir Offline' : 'Ler Offline'}</span>
                               </button>
                             ) : (
                               <button
@@ -906,8 +918,12 @@ export function PublicLibraryView({
                                 onClick={() => onOpenDownloadedBook(book, { autoPlay: false })}
                                 className="flex-1 h-11 px-3.5 rounded-xl rv-brand-cta text-xs font-bold whitespace-nowrap inline-flex items-center justify-center gap-2 active:scale-[0.98] transition-transform cursor-pointer"
                               >
-                                <Headphones className="w-4 h-4 shrink-0" aria-hidden="true" />
-                                <span>Ouvir Offline</span>
+                                {canUsePublicLibraryTts ? (
+                                  <Headphones className="w-4 h-4 shrink-0" aria-hidden="true" />
+                                ) : (
+                                  <BookOpen className="w-4 h-4 shrink-0" aria-hidden="true" />
+                                )}
+                                <span>{canUsePublicLibraryTts ? 'Ouvir Offline' : 'Ler Offline'}</span>
                               </button>
                               <button
                                 type="button"
@@ -938,6 +954,7 @@ export function PublicLibraryView({
 
       <PublicBookDetailsModal
         book={selectedBookInfo}
+        canUseTts={canUsePublicLibraryTts}
         onClose={() => setSelectedBookInfo(null)}
         onOpenLegalModal={() => setLegalModalOpen(true)}
         onListenOffline={

@@ -12,3 +12,7 @@ coverage/
 .env*
 !.env.example
 
+# Chaves de assinatura Android e configurações locais
+*.jks
+*.keystore
+android/local.properties

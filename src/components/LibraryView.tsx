@@ -47,6 +47,7 @@ import {
 import { RobVoxLogo } from './RobVoxLogo';
 import { useAboutModal } from '../contexts/AboutModalContext';
 import { useAppLicense } from '../contexts/LicenseContext';
+import { PlusBadge } from './FeatureUpgradeModal';
 import { DEVELOPER_IDENTITY } from '../utils/appAuthorship';
 import { APP_VERSION } from '../config.js';
 import { PRIVACY_POLICY_ROUTE, handleSpaLinkClick } from '../utils/appRoutes';
@@ -172,6 +173,7 @@ export function LibraryView({
   const { canUse, requestUpgrade } = useAppLicense();
   const canUseFolders = canUse('custom_folders');
   const canUseCaptures = canUse('captures_camera');
+  const canUseScientificSearch = canUse('scientific_search');
   const {
     browserTrialUsage,
     checkDeleteSlotSwapWarning,
@@ -893,12 +895,17 @@ export function LibraryView({
                 type="button"
                 onClick={onOpenScientificSearch}
                 aria-label="Pesquisa Científica"
-                title="Pesquisa Científica (PubMed, Cochrane, OpenAlex, Europe PMC, SciELO)"
+                title={
+                  canUseScientificSearch
+                    ? 'Pesquisa Científica (PubMed, Cochrane, OpenAlex, Europe PMC, SciELO)'
+                    : 'Pesquisa Científica — Recurso exclusivo do Plano Plus'
+                }
                 data-testid="shelf-scientific-search-btn"
                 className="inline-flex items-center gap-1.5 min-h-[42px] px-3.5 rounded-2xl bg-rv-surface border border-rv-border text-xs font-semibold text-rv-text hover:border-rv-accent/55 hover:bg-rv-hover active:scale-95 transition-transform cursor-pointer shrink-0"
               >
                 <FlaskConical className="w-4 h-4 text-rv-accent shrink-0" aria-hidden="true" />
                 <span>Pesquisa Científica</span>
+                {!canUseScientificSearch && <PlusBadge />}
               </button>
               <button
                 type="button"

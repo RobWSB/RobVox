@@ -23,9 +23,9 @@ import {
 import { backgroundAudioSession } from '../services/backgroundAudioSession';
 import { buildSegmentId, splitSegmentForDeviceSpeech } from '../services/textSegmenter';
 import {
-  acquireScreenWakeLock,
+  handleWakeLockVisibilityChange,
   isWakeLockSupported,
-  releaseScreenWakeLock,
+  setWakeLockSource,
 } from '../services/wakeLock';
 import {
   VoicePackDownloadError,
@@ -851,7 +851,7 @@ export function TTSProvider({
       if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
         window.speechSynthesis.cancel();
       }
-      void releaseScreenWakeLock();
+      void setWakeLockSource('tts-playback', false);
     };
   }, [clearNeuralBuffer, clearPendingSpeechDelay]);
 
@@ -2700,18 +2700,14 @@ export function TTSProvider({
     };
   }, [nextSentence, pause, play, previousSentence, stop]);
 
-  // Manage Screen Wake Lock API + NEVER pause on visibilitychange/blur; keep background audio alive
+  // Manage Screen Wake Lock API + Android FLAG_KEEP_SCREEN_ON bridge; NEVER pause on visibilitychange/blur
   useEffect(() => {
     let active = true;
 
     const syncWakeLock = async () => {
-      if (isPlaying && preferences.keepScreenAwake) {
-        const acquired = await acquireScreenWakeLock();
-        if (active) setWakeLockActive(acquired);
-      } else {
-        await releaseScreenWakeLock();
-        if (active) setWakeLockActive(false);
-      }
+      const shouldKeepAwake = isPlaying && preferences.keepScreenAwake;
+      const acquired = await setWakeLockSource('tts-playback', shouldKeepAwake);
+      if (active) setWakeLockActive(shouldKeepAwake && acquired);
     };
 
     void syncWakeLock();
@@ -2721,13 +2717,21 @@ export function TTSProvider({
         backgroundAudioSession.ensureKeepAliveRunningIfActive();
       }
       if (document.visibilityState === 'visible') {
-        void syncWakeLock();
+        void handleWakeLockVisibilityChange().then((acquired) => {
+          if (active) {
+            setWakeLockActive(isPlayingRef.current && preferences.keepScreenAwake && acquired);
+          }
+        });
         // Re-sync visual highlight immediately on returning from lock screen / background
         const activeSess = sessionRef.current;
         if (activeSess && isPlayingRef.current) {
           setCurrentSentenceIndex(currentSentenceIndexRef.current);
           setActiveSegmentId(buildSegmentId(activeSess.currentPage, currentSentenceIndexRef.current));
         }
+      } else {
+        void handleWakeLockVisibilityChange().then(() => {
+          if (active) setWakeLockActive(false);
+        });
       }
     };
     document.addEventListener('visibilitychange', handleVisibility);
@@ -2735,7 +2739,7 @@ export function TTSProvider({
     return () => {
       active = false;
       document.removeEventListener('visibilitychange', handleVisibility);
-      void releaseScreenWakeLock();
+      void setWakeLockSource('tts-playback', false);
     };
   }, [isPlaying, preferences.keepScreenAwake]);
 

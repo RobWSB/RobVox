@@ -6,7 +6,7 @@
  * is preserved, keeping the main catalog cards clean and uncluttered.
  */
 
-import { ExternalLink, Headphones, Scale } from 'lucide-react';
+import { BookOpen, ExternalLink, Headphones, Scale } from 'lucide-react';
 import { BottomSheet } from './BottomSheet';
 import { getPublicSourceDisplayLabel } from '../utils/publicLibraryLabels';
 import { sanitizeHttpsExternalUrl } from '../utils/publicBookTextCleaner';
@@ -29,6 +29,7 @@ export interface PublicBookInfoTarget {
 
 interface PublicBookDetailsModalProps {
   book: PublicBookInfoTarget | null;
+  canUseTts?: boolean;
   onClose: () => void;
   onListenOffline?: () => void;
   onOpenLegalModal?: () => void;
@@ -36,6 +37,7 @@ interface PublicBookDetailsModalProps {
 
 export function PublicBookDetailsModal({
   book,
+  canUseTts = true,
   onClose,
   onListenOffline,
   onOpenLegalModal,
@@ -136,8 +138,12 @@ export function PublicBookDetailsModal({
                 }}
                 className="min-h-[44px] px-4 rounded-xl rv-brand-cta text-xs font-bold inline-flex items-center gap-2 cursor-pointer ml-auto"
               >
-                <Headphones className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span>Ouvir Offline</span>
+                {canUseTts ? (
+                  <Headphones className="w-4 h-4 shrink-0" aria-hidden="true" />
+                ) : (
+                  <BookOpen className="w-4 h-4 shrink-0" aria-hidden="true" />
+                )}
+                <span>{canUseTts ? 'Ouvir Offline' : 'Ler Offline'}</span>
               </button>
             )}
           </div>

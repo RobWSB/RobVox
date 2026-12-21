@@ -271,9 +271,10 @@ function RobVoxShell({
       if (activeReader) {
         onCloseReader();
       }
-      setActivePublicReader({ book, autoPlay: options?.autoPlay });
+      const allowAutoPlay = Boolean(options?.autoPlay) && license.canUse('public_library_tts');
+      setActivePublicReader({ book, autoPlay: allowAutoPlay });
     },
-    [activeReader, onCloseReader]
+    [activeReader, license, onCloseReader]
   );
 
   const handleClosePublicReader = useCallback(() => {
@@ -367,6 +368,14 @@ function RobVoxShell({
       setCameraReaderOpen(true);
     });
   }, [handleAuthorizeBasicModule, license]);
+
+  const handleRequestOpenScientificSearch = useCallback(() => {
+    if (!license.canUse('scientific_search')) {
+      license.requestUpgrade('scientific_search');
+      return;
+    }
+    setScientificSearchOpen(true);
+  }, [license]);
 
   const handleOpenSupportFromShelf = useCallback(() => {
     void appInstall.openSupportModal({
@@ -691,7 +700,7 @@ function RobVoxShell({
               onOpenTutorial={onOpenTutorial}
               onOpenSettings={onOpenSettings}
               onOpenCameraReader={handleRequestOpenCamera}
-              onOpenScientificSearch={() => setScientificSearchOpen(true)}
+              onOpenScientificSearch={handleRequestOpenScientificSearch}
               onUpgradeToFullEdition={handleRequestFullEditionUpgrade}
               onDismissFullEditionInvite={handleDismissFullEditionInvite}
               onNotify={onShowToast}

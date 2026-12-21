@@ -23,6 +23,8 @@ const PLUS_ONLY_FEATURES: FeatureKey[] = [
   'audio_export',
   'custom_accent_color',
   'captures_camera',
+  'scientific_search',
+  'public_library_tts',
 ];
 const ALL_TIERS: LicenseTier[] = ['free', 'basic', 'plus'];
 

@@ -1,5 +1,7 @@
 import { Play, Pause, BookOpen, X } from 'lucide-react';
 import { useTTS } from '../contexts/TTSContext';
+import { useAppLicense } from '../contexts/LicenseContext';
+import { PUBLIC_BOOK_SESSION_PREFIX } from './PublicBookReaderView';
 import { sanitizeSafeImageSrc } from '../utils/security';
 import type { BookRecord } from '../types/robvox';
 
@@ -23,6 +25,17 @@ export function FloatingMiniPlayer({
   onDismiss,
 }: FloatingMiniPlayerProps) {
   const tts = useTTS();
+  const { canUse, requestUpgrade } = useAppLicense();
+  const isBlockedPublicBook =
+    book.id.startsWith(PUBLIC_BOOK_SESSION_PREFIX) && !canUse('public_library_tts');
+
+  const handleTogglePlayPause = () => {
+    if (!tts.isPlaying && isBlockedPublicBook) {
+      requestUpgrade('public_library_tts');
+      return;
+    }
+    tts.togglePlayPause();
+  };
 
   const progressPct =
     totalPages > 0 ? Math.min(100, Math.max(4, Math.round((currentPage / totalPages) * 100))) : 0;
@@ -77,7 +90,7 @@ export function FloatingMiniPlayer({
           <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
-              onClick={tts.togglePlayPause}
+              onClick={handleTogglePlayPause}
               aria-label={tts.isPlaying ? 'Pausar narração' : 'Continuar ouvindo'}
               data-testid="mini-player-play-pause"
               className="w-11 h-11 rounded-full rv-brand-cta flex items-center justify-center active:scale-95 transition-transform cursor-pointer"
