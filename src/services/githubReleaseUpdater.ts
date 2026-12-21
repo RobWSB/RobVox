@@ -6,14 +6,18 @@
  * valida a URL HTTPS oficial antes de disponibilizar o download no app.
  *
  * Configuração opcional via `.env` / Vercel:
- *   VITE_GITHUB_UPDATE_REPO="SEU_USUARIO_GITHUB/SEU_REPOSITORIO"
+ *   VITE_GITHUB_UPDATE_REPO="RobWSB/RobVox"
  */
 
 import { CENTRAL_APP_VERSION } from '../utils/appVersion';
 
-export const DEFAULT_GITHUB_UPDATE_OWNER = 'SEU_USUARIO_GITHUB';
-export const DEFAULT_GITHUB_UPDATE_REPO = 'SEU_REPOSITORIO';
+export const DEFAULT_GITHUB_UPDATE_OWNER = 'RobWSB';
+export const DEFAULT_GITHUB_UPDATE_REPO = 'RobVox';
 export const FALLBACK_APP_VERSION = 'v6.0.0';
+export const LATEST_APK_DOWNLOAD_URL =
+  'https://github.com/RobWSB/RobVox/releases/latest/download/app-release.apk';
+export const FALLBACK_APK_RELEASE_URL =
+  'https://github.com/RobWSB/RobVox/releases/download/v6.0.0/app-release.apk';
 
 const SAFE_SLUG_PATTERN = /^[A-Za-z0-9_.-]{1,100}$/;
 const ALLOWED_GITHUB_DOWNLOAD_HOSTS = new Set([

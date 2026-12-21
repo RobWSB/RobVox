@@ -34,8 +34,29 @@ import {
   type InstallTargetPlatform,
 } from '../utils/installPlatform';
 
-export const APK_DOWNLOAD_URL =
-  'https://github.com/SEU_USUARIO_GITHUB/SEU_REPOSITORIO/releases/latest/download/robvox-release.apk';
+export const DEFAULT_APK_DOWNLOAD_URL =
+  'https://github.com/RobWSB/RobVox/releases/latest/download/app-release.apk';
+
+export const APK_FALLBACK_RELEASE_URL =
+  'https://github.com/RobWSB/RobVox/releases/download/v6.0.0/app-release.apk';
+
+function resolveApkDownloadUrl(): string {
+  try {
+    const env = (import.meta as unknown as { env?: Record<string, string | undefined> })?.env;
+    const raw = env?.VITE_APK_DOWNLOAD_URL?.trim();
+    if (raw) {
+      const parsed = new URL(raw);
+      if (parsed.protocol === 'https:') {
+        return parsed.toString();
+      }
+    }
+  } catch {
+    // usa fallback padrão do GitHub Releases
+  }
+  return DEFAULT_APK_DOWNLOAD_URL;
+}
+
+export const APK_DOWNLOAD_URL = resolveApkDownloadUrl();
 
 interface InstallAppButtonProps {
   compact?: boolean;
@@ -206,7 +227,7 @@ export function InstallAppButton({ compact = false, className = '' }: InstallApp
                         href={APK_DOWNLOAD_URL}
                         target="_blank"
                         rel="noopener noreferrer"
-                        download="robvox-release.apk"
+                        download="app-release.apk"
                         data-testid="install-modal-android-apk-link"
                         className="w-full min-h-[52px] px-4 py-3 rounded-2xl rv-brand-cta text-sm font-semibold flex items-center justify-between gap-3 active:scale-[0.98] transition-transform cursor-pointer"
                       >
