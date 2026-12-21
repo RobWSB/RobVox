@@ -114,7 +114,7 @@ export function SubscriberLoginModal({
       .then(async ({ data }) => {
         if (!active) return;
         const sessionUser = data?.session?.user ?? null;
-        const licenca = await obterLicencaAtual();
+        const licenca = await obterLicencaAtual(undefined, { forceRefresh: true });
         if (!active) return;
         const resolvedEmail = licenca.email ?? sessionUser?.email ?? null;
         if (!sessionUser?.id && !resolvedEmail) {
@@ -128,7 +128,7 @@ export function SubscriberLoginModal({
       })
       .catch(async () => {
         if (!active) return;
-        const licenca = await obterLicencaAtual();
+        const licenca = await obterLicencaAtual(undefined, { forceRefresh: true });
         if (!active) return;
         if (licenca.email) {
           setSignedInAccount({ email: licenca.email, licenca });
@@ -240,7 +240,7 @@ export function SubscriberLoginModal({
       const retryStatus = await registrarDispositivoAtual();
 
       if (retryStatus.allowed) {
-        const refreshedLicense = await obterLicencaAtual();
+        const refreshedLicense = await obterLicencaAtual(undefined, { forceRefresh: true });
         window.dispatchEvent(new CustomEvent('robvox:license-updated'));
         setDeviceLimitInfo(null);
         setLinkedDevices([]);

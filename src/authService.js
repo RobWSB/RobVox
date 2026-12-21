@@ -19,6 +19,19 @@ export const DEVICE_ID_STORAGE_KEY = 'robvox_device_id';
 export const MAX_PLUS_DEVICES = 3;
 
 const VALID_TIERS = new Set(['free', 'basic', 'plus']);
+const TIER_RANK = { free: 0, basic: 1, plus: 2 };
+const ACTIVE_STATUSES = new Set(['active', 'ativo', 'approved', 'paid']);
+const INACTIVE_STATUSES = new Set([
+  'inactive',
+  'inativo',
+  'suspended',
+  'refunded',
+  'revoked',
+  'canceled',
+  'cancelled',
+  'expired',
+  'blocked',
+]);
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const CONTROL_CHAR_REGEX = /[\u0000-\u001F\u007F]/;
 const MAX_EMAIL_LENGTH = 254;
@@ -38,6 +51,7 @@ export const DEFAULT_INACTIVE_LICENSE = Object.freeze({
   status: 'inactive',
   email: null,
   upgraded_at: null,
+  expires_at: null,
   license_id: null,
   serial_code: null,
   active_devices: Object.freeze([]),
@@ -45,6 +59,27 @@ export const DEFAULT_INACTIVE_LICENSE = Object.freeze({
   activated_via_serial: false,
   source: 'default',
 });
+
+/**
+ * Escapa curingas LIKE (`\`, `%`, `_`) para consultas PostgREST `.ilike()` seguras por e-mail exato (case-insensitive).
+ */
+export function escapePostgrestIlike(value) {
+  return String(value ?? '').replace(/[\\%_]/g, (ch) => `\\${ch}`);
+}
+
+/**
+ * Verifica se a data de expiração da licença já passou. `null`/`undefined` indica licença perpétua (não expirada).
+ */
+export function isLicenseExpired(expiresAt, nowMs = Date.now()) {
+  if (expiresAt === null || expiresAt === undefined || expiresAt === '') {
+    return false;
+  }
+  const parsedMs = typeof expiresAt === 'number' ? expiresAt : Date.parse(String(expiresAt));
+  if (!Number.isFinite(parsedMs)) {
+    return false;
+  }
+  return parsedMs <= nowMs;
+}
 
 /**
  * Normaliza o e-mail removendo espaços e convertendo para minúsculas.
@@ -379,15 +414,16 @@ export function obterResumoDispositivosPlus(licenca, currentDeviceId) {
 
 /**
  * Normaliza o registro retornado da tabela `public.licenses`.
- * Contas com status 'suspended' ou 'refunded' voltam efetivamente para 'free'.
+ * Contas com status inativo/reembolsado/suspenso ou com `expires_at` vencido voltam efetivamente para 'free'.
  */
-export function normalizeLicenseRecord(row) {
+export function normalizeLicenseRecord(row, nowMs = Date.now()) {
   if (!row || typeof row !== 'object') {
     return {
       tier: 'free',
       status: 'inactive',
       email: null,
       upgraded_at: null,
+      expires_at: null,
       license_id: null,
       serial_code: null,
       active_devices: [],
@@ -396,14 +432,37 @@ export function normalizeLicenseRecord(row) {
     };
   }
 
-  const rawTier = typeof row.tier === 'string'
-    ? row.tier.trim().toLowerCase()
-    : typeof row.plan === 'string'
-      ? row.plan.trim().toLowerCase()
-      : 'free';
-  const rawStatus = typeof row.status === 'string' ? row.status.trim().toLowerCase() : 'inactive';
-  const validTier = VALID_TIERS.has(rawTier) ? rawTier : 'free';
-  const effectiveTier = rawStatus === 'active' ? validTier : 'free';
+  const candidateTier = typeof row.tier === 'string' ? row.tier.trim().toLowerCase() : '';
+  const candidatePlan = typeof row.plan === 'string' ? row.plan.trim().toLowerCase() : '';
+  const normalizedTier = VALID_TIERS.has(candidateTier) ? candidateTier : 'free';
+  const normalizedPlan = VALID_TIERS.has(candidatePlan) ? candidatePlan : 'free';
+  const validTier =
+    TIER_RANK[normalizedPlan] > TIER_RANK[normalizedTier] ? normalizedPlan : normalizedTier;
+
+  const rawStatus =
+    typeof row.status === 'string' && row.status.trim()
+      ? row.status.trim().toLowerCase()
+      : validTier !== 'free'
+        ? 'active'
+        : 'inactive';
+
+  const expiresAt =
+    typeof row.expires_at === 'string' && row.expires_at.trim()
+      ? row.expires_at.trim()
+      : null;
+  const expired = isLicenseExpired(expiresAt, nowMs);
+
+  const isStatusActive =
+    !expired &&
+    !INACTIVE_STATUSES.has(rawStatus) &&
+    ACTIVE_STATUSES.has(rawStatus);
+
+  const effectiveTier = isStatusActive ? validTier : 'free';
+  const effectiveStatus = expired
+    ? 'expired'
+    : isStatusActive
+      ? 'active'
+      : rawStatus || 'inactive';
 
   const normalizedEmail =
     typeof row.email === 'string' && row.email.trim() ? row.email.trim().toLowerCase() : null;
@@ -430,15 +489,64 @@ export function normalizeLicenseRecord(row) {
 
   return {
     tier: effectiveTier,
-    status: rawStatus || 'inactive',
+    status: effectiveStatus,
     email: normalizedEmail,
     upgraded_at: row.upgraded_at ?? null,
+    expires_at: expiresAt,
     license_id: licenseId,
     serial_code: serialCode,
     active_devices: activeDevices,
     max_devices: effectiveTier === 'plus' ? MAX_PLUS_DEVICES : 1,
     activated_via_serial: Boolean(row.activated_via_serial),
   };
+}
+
+/**
+ * Seleciona a melhor linha de licença pertencente ao usuário (por `user_id` ou `email` case-insensitive),
+ * priorizando o maior plano ativo não expirado (`plus` > `basic` > `free`).
+ * Garante reconhecimento mesmo quando existe uma linha 'free' automática com `user_id`
+ * e outra linha 'plus'/'basic' liberada manualmente apenas por `email` (`user_id = NULL`).
+ */
+export function selectBestLicenseRow(rows, userId, normalizedUserEmail, nowMs = Date.now()) {
+  if (!Array.isArray(rows) || rows.length === 0) {
+    return null;
+  }
+
+  const targetEmail = normalizeEmail(normalizedUserEmail);
+  const eligible = rows.filter((row) => {
+    if (!row || typeof row !== 'object') return false;
+    const matchesUserId = Boolean(userId && row.user_id && String(row.user_id) === String(userId));
+    const rowEmail = normalizeEmail(row.email);
+    const matchesEmail = Boolean(targetEmail && rowEmail && rowEmail === targetEmail);
+    // Se a linha veio de uma consulta filtrada por user_id sem retornar a coluna user_id no mock,
+    // aceita quando não há conflito de e-mail com outro usuário.
+    const matchesImplicitRow =
+      !row.user_id && (!rowEmail || !targetEmail || rowEmail === targetEmail);
+    return matchesUserId || matchesEmail || matchesImplicitRow;
+  });
+
+  if (eligible.length === 0) {
+    return null;
+  }
+
+  const scored = eligible.map((row) => {
+    const normalized = normalizeLicenseRecord(row, nowMs);
+    const isActive = normalized.status === 'active';
+    const tierScore = isActive ? TIER_RANK[normalized.tier] ?? 0 : -1;
+    const userIdScore = userId && row.user_id && String(row.user_id) === String(userId) ? 1 : 0;
+    const upgradedMs = row.upgraded_at ? Date.parse(String(row.upgraded_at)) : 0;
+    const safeUpgradedMs = Number.isFinite(upgradedMs) ? upgradedMs : 0;
+    return { row, tierScore, isActive: isActive ? 1 : 0, userIdScore, safeUpgradedMs };
+  });
+
+  scored.sort((a, b) => {
+    if (b.tierScore !== a.tierScore) return b.tierScore - a.tierScore;
+    if (b.isActive !== a.isActive) return b.isActive - a.isActive;
+    if (b.userIdScore !== a.userIdScore) return b.userIdScore - a.userIdScore;
+    return b.safeUpgradedMs - a.safeUpgradedMs;
+  });
+
+  return scored[0].row;
 }
 
 /**
@@ -545,30 +653,117 @@ function isMissingColumnError(error) {
   return msg.includes('column') || msg.includes('schema') || error?.code === '42703';
 }
 
-async function buscarLicencaUsuarioNoBanco(client, userId) {
-  const extended = await client
-    .from('licenses')
-    .select('id, tier, status, email, upgraded_at, serial_code, active_devices')
-    .eq('user_id', userId)
-    .single();
+const LICENSE_SELECT_VARIANTS = [
+  'id, user_id, tier, plan, status, email, upgraded_at, expires_at, serial_code, active_devices',
+  'id, user_id, tier, status, email, upgraded_at, serial_code, active_devices',
+  'tier, status, email, upgraded_at',
+  '*',
+];
 
-  if (!extended.error) {
-    return extended;
+async function executarQueryLinhasLicenca(query) {
+  if (!query) return { data: [], error: null };
+  let res;
+  if (typeof query.limit === 'function') {
+    res = await query.limit(20);
+  } else if (typeof query.then === 'function') {
+    res = await query;
+  } else if (typeof query.maybeSingle === 'function') {
+    res = await query.maybeSingle();
+  } else if (typeof query.single === 'function') {
+    res = await query.single();
+  } else {
+    return { data: [], error: null };
   }
 
-  if (isMissingColumnError(extended.error)) {
-    return client
-      .from('licenses')
-      .select('tier, status, email, upgraded_at')
-      .eq('user_id', userId)
-      .single();
+  if (res?.error) {
+    // PGRST116 ("0 rows") em .single() significa ausência de registro, não erro de rede
+    if (res.error.code === 'PGRST116') {
+      return { data: [], error: null };
+    }
+    return { data: [], error: res.error };
   }
 
-  return extended;
+  const rows = Array.isArray(res?.data) ? res.data : res?.data ? [res.data] : [];
+  return { data: rows, error: null };
+}
+
+async function consultarLicencasComFallbackColunas(client, applyFilter) {
+  let lastError = null;
+  for (const columns of LICENSE_SELECT_VARIANTS) {
+    const selectBuilder = client.from('licenses').select(columns);
+    const filteredQuery = applyFilter(selectBuilder);
+    if (!filteredQuery) {
+      return { data: [], error: null };
+    }
+    const res = await executarQueryLinhasLicenca(filteredQuery);
+    if (!res.error) {
+      return res;
+    }
+    lastError = res.error;
+    if (!isMissingColumnError(res.error)) {
+      return { data: [], error: res.error };
+    }
+  }
+  return { data: [], error: lastError };
+}
+
+async function buscarLicencaUsuarioNoBanco(client, userId, normalizedUserEmail = '') {
+  const collectedRows = [];
+  let anySucceeded = false;
+  let firstError = null;
+
+  // 1. Consulta por user_id (linha vinculada diretamente à conta Auth)
+  if (userId) {
+    const byUserId = await consultarLicencasComFallbackColunas(client, (q) =>
+      typeof q.eq === 'function' ? q.eq('user_id', userId) : null
+    );
+    if (!byUserId.error) {
+      anySucceeded = true;
+      collectedRows.push(...byUserId.data);
+    } else if (!firstError) {
+      firstError = byUserId.error;
+    }
+  }
+
+  const bestFromUserId = selectBestLicenseRow(collectedRows, userId, normalizedUserEmail);
+  const alreadyHasActivePlus =
+    bestFromUserId &&
+    normalizeLicenseRecord(bestFromUserId).tier === 'plus' &&
+    normalizeLicenseRecord(bestFromUserId).status === 'active';
+
+  // 2. Consulta por e-mail case-insensitive (`.ilike`), cobrindo licenças liberadas manualmente
+  // apenas por e-mail (`user_id IS NULL`) ou com linha duplicada 'free' no `user_id`
+  const cleanEmail = normalizeEmail(normalizedUserEmail);
+  if (cleanEmail && !alreadyHasActivePlus) {
+    const escapedEmail = escapePostgrestIlike(cleanEmail);
+    const byEmail = await consultarLicencasComFallbackColunas(client, (q) => {
+      if (typeof q.ilike === 'function') {
+        return q.ilike('email', escapedEmail);
+      }
+      if (typeof q.eq === 'function') {
+        return q.eq('email', cleanEmail);
+      }
+      return null;
+    });
+    if (!byEmail.error) {
+      anySucceeded = true;
+      collectedRows.push(...byEmail.data);
+    } else if (!firstError) {
+      firstError = byEmail.error;
+    }
+  }
+
+  if (!anySucceeded && firstError) {
+    return { data: null, error: firstError };
+  }
+
+  const bestRow = selectBestLicenseRow(collectedRows, userId, cleanEmail);
+  return { data: bestRow, error: null };
 }
 
 async function buscarLicencaPorCodigoSerie(client, serialCode) {
   const columns = [
+    { col: 'serial_code', select: 'id, user_id, tier, plan, status, email, upgraded_at, expires_at, serial_code, active_devices' },
     { col: 'serial_code', select: 'id, user_id, tier, status, email, upgraded_at, serial_code, active_devices' },
     { col: 'license_key', select: 'id, user_id, tier, plan, status, email, upgraded_at, license_key, active_devices, phone_device_id, tablet_device_id, desktop_device_id' },
     { col: 'id', select: 'id, user_id, tier, status, email, upgraded_at, serial_code, active_devices' },
@@ -623,7 +818,19 @@ export async function obterLicencaAtual(client = supabase, options = {}) {
       return { ...DEFAULT_INACTIVE_LICENSE };
     }
 
-    const user = session?.user ?? null;
+    let user = session?.user ?? null;
+
+    // Quando forçado ou se o objeto da sessão estiver sem e-mail, tenta validar o usuário autenticado no servidor
+    if ((!user?.email || options?.forceRefresh) && user?.id && typeof client.auth?.getUser === 'function') {
+      try {
+        const userRes = await client.auth.getUser();
+        if (!userRes?.error && userRes?.data?.user) {
+          user = userRes.data.user;
+        }
+      } catch {
+        // Mantém o usuário da sessão local em caso de instabilidade de rede
+      }
+    }
 
     // Sem sessão de e-mail: verifica se este aparelho foi ativado via Código de Série Plus
     if (!user?.id) {
@@ -665,11 +872,11 @@ export async function obterLicencaAtual(client = supabase, options = {}) {
 
     const normalizedUserEmail = normalizeEmail(user.email);
 
-    // 2. Online e autenticado: busca o tier atualizado no Supabase
-    const { data, error } = await buscarLicencaUsuarioNoBanco(client, user.id);
+    // 2. Online e autenticado: busca o tier atualizado no Supabase (por user_id e por e-mail case-insensitive)
+    const { data, error } = await buscarLicencaUsuarioNoBanco(client, user.id, normalizedUserEmail);
 
-    if (error || !data) {
-      // Se houve falha de conexão/consulta mas temos cache do mesmo e-mail, preserva o plano
+    if (error) {
+      // Se houve falha real de rede/consulta mas temos cache do mesmo e-mail, preserva o plano
       if (cache && cache.email && cache.email === normalizedUserEmail) {
         return { ...cache, source: 'cache_fallback' };
       }
@@ -679,6 +886,7 @@ export async function obterLicencaAtual(client = supabase, options = {}) {
         status: 'active',
         email: normalizedUserEmail || null,
         upgraded_at: null,
+        expires_at: null,
         license_id: null,
         serial_code: null,
         active_devices: [],
@@ -689,14 +897,34 @@ export async function obterLicencaAtual(client = supabase, options = {}) {
       return { ...fallbackFree, source: 'supabase_default' };
     }
 
+    if (!data) {
+      // Consulta online bem-sucedida, mas sem registro na tabela `licenses` para este usuário/e-mail
+      const defaultFree = {
+        tier: 'free',
+        status: 'active',
+        email: normalizedUserEmail || null,
+        upgraded_at: null,
+        expires_at: null,
+        license_id: null,
+        serial_code: null,
+        active_devices: [],
+        max_devices: 1,
+        activated_via_serial: false,
+      };
+      salvarLicencaNoCache(defaultFree, storage);
+      return { ...defaultFree, source: 'supabase_default' };
+    }
+
     // 3. Atualiza o cache com a resposta oficial do banco
     const licencaAtualizada = normalizeLicenseRecord({
       ...data,
-      user_id: user.id,
+      user_id: data.user_id ?? user.id,
       tier: data.tier,
+      plan: data.plan,
       status: data.status,
       email: data.email ?? normalizedUserEmail,
       upgraded_at: data.upgraded_at ?? null,
+      expires_at: data.expires_at ?? null,
     });
 
     // Para usuários Plus autenticados, garante que o aparelho atual conte nas vagas (1/3..3/3)
@@ -714,7 +942,11 @@ export async function obterLicencaAtual(client = supabase, options = {}) {
       try {
         const table = client.from('licenses');
         if (typeof table?.update === 'function') {
-          await table.update({ active_devices: nextDevices }).eq('user_id', user.id);
+          if (licencaAtualizada.license_id) {
+            await table.update({ active_devices: nextDevices }).eq('id', licencaAtualizada.license_id);
+          } else {
+            await table.update({ active_devices: nextDevices }).eq('user_id', user.id);
+          }
         }
       } catch {
         // Mantém a contagem local sem quebrar o carregamento da licença
@@ -899,7 +1131,7 @@ export async function cadastrarComSenha(email, password, client = supabase, opti
   const session = data?.session ?? null;
 
   if (session) {
-    const licenca = await obterLicencaAtual(client, options);
+    const licenca = await obterLicencaAtual(client, { ...options, forceRefresh: true });
     const deviceStatus =
       typeof client.rpc === 'function'
         ? await registrarDispositivoAtual(client, options)
@@ -1119,7 +1351,7 @@ export async function entrarComSenha(email, password, client = supabase, options
     throw new Error(mapAuthErrorMessage(error));
   }
 
-  const licenca = await obterLicencaAtual(client, options);
+  const licenca = await obterLicencaAtual(client, { ...options, forceRefresh: true });
   const deviceStatus =
     typeof client.rpc === 'function'
       ? await registrarDispositivoAtual(client, options)

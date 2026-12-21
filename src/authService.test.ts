@@ -10,8 +10,10 @@ import {
   derivarCodigoSeriePlus,
   detectarNomeAmigavelDispositivo,
   entrarComSenha,
+  escapePostgrestIlike,
   excluirMinhaConta,
   formatarContadorDispositivos,
+  isLicenseExpired,
   lerLicencaDoCache,
   limparCacheLicenca,
   listarMeusDispositivos,
@@ -28,6 +30,7 @@ import {
   sair,
   salvarLicencaNoCache,
   sanitizeDeviceName,
+  selectBestLicenseRow,
   solicitarRedefinicaoSenha,
   validarFormatoCodigoSerie,
   validateAuthCredentials,
@@ -612,5 +615,144 @@ describe('RobVox authService (Email + Password, offline-first cache & Plus 3-dev
     assert.equal(loginLimitRes.deviceStatus.reason, 'device_limit_reached');
     assert.equal(loginLimitRes.deviceStatus.used_slots, 1);
     assert.equal(loginLimitRes.deviceStatus.max_slots, 1);
+  });
+
+  it('recognizes manual email-only Plus license (user_id NULL, mixed-case email, plan alias, duplicate free row) and replaces stale free cache', async () => {
+    assert.equal(escapePostgrestIlike('user_100%@example.com'), 'user\\_100\\%@example.com');
+    assert.equal(isLicenseExpired(null, 1_700_000_000_000), false);
+    assert.equal(isLicenseExpired('2099-01-01T00:00:00Z', 1_700_000_000_000), false);
+    assert.equal(isLicenseExpired('2020-01-01T00:00:00Z', 1_700_000_000_000), true);
+
+    // `plan: 'plus'` wins even when default `tier: 'free'` column exists
+    const planAlias = normalizeLicenseRecord({
+      tier: 'free',
+      plan: 'plus',
+      status: 'active',
+      email: 'Manual.User@Gmail.COM',
+    });
+    assert.equal(planAlias.tier, 'plus');
+    assert.equal(planAlias.status, 'active');
+    assert.equal(planAlias.email, 'manual.user@gmail.com');
+
+    // Expired license downgrades to free
+    const expired = normalizeLicenseRecord(
+      {
+        tier: 'plus',
+        status: 'active',
+        email: 'exp@robvox.app',
+        expires_at: '2025-01-01T00:00:00Z',
+      },
+      Date.parse('2026-12-21T00:00:00Z')
+    );
+    assert.equal(expired.tier, 'free');
+    assert.equal(expired.status, 'expired');
+
+    // selectBestLicenseRow picks manual email-only Plus row over trigger-created Free user_id row
+    const best = selectBestLicenseRow(
+      [
+        {
+          id: 'row-free',
+          user_id: 'uid-manual',
+          email: 'manual.user@gmail.com',
+          tier: 'free',
+          status: 'active',
+        },
+        {
+          id: 'row-plus-manual',
+          user_id: null,
+          email: '  MANUAL.USER@GMAIL.COM ',
+          plan: 'plus',
+          status: 'active',
+          expires_at: null,
+        },
+      ],
+      'uid-manual',
+      'manual.user@gmail.com'
+    );
+    assert.equal(best?.id, 'row-plus-manual');
+
+    // End-to-end table query mock supporting both `.eq()` and `.ilike()` with `.limit()`
+    const storage = createMemoryStorage();
+    salvarLicencaNoCache(
+      { tier: 'free', status: 'active', email: 'manual.user@gmail.com' },
+      storage
+    );
+
+    const tableRows = [
+      {
+        id: 'row-trigger-free',
+        user_id: 'uid-manual',
+        email: 'manual.user@gmail.com',
+        tier: 'free',
+        status: 'active',
+      },
+      {
+        id: 'row-manual-plus',
+        user_id: null,
+        email: 'Manual.User@Gmail.COM',
+        plan: 'plus',
+        status: 'active',
+        expires_at: null,
+        active_devices: [],
+      },
+    ];
+    const queryLog: Array<{ op: string; col: string; val: string }> = [];
+
+    const manualClient = {
+      auth: {
+        getSession: async () => ({
+          data: {
+            session: {
+              user: { id: 'uid-manual', email: 'manual.user@gmail.com' },
+            },
+          },
+          error: null,
+        }),
+      },
+      from: (_table: string) => ({
+        select: (_cols: string) => ({
+          eq: (col: string, val: string) => ({
+            limit: async () => {
+              queryLog.push({ op: 'eq', col, val });
+              const matches = tableRows.filter(
+                (r) => String((r as Record<string, unknown>)[col] ?? '') === val
+              );
+              return { data: matches, error: null };
+            },
+          }),
+          ilike: (col: string, val: string) => ({
+            limit: async () => {
+              queryLog.push({ op: 'ilike', col, val });
+              const cleanVal = val.replace(/\\([%_\\])/g, '$1').toLowerCase();
+              const matches = tableRows.filter(
+                (r) =>
+                  String((r as Record<string, unknown>)[col] ?? '')
+                    .trim()
+                    .toLowerCase() === cleanVal
+              );
+              return { data: matches, error: null };
+            },
+          }),
+        }),
+        update: (_payload: Record<string, unknown>) => ({
+          eq: async () => ({ data: null, error: null }),
+        }),
+      }),
+    } as unknown as SupabaseClient;
+
+    const refreshed = await obterLicencaAtual(manualClient, {
+      storage,
+      isOnline: true,
+      forceRefresh: true,
+    });
+    assert.equal(refreshed.tier, 'plus');
+    assert.equal(refreshed.status, 'active');
+    assert.equal(refreshed.source, 'supabase_online');
+    assert.equal(refreshed.license_id, 'row-manual-plus');
+    assert.equal(lerLicencaDoCache(storage)?.tier, 'plus');
+    assert.ok(queryLog.some((q) => q.op === 'eq' && q.col === 'user_id' && q.val === 'uid-manual'));
+    assert.ok(
+      queryLog.some((q) => q.op === 'ilike' && q.col === 'email' && q.val === 'manual.user@gmail.com')
+    );
   });
 });

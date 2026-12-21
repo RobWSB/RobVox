@@ -15,6 +15,7 @@ export interface LicenseSnapshot {
   status: LicenseStatus;
   email: string | null;
   upgraded_at?: string | null;
+  expires_at?: string | null;
   license_id?: string | null;
   serial_code?: string | null;
   active_devices?: string[];
@@ -73,6 +74,7 @@ export interface DeviceRegistrationStatus {
 export interface LicenseLookupOptions {
   storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
   isOnline?: boolean;
+  forceRefresh?: boolean;
   userAgent?: string;
   deviceName?: string;
 }
@@ -144,6 +146,17 @@ export declare function obterResumoDispositivosPlus(
   licenca: Partial<LicenseSnapshot> | null | undefined,
   currentDeviceId?: string | null
 ): PlusDevicesSummary;
+export declare function escapePostgrestIlike(value: string | null | undefined): string;
+export declare function isLicenseExpired(
+  expiresAt: string | number | null | undefined,
+  nowMs?: number
+): boolean;
+export declare function selectBestLicenseRow<T extends Record<string, unknown>>(
+  rows: T[] | null | undefined,
+  userId: string | null | undefined,
+  normalizedUserEmail: string | null | undefined,
+  nowMs?: number
+): T | null;
 export declare function normalizeLicenseRecord(
   row: {
     id?: string | null;
@@ -154,6 +167,7 @@ export declare function normalizeLicenseRecord(
     status?: string | null;
     email?: string | null;
     upgraded_at?: string | null;
+    expires_at?: string | null;
     serial_code?: string | null;
     license_key?: string | null;
     active_devices?: unknown;
@@ -161,7 +175,8 @@ export declare function normalizeLicenseRecord(
     phone_device_id?: string | null;
     tablet_device_id?: string | null;
     desktop_device_id?: string | null;
-  } | null | undefined
+  } | null | undefined,
+  nowMs?: number
 ): LicenseSnapshot;
 export declare function mapAuthErrorMessage(error: unknown): string;
 

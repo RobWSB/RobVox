@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -25,6 +26,7 @@ import {
   type DeviceRegistrationStatus,
   type LicenseDeviceRecord,
   type LicenseSnapshot,
+  type LicenseSource,
   type PlusDevicesSummary,
 } from '../authService.js';
 import { hasFeature, type FeatureKey, type LicenseTier } from '../config/features';
@@ -37,6 +39,7 @@ interface LicenseContextValue {
   userEmail: string | null;
   deviceId: string;
   licenseStatus: string;
+  licenseSource: LicenseSource;
   upgradedAt: string | null;
   plusSerialCode: string | null;
   plusDevicesSummary: PlusDevicesSummary;
@@ -59,6 +62,8 @@ interface LicenseContextValue {
   openDeleteAccountModal: () => void;
   requestUpgrade: (feature: FeatureKey) => void;
 }
+
+const AUTO_REVALIDATE_COOLDOWN_MS = 4000;
 
 const TIER_RANK: Record<LicenseTier, number> = {
   free: 0,
@@ -103,6 +108,8 @@ export function LicenseProvider({ children }: { children: ReactNode }) {
   const [loadingDevices, setLoadingDevices] = useState(false);
   const [upgradeFeature, setUpgradeFeature] = useState<FeatureKey | null>(null);
   const [deleteAccountModalOpen, setDeleteAccountModalOpen] = useState(false);
+  const syncInFlightRef = useRef(false);
+  const lastAutoSyncAtRef = useRef(0);
 
   const refreshMyDevices = useCallback(async (): Promise<LicenseDeviceRecord[]> => {
     setLoadingDevices(true);
@@ -133,73 +140,116 @@ export function LicenseProvider({ children }: { children: ReactNode }) {
     [refreshMyDevices]
   );
 
-  const syncCurrentLicense = useCallback(async (): Promise<LicenseSnapshot> => {
-    setLoading(true);
-    try {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      const user = session?.user ?? null;
-      setUserId(user?.id ?? null);
+  const syncCurrentLicense = useCallback(
+    async (opts?: { silent?: boolean; forceRefresh?: boolean }): Promise<LicenseSnapshot> => {
+      const silent = Boolean(opts?.silent);
+      const forceRefresh = opts?.forceRefresh !== false;
+      syncInFlightRef.current = true;
+      if (!silent) {
+        setLoading(true);
+      }
+      try {
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
+        const user = session?.user ?? null;
+        setUserId(user?.id ?? null);
 
-      const licenca = await obterLicencaAtual();
-      setSupabaseLicense(licenca);
-      setUserEmail(licenca.email ?? user?.email ?? null);
+        const licenca = await obterLicencaAtual(supabase, { forceRefresh });
+        lastAutoSyncAtRef.current = Date.now();
+        setSupabaseLicense(licenca);
+        setUserEmail(licenca.email ?? user?.email ?? null);
 
-      if (user?.id) {
-        void refreshMyDevices();
-      } else {
+        if (user?.id) {
+          void refreshMyDevices();
+        } else {
+          setLicenseDevices([]);
+          setDeviceStatus(null);
+        }
+
+        return licenca;
+      } catch {
+        const cached = lerLicencaDoCache();
+        if (cached) {
+          const offlineFallback: LicenseSnapshot = { ...cached, source: 'cache_fallback' };
+          setSupabaseLicense(offlineFallback);
+          setUserEmail(cached.email ?? null);
+          return offlineFallback;
+        }
+        const fallback: LicenseSnapshot = {
+          tier: 'free',
+          status: 'inactive',
+          email: null,
+          upgraded_at: null,
+          expires_at: null,
+          license_id: null,
+          serial_code: null,
+          active_devices: [],
+          max_devices: 1,
+          activated_via_serial: false,
+          source: 'default',
+        };
+        setUserId(null);
+        setUserEmail(null);
         setLicenseDevices([]);
         setDeviceStatus(null);
+        setSupabaseLicense(fallback);
+        return fallback;
+      } finally {
+        syncInFlightRef.current = false;
+        if (!silent) {
+          setLoading(false);
+        }
       }
+    },
+    [refreshMyDevices]
+  );
 
-      return licenca;
-    } catch {
-      const cached = lerLicencaDoCache();
-      if (cached) {
-        const offlineFallback: LicenseSnapshot = { ...cached, source: 'cache_fallback' };
-        setSupabaseLicense(offlineFallback);
-        setUserEmail(cached.email ?? null);
-        return offlineFallback;
-      }
-      const fallback: LicenseSnapshot = {
-        tier: 'free',
-        status: 'inactive',
-        email: null,
-        upgraded_at: null,
-        license_id: null,
-        serial_code: null,
-        active_devices: [],
-        max_devices: 1,
-        activated_via_serial: false,
-        source: 'default',
-      };
-      setUserId(null);
-      setUserEmail(null);
-      setLicenseDevices([]);
-      setDeviceStatus(null);
-      setSupabaseLicense(fallback);
-      return fallback;
-    } finally {
-      setLoading(false);
-    }
-  }, [refreshMyDevices]);
+  const refreshLicense = useCallback(
+    () => syncCurrentLicense({ silent: false, forceRefresh: true }),
+    [syncCurrentLicense]
+  );
 
-  // Verifica sessão ativa e aplica permissões do tier (`free`, `basic`, `plus`) ao abrir o app
-  // (inclusive offline via cache local) e revalida automaticamente ao voltar online
+  // Verifica sessão ativa e aplica permissões do tier (`free`, `basic`, `plus`) ao abrir o app,
+  // ao voltar online e ao retornar ao primeiro plano (PWA / Web / APK Android via Capacitor)
   useEffect(() => {
     let active = true;
 
-    void syncCurrentLicense();
+    void syncCurrentLicense({ silent: false, forceRefresh: true });
+
+    const triggerForegroundRevalidation = () => {
+      if (!active || syncInFlightRef.current) return;
+      if (Date.now() - lastAutoSyncAtRef.current < AUTO_REVALIDATE_COOLDOWN_MS) return;
+      void syncCurrentLicense({ silent: true, forceRefresh: true });
+    };
 
     const handleOnline = () => {
-      if (active) void syncCurrentLicense();
+      if (active) void syncCurrentLicense({ silent: true, forceRefresh: true });
     };
     const handleLicenseUpdated = () => {
-      if (active) void syncCurrentLicense();
+      if (active) void syncCurrentLicense({ silent: true, forceRefresh: true });
     };
+    const handleVisibilityChange = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        triggerForegroundRevalidation();
+      }
+    };
+    const handleWindowFocus = () => {
+      triggerForegroundRevalidation();
+    };
+    const handlePageShow = () => {
+      triggerForegroundRevalidation();
+    };
+    const handleAppResume = () => {
+      triggerForegroundRevalidation();
+    };
+
     window.addEventListener('online', handleOnline);
     window.addEventListener('robvox:license-updated', handleLicenseUpdated);
+    window.addEventListener('focus', handleWindowFocus);
+    window.addEventListener('pageshow', handlePageShow);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    document.addEventListener('resume', handleAppResume);
 
     const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!active) return;
@@ -221,6 +271,7 @@ export function LicenseProvider({ children }: { children: ReactNode }) {
           status: 'inactive',
           email: null,
           upgraded_at: null,
+          expires_at: null,
           license_id: null,
           serial_code: null,
           active_devices: [],
@@ -231,8 +282,9 @@ export function LicenseProvider({ children }: { children: ReactNode }) {
         setLoading(false);
         return;
       }
-      void obterLicencaAtual().then((licenca) => {
+      void obterLicencaAtual(supabase, { forceRefresh: true }).then((licenca) => {
         if (!active) return;
+        lastAutoSyncAtRef.current = Date.now();
         setSupabaseLicense(licenca);
         setUserEmail(licenca.email ?? session?.user?.email ?? null);
         setLoading(false);
@@ -244,6 +296,10 @@ export function LicenseProvider({ children }: { children: ReactNode }) {
       active = false;
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('robvox:license-updated', handleLicenseUpdated);
+      window.removeEventListener('focus', handleWindowFocus);
+      window.removeEventListener('pageshow', handlePageShow);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      document.removeEventListener('resume', handleAppResume);
       authListener?.subscription?.unsubscribe();
     };
   }, [refreshMyDevices, syncCurrentLicense]);
@@ -378,6 +434,7 @@ export function LicenseProvider({ children }: { children: ReactNode }) {
       userEmail,
       deviceId,
       licenseStatus: supabaseLicense.status,
+      licenseSource: supabaseLicense.source ?? 'default',
       upgradedAt: supabaseLicense.upgraded_at ?? null,
       plusSerialCode,
       plusDevicesSummary,
@@ -390,7 +447,7 @@ export function LicenseProvider({ children }: { children: ReactNode }) {
       canUse,
       isPlus: effectiveTier === 'plus',
       isBasicOrAbove: effectiveTier === 'basic' || effectiveTier === 'plus',
-      refreshLicense: syncCurrentLicense,
+      refreshLicense,
       refreshMyDevices,
       registerDeviceNow,
       removeUserDevice,
@@ -414,14 +471,15 @@ export function LicenseProvider({ children }: { children: ReactNode }) {
       openDeleteAccountModal,
       plusDevicesSummary,
       plusSerialCode,
+      refreshLicense,
       refreshMyDevices,
       registerDeviceNow,
       removeUserDevice,
       requestUpgrade,
       signOutAccount,
+      supabaseLicense.source,
       supabaseLicense.status,
       supabaseLicense.upgraded_at,
-      syncCurrentLicense,
       userEmail,
       userId,
     ]

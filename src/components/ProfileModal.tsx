@@ -5,7 +5,7 @@
  * Copyright (c) 2026 RWSB Ecossistema de Soluções Inteligentes. Todos os direitos reservados.
  */
 
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   CheckCircle2,
   Copy,
@@ -110,12 +110,26 @@ export function ProfileModal({
   const [copiedSerial, setCopiedSerial] = useState(false);
   const [copiedPlusCode, setCopiedPlusCode] = useState(false);
   const [refreshingSlots, setRefreshingSlots] = useState(false);
+  const [refreshingLicense, setRefreshingLicense] = useState(false);
+  const [licenseRefreshFeedback, setLicenseRefreshFeedback] = useState<{
+    type: 'success' | 'info' | 'error';
+    message: string;
+  } | null>(null);
   const [signingOut, setSigningOut] = useState(false);
   const [removingDeviceId, setRemovingDeviceId] = useState<string | null>(null);
   const [deviceActionFeedback, setDeviceActionFeedback] = useState<{
     type: 'success' | 'error';
     message: string;
   } | null>(null);
+
+  // Revalida silenciosamente o status da licença no Supabase sempre que o Perfil for aberto
+  useEffect(() => {
+    if (!open) {
+      setLicenseRefreshFeedback(null);
+      return;
+    }
+    void refreshLicense();
+  }, [open, refreshLicense]);
 
   // Plus 3-device serial activation input state (for secondary Tablet/PC/Phone)
   const [serialInput, setSerialInput] = useState('');
@@ -159,6 +173,56 @@ export function ProfileModal({
     if (await copyTextToClipboard(plusSerialCode)) {
       setCopiedPlusCode(true);
       window.setTimeout(() => setCopiedPlusCode(false), 2200);
+    }
+  };
+
+  const handleRefreshLicenseStatus = async () => {
+    if (refreshingLicense) return;
+    setRefreshingLicense(true);
+    setLicenseRefreshFeedback(null);
+    try {
+      const [latestLicense] = await Promise.all([
+        refreshLicense(),
+        refreshOnlineLicenseStatus(),
+        authUserId ? refreshMyDevices() : Promise.resolve([]),
+      ]);
+
+      if (
+        latestLicense.source === 'cache_offline' ||
+        latestLicense.source === 'cache_fallback'
+      ) {
+        setLicenseRefreshFeedback({
+          type: 'info',
+          message: 'Sem conexão com o servidor. Exibindo o último status salvo localmente.',
+        });
+      } else if (latestLicense.tier === 'plus') {
+        setLicenseRefreshFeedback({
+          type: 'success',
+          message: 'Licença atualizada: Plano Plus ativo nesta conta.',
+        });
+      } else if (latestLicense.tier === 'basic') {
+        setLicenseRefreshFeedback({
+          type: 'success',
+          message: 'Licença atualizada: Plano Básico ativo nesta conta.',
+        });
+      } else if (latestLicense.email || authEmail) {
+        setLicenseRefreshFeedback({
+          type: 'info',
+          message: `Status sincronizado: Plano Free ativo para ${latestLicense.email ?? authEmail}.`,
+        });
+      } else {
+        setLicenseRefreshFeedback({
+          type: 'info',
+          message: 'Entre com seu e-mail para consultar a licença vinculada à sua conta.',
+        });
+      }
+    } catch {
+      setLicenseRefreshFeedback({
+        type: 'error',
+        message: 'Não foi possível verificar o status da licença agora. Tente novamente.',
+      });
+    } finally {
+      setRefreshingLicense(false);
     }
   };
 
@@ -347,6 +411,45 @@ export function ProfileModal({
                   </>
                 )}
               </button>
+            </div>
+
+            {/* Manual License Revalidation Action */}
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={() => void handleRefreshLicenseStatus()}
+                disabled={refreshingLicense}
+                data-testid="profile-refresh-license-btn"
+                className="w-full min-h-[40px] px-3.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-semibold text-white inline-flex items-center justify-center gap-2 active:scale-[0.99] transition-transform disabled:opacity-60 cursor-pointer"
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 text-rv-brand-accent ${
+                    refreshingLicense ? 'animate-spin' : ''
+                  }`}
+                  aria-hidden="true"
+                />
+                <span>
+                  {refreshingLicense
+                    ? 'Verificando licença no servidor...'
+                    : 'Atualizar status da licença'}
+                </span>
+              </button>
+
+              {licenseRefreshFeedback && (
+                <p
+                  role="status"
+                  data-testid="profile-refresh-license-feedback"
+                  className={`px-3 py-2 rounded-xl text-[11px] font-medium leading-snug border ${
+                    licenseRefreshFeedback.type === 'success'
+                      ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-200'
+                      : licenseRefreshFeedback.type === 'error'
+                        ? 'bg-red-500/15 border-red-400/35 text-red-200'
+                        : 'bg-white/10 border-white/15 text-slate-200'
+                  }`}
+                >
+                  {licenseRefreshFeedback.message}
+                </p>
+              )}
             </div>
           </section>
 
