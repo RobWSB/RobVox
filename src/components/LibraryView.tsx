@@ -22,6 +22,7 @@ import {
   ChevronRight,
   FileText,
   FileUp,
+  FlaskConical,
   Folder,
   FolderInput,
   FolderPlus,
@@ -53,7 +54,8 @@ import { ThemeSwitcher } from './ThemeSwitcher';
 import { BottomSheet } from './BottomSheet';
 import { FreePlanUsageCard } from './FreePlanUsageCard';
 import { FullEditionInviteCard } from './FullEditionInviteCard';
-import { PWAInstallButton, OfflineIndicator } from './PWAInstallButton';
+import { OfflineIndicator } from './PWAInstallButton';
+import { InstallAppButton } from './InstallAppButton';
 import { CapturesTabPanel } from './CapturesTabPanel';
 import {
   DeleteFolderConfirmModal,
@@ -113,6 +115,7 @@ interface LibraryViewProps {
   onOpenTutorial: () => void;
   onOpenSettings: () => void;
   onOpenCameraReader: () => void;
+  onOpenScientificSearch: () => void;
   onUpgradeToFullEdition: () => void;
   onDismissFullEditionInvite: () => void;
   onNotify?: (type: 'success' | 'info' | 'error', message: string) => void;
@@ -159,6 +162,7 @@ export function LibraryView({
   onOpenTutorial,
   onOpenSettings,
   onOpenCameraReader,
+  onOpenScientificSearch,
   onUpgradeToFullEdition,
   onDismissFullEditionInvite,
   onNotify,
@@ -715,6 +719,8 @@ export function LibraryView({
             className="flex items-center gap-1 -mr-1.5"
             data-testid="mobile-header-actions"
           >
+            <InstallAppButton compact />
+
             <button
               type="button"
               onClick={() => setMobileThemeSheetOpen(true)}
@@ -882,7 +888,18 @@ export function LibraryView({
               </div>
             )}
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={onOpenScientificSearch}
+                aria-label="Pesquisa Científica"
+                title="Pesquisa Científica (PubMed, Cochrane, OpenAlex, Europe PMC, SciELO)"
+                data-testid="shelf-scientific-search-btn"
+                className="inline-flex items-center gap-1.5 min-h-[42px] px-3.5 rounded-2xl bg-rv-surface border border-rv-border text-xs font-semibold text-rv-text hover:border-rv-accent/55 hover:bg-rv-hover active:scale-95 transition-transform cursor-pointer shrink-0"
+              >
+                <FlaskConical className="w-4 h-4 text-rv-accent shrink-0" aria-hidden="true" />
+                <span>Pesquisa Científica</span>
+              </button>
               <button
                 type="button"
                 onClick={onOpenCameraReader}
@@ -897,7 +914,9 @@ export function LibraryView({
                   <Lock className="w-3 h-3 text-rv-accent shrink-0" aria-hidden="true" />
                 )}
               </button>
-              <PWAInstallButton variant="header" />
+              <div className="hidden md:block">
+                <InstallAppButton />
+              </div>
               <button
                 type="button"
                 onClick={onOpenTutorial}

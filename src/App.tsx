@@ -26,6 +26,7 @@ import { InteractiveTutorialModal } from './components/InteractiveTutorialModal'
 import { ModuleUpgradeModal } from './components/ModuleUpgradeModal';
 import { PermissionsConsentModal } from './components/PermissionsConsentModal';
 import { ProfileModal } from './components/ProfileModal';
+import { ScientificSearchModal } from './components/ScientificSearchModal';
 import { SplashScreen } from './components/SplashScreen';
 import { ToastHost, type ToastMessage } from './components/ToastHost';
 import {
@@ -249,6 +250,7 @@ function RobVoxShell({
     autoPlay?: boolean;
   } | null>(null);
   const [cameraReaderOpen, setCameraReaderOpen] = useState(false);
+  const [scientificSearchOpen, setScientificSearchOpen] = useState(false);
   const [cameraConsentAcknowledged, setCameraConsentAcknowledged] = useState(false);
   const [pendingModuleGate, setPendingModuleGate] = useState<{
     moduleId: FullEditionModuleId;
@@ -689,6 +691,7 @@ function RobVoxShell({
               onOpenTutorial={onOpenTutorial}
               onOpenSettings={onOpenSettings}
               onOpenCameraReader={handleRequestOpenCamera}
+              onOpenScientificSearch={() => setScientificSearchOpen(true)}
               onUpgradeToFullEdition={handleRequestFullEditionUpgrade}
               onDismissFullEditionInvite={handleDismissFullEditionInvite}
               onNotify={onShowToast}
@@ -778,8 +781,24 @@ function RobVoxShell({
         </Suspense>
       )}
 
+      <ScientificSearchModal
+        open={scientificSearchOpen}
+        books={books}
+        onClose={() => setScientificSearchOpen(false)}
+        onVaultBookAdded={(book) => {
+          onReplaceBooks([book, ...books]);
+          void onRefreshStorage();
+        }}
+        onOpenVaultBook={(book, opts) => void onOpenBook(book, opts)}
+        onShowToast={onShowToast}
+      />
+
       {/* User-authorized single-deploy PWA version update toast (never forces reload automatically) */}
-      <AppUpdateToast suppressed={splashVisible || consentModalMode !== null || settingsOpen} />
+      <AppUpdateToast
+        suppressed={
+          splashVisible || consentModalMode !== null || settingsOpen || scientificSearchOpen
+        }
+      />
 
       <ToastHost
         toast={toast}

@@ -1,15 +1,19 @@
 /**
- * RobVox — GitHub Releases APK Updater (`src/services/githubReleaseUpdater.ts`)
+ * RobVox — GitHub Releases Auto-Updater (`src/services/githubReleaseUpdater.ts`)
  *
- * Consults the GitHub Releases API (`releases/latest`) to detect newer Android APK
- * builds packaged via Capacitor, compare semantic versions safely, validate the
- * HTTPS download origin, and return release metadata for the update banner & Settings UI.
+ * Consulta a API oficial de Releases do GitHub (`releases/latest`), compara
+ * versões semânticas (ignorando o prefixo "v"), localiza o asset `.apk` e
+ * valida a URL HTTPS oficial antes de disponibilizar o download no app.
+ *
+ * Configuração opcional via `.env` / Vercel:
+ *   VITE_GITHUB_UPDATE_REPO="SEU_USUARIO_GITHUB/SEU_REPOSITORIO"
  */
 
 import { CENTRAL_APP_VERSION } from '../utils/appVersion';
 
-export const DEFAULT_GITHUB_UPDATE_OWNER = 'RobWSB';
-export const DEFAULT_GITHUB_UPDATE_REPO = 'RobVox';
+export const DEFAULT_GITHUB_UPDATE_OWNER = 'SEU_USUARIO_GITHUB';
+export const DEFAULT_GITHUB_UPDATE_REPO = 'SEU_REPOSITORIO';
+export const FALLBACK_APP_VERSION = 'v6.0.0';
 
 const SAFE_SLUG_PATTERN = /^[A-Za-z0-9_.-]{1,100}$/;
 const ALLOWED_GITHUB_DOWNLOAD_HOSTS = new Set([
@@ -60,10 +64,6 @@ export interface GitHubUpdateFetchOptions {
   timeoutMs?: number;
 }
 
-/**
- * Parses a GitHub repository target from `"owner/repo"`, a `https://github.com/owner/repo`
- * URL, or separate owner/repo env values, falling back to `RobWSB/RobVox`.
- */
 export function resolveGitHubUpdateRepoConfig(override?: {
   repoSlug?: string | null;
   owner?: string | null;
@@ -104,20 +104,15 @@ export function resolveGitHubUpdateRepoConfig(override?: {
   };
 }
 
-/**
- * Parses a version string like `v6.0`, `6.1.2`, or `v6.2.0-rc.1` into numeric segments.
- */
 function parseVersionSegments(version: string): { nums: number[]; isPrerelease: boolean } {
   const cleaned = String(version || '')
     .trim()
     .replace(/^v/i, '');
   const [corePart, prePart] = cleaned.split('-', 2);
-  const nums = corePart
-    .split('.')
-    .map((segment) => {
-      const match = segment.match(/^\d+/);
-      return match ? Number.parseInt(match[0], 10) : 0;
-    });
+  const nums = corePart.split('.').map((segment) => {
+    const match = segment.match(/^\d+/);
+    return match ? Number.parseInt(match[0], 10) : 0;
+  });
   while (nums.length < 3) {
     nums.push(0);
   }
@@ -125,11 +120,8 @@ function parseVersionSegments(version: string): { nums: number[]; isPrerelease: 
 }
 
 /**
- * Compares `currentVersion` against `latestVersion`.
- * Returns:
- * - `-1` if `latestVersion` is newer than `currentVersion` (update available)
- * - `0`  if equal
- * - `1`  if `currentVersion` is newer than `latestVersion`
+ * Compara versões semânticas ignorando o prefixo "v" (ex.: `v6.0.0` vs `6.1.0`).
+ * Retorna `-1` se `latestVersion` for mais nova, `0` se forem iguais e `1` se a atual for maior.
  */
 export function compareSemverVersions(currentVersion: string, latestVersion: string): -1 | 0 | 1 {
   const a = parseVersionSegments(currentVersion);
@@ -143,15 +135,11 @@ export function compareSemverVersions(currentVersion: string, latestVersion: str
     if (left > right) return 1;
   }
 
-  // Stable release is newer than a prerelease of the same core version
   if (a.isPrerelease && !b.isPrerelease) return -1;
   if (!a.isPrerelease && b.isPrerelease) return 1;
   return 0;
 }
 
-/**
- * Strictly validates that an APK download or release URL uses HTTPS on an official GitHub domain.
- */
 export function isSafeGitHubDownloadUrl(rawUrl: string | null | undefined): boolean {
   if (!rawUrl || typeof rawUrl !== 'string') return false;
   try {
@@ -163,10 +151,6 @@ export function isSafeGitHubDownloadUrl(rawUrl: string | null | undefined): bool
   }
 }
 
-/**
- * Selects the best `.apk` asset from a GitHub Release asset list, preferring
- * production/release/universal APKs over debug APKs if multiple exist.
- */
 export function selectBestApkAsset(
   assets: GitHubReleaseAsset[] | undefined
 ): GitHubReleaseAsset | null {
@@ -182,17 +166,15 @@ export function selectBestApkAsset(
   if (apkAssets.length === 0) return null;
 
   const preferred =
-    apkAssets.find((a) => /release|universal|signed/i.test(a.name || '') && !/debug/i.test(a.name || '')) ||
+    apkAssets.find(
+      (a) => /release|universal|signed/i.test(a.name || '') && !/debug/i.test(a.name || '')
+    ) ||
     apkAssets.find((a) => !/debug/i.test(a.name || '')) ||
     apkAssets[0];
 
   return preferred ?? null;
 }
 
-/**
- * Fetches the latest GitHub Release for `owner/repo`, extracts the `.apk` asset,
- * compares it with `currentVersion`, and returns structured update metadata.
- */
 export async function updateRobVoxFromGitHub(
   owner: string,
   repo: string,
@@ -269,9 +251,6 @@ export async function updateRobVoxFromGitHub(
   }
 }
 
-/**
- * Convenience wrapper using the configured RobVox GitHub repository and central app version.
- */
 export async function checkRobVoxGitHubApkUpdate(
   options?: GitHubUpdateFetchOptions & {
     owner?: string;
@@ -286,7 +265,7 @@ export async function checkRobVoxGitHubApkUpdate(
   return updateRobVoxFromGitHub(
     target.owner,
     target.repo,
-    options?.currentVersion ?? CENTRAL_APP_VERSION,
+    options?.currentVersion ?? CENTRAL_APP_VERSION ?? FALLBACK_APP_VERSION,
     options
   );
 }
