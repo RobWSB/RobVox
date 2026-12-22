@@ -223,6 +223,7 @@ export async function registerRobVoxServiceWorker(): Promise<ServiceWorkerRegist
         updateViaCache: 'none',
       });
       attachUpdateListeners(registration);
+      void registration.update().catch(() => undefined);
       return registration;
     } catch {
       return null;

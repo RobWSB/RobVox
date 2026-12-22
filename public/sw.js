@@ -2,7 +2,7 @@
  * Autor, Programador e Proprietário: Robert Wagner Santos Barbosa • Dezembro de 2026
  */
 
-const STATIC_CACHE = 'robvox-static-v15';
+const STATIC_CACHE = 'robvox-static-v16';
 const FONT_CACHE = 'robvox-fonts-v1';
 const SHARE_CACHE = 'robvox-share-target-v1';
 const VOICE_MODELS_CACHE = 'robvox-voice-models-v1';
@@ -32,15 +32,34 @@ function isPreservedOfflineModelCache(cacheKey) {
 
 /**
  * Mandatory Network-Only Bypass:
- * Never intercept external voice model hosts, CDN-LFS, jsDelivr, .onnx/.wasm/.bin files,
- * online translation APIs, or non-GET/support POST requests.
+ * Never intercept or cache Supabase API calls (/rest/v1/*, /auth/v1/*, *.supabase.co),
+ * authenticated requests, external voice model hosts, CDN-LFS, jsDelivr, .onnx/.wasm/.bin files,
+ * online translation APIs, or non-GET requests.
  */
 function shouldBypassNetworkOnly(request, url) {
   const host = url.hostname.toLowerCase();
   const path = url.pathname.toLowerCase();
 
-  // Bypass all non-GET requests (e.g. future POST support reports)
+  // Bypass all non-GET requests (POST/PUT/PATCH/DELETE)
   if (request.method !== 'GET') return true;
+
+  // Bypass ALL Supabase API traffic (REST, Auth, Storage, Realtime, Edge Functions)
+  if (
+    host.endsWith('.supabase.co') ||
+    host.endsWith('.supabase.in') ||
+    path.startsWith('/rest/v1/') ||
+    path.startsWith('/auth/v1/') ||
+    path.startsWith('/storage/v1/') ||
+    path.startsWith('/realtime/v1/') ||
+    path.startsWith('/functions/v1/')
+  ) {
+    return true;
+  }
+
+  // Bypass any request carrying auth or API key headers
+  if (request.headers.has('authorization') || request.headers.has('apikey')) {
+    return true;
+  }
 
   // Bypass voice model & runtime hosts completely (downloads stream directly to Cache Storage / OPFS)
   if (
@@ -78,11 +97,16 @@ function shouldBypassNetworkOnly(request, url) {
 }
 
 self.addEventListener('install', (event) => {
-  // NEVER call self.skipWaiting() automatically — updates wait until user explicitly authorizes.
+  // Ativa imediatamente o novo SW (v16) para substituir bundles antigos em cache com URL antiga do Supabase
+  self.skipWaiting();
   event.waitUntil(
-    caches
-      .open(STATIC_CACHE)
-      .then((cache) => cache.addAll(APP_SHELL_URLS).catch(() => undefined))
+    caches.open(STATIC_CACHE).then((cache) =>
+      Promise.all(
+        APP_SHELL_URLS.map((assetUrl) =>
+          cache.add(new Request(assetUrl, { cache: 'reload' })).catch(() => undefined)
+        )
+      )
+    )
   );
 });
 
@@ -163,7 +187,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 2. Mandatory Network-Only Bypass for models, CDN-LFS, jsDelivr, .onnx/.wasm, translation & POSTs
+  // 2. Mandatory Network-Only Bypass for Supabase API, models, CDN-LFS, jsDelivr, .onnx/.wasm, translation & POSTs
   if (shouldBypassNetworkOnly(event.request, url)) {
     return;
   }
@@ -199,15 +223,27 @@ self.addEventListener('fetch', (event) => {
   // 5. Only handle same-origin app assets
   if (url.origin !== self.location.origin) return;
 
-  // 6. NetworkFirst for navigations & same-origin assets with offline cache fallback (never cache PDFs)
+  // 6. NetworkFirst for navigations & same-origin assets with offline cache fallback (never cache PDFs or no-store)
+  const isHtmlNavigation =
+    event.request.mode === 'navigate' ||
+    url.pathname === '/' ||
+    url.pathname.endsWith('.html');
+
+  const networkRequest = isHtmlNavigation
+    ? new Request(event.request, { cache: 'no-store' })
+    : event.request;
+
   event.respondWith(
-    fetch(event.request)
+    fetch(networkRequest)
       .then((response) => {
-        const contentType = response.headers.get('Content-Type') || '';
+        const contentType = (response.headers.get('Content-Type') || '').toLowerCase();
+        const cacheControl = (response.headers.get('Cache-Control') || '').toLowerCase();
         const isPdfPayload =
           url.pathname.toLowerCase().endsWith('.pdf') ||
-          contentType.toLowerCase().includes('application/pdf');
-        if (response.ok && response.type === 'basic' && !isPdfPayload) {
+          contentType.includes('application/pdf');
+        const forbidsCaching = cacheControl.includes('no-store');
+
+        if (response.ok && response.type === 'basic' && !isPdfPayload && (!forbidsCaching || isHtmlNavigation)) {
           const copy = response.clone();
           caches.open(STATIC_CACHE).then((cache) => cache.put(event.request, copy));
         }
