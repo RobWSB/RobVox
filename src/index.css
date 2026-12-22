@@ -333,17 +333,57 @@ header {
   color: transparent;
 }
 
-/* Safe area utilities (all 4 edges for notches, front camera cutouts, and curved displays) */
+/* Safe area utilities (all 4 edges for notches, camera cutouts, gesture bars & Android tablet taskbars) */
 .pt-safe {
   padding-top: env(safe-area-inset-top);
 }
 
 .pb-safe {
-  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+  padding-bottom: max(16px, env(safe-area-inset-bottom));
 }
 
 .pb-safe-bar {
-  padding-bottom: env(safe-area-inset-bottom);
+  padding-bottom: max(16px, env(safe-area-inset-bottom));
+}
+
+/* Reader audio control bar: protects controls from Android phone gesture bar & tablet taskbar/dock */
+.rv-audio-bar-safe {
+  padding-bottom: max(16px, env(safe-area-inset-bottom));
+}
+
+/* Touch tablets (portrait & landscape): extra bottom clearance above Android tablet taskbar/dock */
+@media (pointer: coarse) and (min-width: 600px) {
+  .rv-audio-bar-safe {
+    padding-bottom: max(22px, calc(env(safe-area-inset-bottom) + 8px));
+  }
+}
+
+/* Desktop / Notebook (fine pointer): crisp bar height without excessive safe-area whitespace */
+@media (hover: hover) and (pointer: fine) and (min-width: 1024px) {
+  .pb-safe-bar {
+    padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+  }
+  .rv-audio-bar-safe {
+    padding-bottom: 0.625rem;
+  }
+}
+
+/* Library & Shelf scroll end clearance so final items are never hidden behind bottom controls or taskbar */
+.rv-library-scroll-safe {
+  padding-bottom: calc(6.5rem + max(16px, env(safe-area-inset-bottom)));
+}
+
+.rv-library-scroll-safe-mini {
+  padding-bottom: calc(9.5rem + max(16px, env(safe-area-inset-bottom)));
+}
+
+@media (hover: hover) and (pointer: fine) and (min-width: 1024px) {
+  .rv-library-scroll-safe {
+    padding-bottom: 3rem;
+  }
+  .rv-library-scroll-safe-mini {
+    padding-bottom: 6.5rem;
+  }
 }
 
 .pl-safe {

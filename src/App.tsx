@@ -20,6 +20,13 @@ import {
 import { SettingsModal, type SelectiveCacheCounts } from './components/SettingsModal';
 import { AppShellNav, type AppNavTab } from './components/AppShellNav';
 import { AppUpdateToast } from './components/AppUpdateToast';
+import { UpdateModal } from './components/UpdateModal';
+import {
+  checkForUnifiedAppUpdate,
+  detectUpdatePlatform,
+  subscribeOpenUpdateModal,
+  type UnifiedUpdateInfo,
+} from './services/updateService';
 import { FloatingMiniPlayer } from './components/FloatingMiniPlayer';
 import { InstallBanner } from './components/InstallBanner';
 import { InteractiveTutorialModal } from './components/InteractiveTutorialModal';
@@ -256,6 +263,33 @@ function RobVoxShell({
     moduleId: FullEditionModuleId;
     onAuthorized?: () => void;
   } | null>(null);
+  const [activeUpdateModal, setActiveUpdateModal] = useState<UnifiedUpdateInfo | null>(null);
+
+  useEffect(() => {
+    return subscribeOpenUpdateModal((info) => {
+      setActiveUpdateModal(info);
+    });
+  }, []);
+
+  // Silent, throttled automatic update check on Android APK startup (offline-first)
+  useEffect(() => {
+    if (splashVisible || consentModalMode !== null) return;
+    if (detectUpdatePlatform() !== 'android-apk') return;
+
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void checkForUnifiedAppUpdate({ force: false }).then((result) => {
+        if (!cancelled && result.status === 'update-available' && result.update) {
+          setActiveUpdateModal(result.update);
+        }
+      });
+    }, 2500);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [splashVisible, consentModalMode]);
 
   const refreshDownloadedPublicBooks = useCallback(async () => {
     const list = await getAllDownloadedPublicBooks();
@@ -805,8 +839,19 @@ function RobVoxShell({
       {/* User-authorized single-deploy PWA version update toast (never forces reload automatically) */}
       <AppUpdateToast
         suppressed={
-          splashVisible || consentModalMode !== null || settingsOpen || scientificSearchOpen
+          splashVisible ||
+          consentModalMode !== null ||
+          settingsOpen ||
+          scientificSearchOpen ||
+          activeUpdateModal !== null
         }
+      />
+
+      {/* Unified Multi-Platform Update Modal (Android APK / OTA / PWA manual & auto checks) */}
+      <UpdateModal
+        open={activeUpdateModal !== null}
+        update={activeUpdateModal}
+        onClose={() => setActiveUpdateModal(null)}
       />
 
       <ToastHost

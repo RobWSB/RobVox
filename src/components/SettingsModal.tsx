@@ -52,15 +52,19 @@ import { useTTS } from '../contexts/TTSContext';
 import { useTranslation } from '../contexts/TranslationContext';
 import {
   applyPendingAppUpdate,
-  checkForAppUpdate,
   getAppUpdateSnapshot,
   subscribeAppUpdate,
 } from '../services/pwa';
 import {
-  checkRobVoxGitHubApkUpdate,
-  type GitHubApkUpdateResult,
-} from '../services/githubReleaseUpdater';
-import { isCapacitorNativeEnvironment } from '../utils/apiConfig';
+  checkForUnifiedAppUpdate,
+  requestOpenUpdateModal,
+  type UnifiedUpdateInfo,
+} from '../services/updateService';
+import {
+  canOpenNativeBatterySettings,
+  isNativeIgnoringBatteryOptimizations,
+  openNativeBatteryOptimizationSettings,
+} from '../services/wakeLock';
 import { OFFLINE_TRANSLATION_CATALOG } from '../services/translationPackManager';
 import { APP_AUTHORSHIP } from '../utils/appAuthorship';
 import { recordSecretTapTimestamp } from '../services/ownerAuth';
@@ -193,8 +197,11 @@ export function SettingsModal({
     getAppUpdateSnapshot()
   );
   const [updateCheckStatus, setUpdateCheckStatus] = useState<AppUpdateCheckStatus>('idle');
-  const [githubApkUpdate, setGithubApkUpdate] = useState<GitHubApkUpdateResult | null>(null);
-  const [githubUpdateError, setGithubUpdateError] = useState<string | null>(null);
+  const [unifiedUpdateFound, setUnifiedUpdateFound] = useState<UnifiedUpdateInfo | null>(null);
+  const [unifiedUpdateMessage, setUnifiedUpdateMessage] = useState<string | null>(null);
+  const [batteryOptFeedback, setBatteryOptFeedback] = useState<string | null>(null);
+  const showNativeBatteryButton = canOpenNativeBatterySettings();
+  const batteryAlreadyUnrestricted = isNativeIgnoringBatteryOptimizations() === true;
 
   const backupInputRef = useRef<HTMLInputElement | null>(null);
   const secretTapTimestampsRef = useRef<number[]>([]);
@@ -297,32 +304,38 @@ export function SettingsModal({
 
   const handleCheckUpdates = async () => {
     setUpdateCheckStatus('checking');
-    setGithubUpdateError(null);
+    setUnifiedUpdateMessage(null);
 
-    if (isCapacitorNativeEnvironment()) {
-      try {
-        const release = await checkRobVoxGitHubApkUpdate({ currentVersion: APP_VERSION });
-        if (release.hasUpdate) {
-          setGithubApkUpdate(release);
-          setUpdateCheckStatus('update-available');
-        } else {
-          setGithubApkUpdate(null);
-          setUpdateCheckStatus('up-to-date');
-        }
-      } catch (err) {
-        setGithubApkUpdate(null);
-        setGithubUpdateError(
-          err instanceof Error && err.message
-            ? err.message
-            : 'Não foi possível verificar atualizações no GitHub agora.'
-        );
-        setUpdateCheckStatus('unavailable');
-      }
+    const result = await checkForUnifiedAppUpdate({
+      force: true,
+      currentVersion: APP_VERSION,
+    });
+
+    if (result.status === 'update-available' && result.update) {
+      setUnifiedUpdateFound(result.update);
+      setUpdateCheckStatus('update-available');
+      requestOpenUpdateModal(result.update);
       return;
     }
 
-    const result = await checkForAppUpdate();
-    setUpdateCheckStatus(result);
+    setUnifiedUpdateFound(null);
+    if (result.status === 'offline' || result.status === 'error') {
+      setUnifiedUpdateMessage(result.message ?? null);
+      setUpdateCheckStatus('unavailable');
+      return;
+    }
+
+    setUnifiedUpdateMessage(result.message ?? 'Você já está na versão mais recente.');
+    setUpdateCheckStatus('up-to-date');
+  };
+
+  const handleOpenBatterySettings = () => {
+    const opened = openNativeBatteryOptimizationSettings();
+    setBatteryOptFeedback(
+      opened
+        ? 'Ajuste "Sem restrições" para manter a narração contínua com a tela bloqueada.'
+        : 'Abra Configurações do Android > Aplicativos > RobVox > Bateria > Sem restrições.'
+    );
   };
 
   const handleThemeChange = (theme: ThemeProfile) => {
@@ -567,18 +580,51 @@ export function SettingsModal({
               </div>
             </div>
 
-            {/* Android Background Audio / Battery Optimization Guidance */}
+            {/* Android Background Audio / Battery Optimization Guidance & Shortcut */}
             <div
               data-testid="settings-android-battery-tip"
-              className="p-4 rounded-2xl bg-rv-surface border border-rv-border flex items-start gap-3"
+              className="p-4 rounded-2xl bg-rv-surface border border-rv-border space-y-3"
             >
-              <div className="w-9 h-9 rounded-xl bg-rv-accent-soft text-rv-accent flex items-center justify-center shrink-0 mt-0.5">
-                <BatteryCharging className="w-4 h-4" aria-hidden="true" />
+              <div className="flex items-start gap-3">
+                <div className="w-9 h-9 rounded-xl bg-rv-accent-soft text-rv-accent flex items-center justify-center shrink-0 mt-0.5">
+                  <BatteryCharging className="w-4 h-4" aria-hidden="true" />
+                </div>
+                <div className="min-w-0 space-y-1 flex-1">
+                  <p className="text-xs font-semibold text-rv-text">{t('batteryTipTitle')}</p>
+                  <p className="text-xs text-rv-muted leading-relaxed">{t('batteryTipDesc')}</p>
+                  {batteryAlreadyUnrestricted && (
+                    <p className="text-[11px] font-semibold text-emerald-400">
+                      Otimização de bateria já desativada para o RobVox neste aparelho.
+                    </p>
+                  )}
+                </div>
               </div>
-              <div className="min-w-0 space-y-1">
-                <p className="text-xs font-semibold text-rv-text">{t('batteryTipTitle')}</p>
-                <p className="text-xs text-rv-muted leading-relaxed">{t('batteryTipDesc')}</p>
-              </div>
+
+              {showNativeBatteryButton && !batteryAlreadyUnrestricted && (
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-rv-border/70">
+                  <span className="text-[11px] text-rv-muted">
+                    Atalho direto para manter o áudio contínuo com a tela bloqueada:
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleOpenBatterySettings}
+                    data-testid="settings-open-battery-opt-btn"
+                    className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 rounded-xl border border-rv-border bg-rv-elevated hover:bg-rv-hover text-xs font-semibold text-rv-text active:scale-95 transition-transform cursor-pointer whitespace-nowrap"
+                  >
+                    <BatteryCharging className="w-3.5 h-3.5 text-rv-accent shrink-0" aria-hidden="true" />
+                    <span>Desativar otimização de bateria</span>
+                  </button>
+                </div>
+              )}
+
+              {batteryOptFeedback && (
+                <p
+                  role="status"
+                  className="text-[11px] text-rv-muted bg-rv-elevated border border-rv-border rounded-xl px-3 py-2"
+                >
+                  {batteryOptFeedback}
+                </p>
+              )}
             </div>
           </section>
 
@@ -716,10 +762,12 @@ export function SettingsModal({
                     data-testid="settings-update-status-text"
                     className="text-xs text-rv-muted leading-snug"
                   >
-                    {githubApkUpdate?.hasUpdate
-                      ? `Nova versão ${githubApkUpdate.latestVersion} disponível para Android.`
-                      : githubUpdateError
-                        ? githubUpdateError
+                    {unifiedUpdateFound
+                      ? unifiedUpdateFound.platform === 'android-apk'
+                        ? `Nova versão ${unifiedUpdateFound.latestVersion} disponível para Android.`
+                        : t('editionUpdateReadyMsg')
+                      : unifiedUpdateMessage
+                        ? unifiedUpdateMessage
                         : updateBannerState.updateAvailable || updateCheckStatus === 'update-available'
                           ? t('editionUpdateReadyMsg')
                           : updateCheckStatus === 'up-to-date'
@@ -728,29 +776,31 @@ export function SettingsModal({
                               ? t('editionUpdateOfflineMsg')
                               : t('updateBannerSubtitle')}
                   </p>
-                  {githubApkUpdate?.hasUpdate && githubApkUpdate.releaseNotes && (
+                  {unifiedUpdateFound?.releaseNotes && (
                     <p
                       data-testid="settings-github-release-notes"
                       className="text-[11px] text-rv-muted/90 leading-relaxed line-clamp-3 whitespace-pre-line"
                     >
-                      {githubApkUpdate.releaseNotes}
+                      {unifiedUpdateFound.releaseNotes}
                     </p>
                   )}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  {githubApkUpdate?.hasUpdate ? (
-                    <a
-                      href={githubApkUpdate.downloadUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      download={githubApkUpdate.assetName}
+                  {unifiedUpdateFound ? (
+                    <button
+                      type="button"
+                      onClick={() => requestOpenUpdateModal(unifiedUpdateFound)}
                       data-testid="settings-download-apk-btn"
                       className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-xl rv-brand-cta text-xs font-semibold active:scale-95 transition-transform cursor-pointer whitespace-nowrap"
                     >
                       <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                      <span>Baixar APK ({githubApkUpdate.latestVersion})</span>
-                    </a>
+                      <span>
+                        {unifiedUpdateFound.platform === 'android-apk'
+                          ? `Atualizar (${unifiedUpdateFound.latestVersion})`
+                          : t('updateApplyNowBtn')}
+                      </span>
+                    </button>
                   ) : (
                     (updateBannerState.updateAvailable ||
                       updateCheckStatus === 'update-available') && (

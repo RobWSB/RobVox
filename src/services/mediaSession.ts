@@ -8,10 +8,13 @@
  * (Android/iOS/Bluetooth lock-screen controls never fall back to broken SVG artwork).
  */
 
+import { stopNativeMediaSession, syncNativeMediaSession } from './wakeLock';
+
 interface MediaSessionMetadataInput {
   title: string;
   currentPage: number;
   totalPages: number;
+  chapter?: string | null;
   coverDataUrl?: string | null;
 }
 
@@ -24,6 +27,10 @@ interface MediaSessionActionHandlers {
 }
 
 let cachedDefaultArtworkPng: string | null = null;
+let lastKnownTitle = 'RobVox';
+let lastKnownSubtitle = 'RobVox';
+let lastKnownState: 'none' | 'paused' | 'playing' = 'none';
+let activeNativeMediaListener: ((event: Event) => void) | null = null;
 
 /**
  * Generates a real 512x512 PNG data URL with RobVox's official R-wave emblem
@@ -96,6 +103,19 @@ export function isMediaSessionSupported(): boolean {
 }
 
 export function updateMediaSessionMetadata(input: MediaSessionMetadataInput): void {
+  const safeTitle = input.title?.trim() || 'RobVox';
+  const pageLabel = `Página ${input.currentPage} de ${input.totalPages}`;
+  const subtitle = input.chapter?.trim()
+    ? `${input.chapter.trim()} • ${pageLabel}`
+    : `RobVox • ${pageLabel}`;
+
+  lastKnownTitle = safeTitle;
+  lastKnownSubtitle = subtitle;
+
+  if (lastKnownState !== 'none') {
+    syncNativeMediaSession(lastKnownTitle, lastKnownSubtitle, lastKnownState === 'playing');
+  }
+
   if (!isMediaSessionSupported() || typeof MediaMetadata === 'undefined') return;
 
   try {
@@ -112,8 +132,8 @@ export function updateMediaSessionMetadata(input: MediaSessionMetadataInput): vo
     }
 
     navigator.mediaSession.metadata = new MediaMetadata({
-      title: input.title || 'RobVox',
-      artist: `RobVox • Página ${input.currentPage} de ${input.totalPages}`,
+      title: safeTitle,
+      artist: subtitle,
       album: 'RobVox',
       artwork,
     });
@@ -123,6 +143,14 @@ export function updateMediaSessionMetadata(input: MediaSessionMetadataInput): vo
 }
 
 export function updateMediaSessionPlaybackState(state: 'none' | 'paused' | 'playing'): void {
+  lastKnownState = state;
+
+  if (state === 'none') {
+    stopNativeMediaSession();
+  } else {
+    syncNativeMediaSession(lastKnownTitle, lastKnownSubtitle, state === 'playing');
+  }
+
   if (!isMediaSessionSupported()) return;
   try {
     navigator.mediaSession.playbackState = state;
@@ -131,7 +159,37 @@ export function updateMediaSessionPlaybackState(state: 'none' | 'paused' | 'play
   }
 }
 
+function detachNativeMediaControlListener(): void {
+  if (typeof window === 'undefined' || !activeNativeMediaListener) return;
+  window.removeEventListener('robvox-native-media-action', activeNativeMediaListener);
+  activeNativeMediaListener = null;
+}
+
 export function registerMediaSessionHandlers(handlers: MediaSessionActionHandlers): void {
+  if (typeof window !== 'undefined') {
+    detachNativeMediaControlListener();
+    activeNativeMediaListener = (event: Event) => {
+      const detail = (event as CustomEvent<{ action?: string }>).detail;
+      const action = detail?.action;
+      if (action === 'play') {
+        handlers.onPlay();
+      } else if (action === 'pause') {
+        handlers.onPause();
+      } else if (action === 'previous') {
+        handlers.onPreviousTrack();
+      } else if (action === 'next') {
+        handlers.onNextTrack();
+      } else if (action === 'stop') {
+        if (handlers.onStop) {
+          handlers.onStop();
+        } else {
+          handlers.onPause();
+        }
+      }
+    };
+    window.addEventListener('robvox-native-media-action', activeNativeMediaListener);
+  }
+
   if (!isMediaSessionSupported()) return;
 
   const safeSet = (action: MediaSessionAction, fn: MediaSessionActionHandler | null) => {
@@ -152,21 +210,23 @@ export function registerMediaSessionHandlers(handlers: MediaSessionActionHandler
 }
 
 export function clearMediaSessionHandlers(): void {
-  if (!isMediaSessionSupported()) return;
-  const actions: MediaSessionAction[] = [
-    'play',
-    'pause',
-    'stop',
-    'previoustrack',
-    'nexttrack',
-    'seekbackward',
-    'seekforward',
-  ];
-  for (const action of actions) {
-    try {
-      navigator.mediaSession.setActionHandler(action, null);
-    } catch {
-      // Ignore unsupported actions
+  detachNativeMediaControlListener();
+  if (isMediaSessionSupported()) {
+    const actions: MediaSessionAction[] = [
+      'play',
+      'pause',
+      'stop',
+      'previoustrack',
+      'nexttrack',
+      'seekbackward',
+      'seekforward',
+    ];
+    for (const action of actions) {
+      try {
+        navigator.mediaSession.setActionHandler(action, null);
+      } catch {
+        // Ignore unsupported actions
+      }
     }
   }
   updateMediaSessionPlaybackState('none');

@@ -672,8 +672,8 @@ export function LibraryView({
     filter !== 'all' || searchQuery.trim().length > 0 || activeFolderId !== null;
 
   const bottomPaddingClass = hasMiniPlayer
-    ? 'pb-[calc(6.5rem+env(safe-area-inset-bottom))] md:pb-20'
-    : 'pb-[env(safe-area-inset-bottom)]';
+    ? 'rv-library-scroll-safe-mini'
+    : 'rv-library-scroll-safe';
 
   const gridColsClass = SHELF_GRID_COLS_CLASS[viewport.shelfColumns];
 

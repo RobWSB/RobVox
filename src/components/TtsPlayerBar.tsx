@@ -155,12 +155,12 @@ export function TtsPlayerBar({
         aria-label="Controles de narração em áudio"
         data-testid="tts-player-bar"
         data-player-style={theme}
-        className={`shrink-0 z-30 border-t border-rv-border pb-safe-bar select-none ${
+        className={`shrink-0 z-30 border-t border-rv-border rv-audio-bar-safe select-none ${
           isPodcastTheme
-            ? 'bg-rv-surface/94 backdrop-blur-xl pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] sm:pl-[max(1.25rem,env(safe-area-inset-left))] sm:pr-[max(1.25rem,env(safe-area-inset-right))] py-2.5'
+            ? 'bg-rv-surface/94 backdrop-blur-xl pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] sm:pl-[max(1.25rem,env(safe-area-inset-left))] sm:pr-[max(1.25rem,env(safe-area-inset-right))] pt-2.5'
             : isStudyTheme
-              ? 'bg-rv-surface/96 backdrop-blur-xl pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] sm:pl-[max(1.25rem,env(safe-area-inset-left))] sm:pr-[max(1.25rem,env(safe-area-inset-right))] py-2'
-              : 'bg-rv-bg/94 backdrop-blur-xl pl-[max(0.625rem,env(safe-area-inset-left))] pr-[max(0.625rem,env(safe-area-inset-right))] sm:pl-[max(1rem,env(safe-area-inset-left))] sm:pr-[max(1rem,env(safe-area-inset-right))] py-2'
+              ? 'bg-rv-surface/96 backdrop-blur-xl pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] sm:pl-[max(1.25rem,env(safe-area-inset-left))] sm:pr-[max(1.25rem,env(safe-area-inset-right))] pt-2'
+              : 'bg-rv-bg/94 backdrop-blur-xl pl-[max(0.625rem,env(safe-area-inset-left))] pr-[max(0.625rem,env(safe-area-inset-right))] sm:pl-[max(1rem,env(safe-area-inset-left))] sm:pr-[max(1rem,env(safe-area-inset-right))] pt-2'
         }`}
       >
         {/* Discreet Android missing local PT-BR TTS voice notice with direct settings shortcut (APK only) */}

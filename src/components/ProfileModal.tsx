@@ -38,6 +38,10 @@ import {
   buildLicenseSlotsViewModel,
   getPlatformSlotLabel,
 } from '../utils/licenseLogic';
+import {
+  checkForUnifiedAppUpdate,
+  requestOpenUpdateModal,
+} from '../services/updateService';
 
 interface ProfileModalProps {
   open: boolean;
@@ -121,15 +125,44 @@ export function ProfileModal({
     type: 'success' | 'error';
     message: string;
   } | null>(null);
+  const [checkingAppUpdate, setCheckingAppUpdate] = useState(false);
+  const [appUpdateFeedback, setAppUpdateFeedback] = useState<string | null>(null);
 
   // Revalida silenciosamente o status da licença no Supabase sempre que o Perfil for aberto
   useEffect(() => {
     if (!open) {
       setLicenseRefreshFeedback(null);
+      setAppUpdateFeedback(null);
       return;
     }
     void refreshLicense();
   }, [open, refreshLicense]);
+
+  const handleCheckAppUpdatesFromProfile = async () => {
+    if (checkingAppUpdate) return;
+    setCheckingAppUpdate(true);
+    setAppUpdateFeedback(null);
+    try {
+      const result = await checkForUnifiedAppUpdate({
+        force: true,
+        currentVersion: APP_VERSION,
+      });
+      if (result.status === 'update-available' && result.update) {
+        onClose();
+        requestOpenUpdateModal(result.update);
+        return;
+      }
+      if (result.status === 'offline' || result.status === 'error') {
+        setAppUpdateFeedback(
+          result.message ?? 'Sem conexão para verificar atualizações agora.'
+        );
+        return;
+      }
+      setAppUpdateFeedback(result.message ?? 'Você já está na versão mais recente.');
+    } finally {
+      setCheckingAppUpdate(false);
+    }
+  };
 
   // Plus 3-device serial activation input state (for secondary Tablet/PC/Phone)
   const [serialInput, setSerialInput] = useState('');
@@ -878,6 +911,40 @@ export function ProfileModal({
                 </span>
               </span>
             </button>
+
+            <div className="space-y-1.5">
+              <button
+                type="button"
+                disabled={checkingAppUpdate}
+                onClick={() => void handleCheckAppUpdatesFromProfile()}
+                data-testid="profile-check-updates-btn"
+                className="w-full min-h-[48px] px-4 rounded-2xl bg-rv-surface border border-rv-border hover:bg-rv-hover flex items-center justify-between gap-3 text-left active:scale-[0.99] transition-transform cursor-pointer disabled:opacity-60"
+              >
+                <span className="inline-flex items-center gap-3 min-w-0">
+                  <RefreshCw
+                    className={`w-4 h-4 text-rv-accent shrink-0 ${
+                      checkingAppUpdate ? 'animate-spin' : ''
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span className="text-xs font-semibold text-rv-text truncate">
+                    {checkingAppUpdate ? 'Verificando atualizações...' : 'Verificar atualizações'}
+                  </span>
+                </span>
+                <span className="text-[11px] font-medium text-rv-muted tabular-nums shrink-0">
+                  {APP_VERSION}
+                </span>
+              </button>
+              {appUpdateFeedback && (
+                <p
+                  role="status"
+                  data-testid="profile-check-updates-feedback"
+                  className="px-3.5 py-2 rounded-xl bg-rv-elevated border border-rv-border text-[11px] text-rv-muted"
+                >
+                  {appUpdateFeedback}
+                </p>
+              )}
+            </div>
 
             <button
               type="button"

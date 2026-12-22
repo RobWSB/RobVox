@@ -549,7 +549,7 @@ export function PublicBookReaderView({
       {!immersiveMode && (
         <footer
           data-testid="public-reader-player-dock"
-          className="shrink-0 border-t border-rv-border bg-rv-elevated/95 backdrop-blur-xl px-3 sm:px-6 pt-3 pb-[max(0.85rem,env(safe-area-inset-bottom))] z-20"
+          className="shrink-0 border-t border-rv-border bg-rv-elevated/95 backdrop-blur-xl pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] sm:px-6 pt-3 rv-audio-bar-safe z-20"
         >
           <div className="max-w-3xl mx-auto flex flex-col gap-2">
             {/* Voice & remaining time metadata */}

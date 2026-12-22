@@ -14,6 +14,11 @@
 export interface RobVoxNativeDisplayBridge {
   setKeepScreenOn?: (keepOn: boolean) => void;
   setImmersiveMode?: (enabled: boolean) => void;
+  syncMediaSession?: (title: string, subtitle: string, isPlaying: boolean) => void;
+  stopMediaSession?: () => void;
+  openBatteryOptimizationSettings?: () => boolean;
+  isIgnoringBatteryOptimizations?: () => boolean;
+  downloadAndOpenApk?: (url: string, fileName: string) => boolean;
 }
 
 declare global {
@@ -60,6 +65,80 @@ export function setNativeImmersiveMode(enabled: boolean): boolean {
   try {
     bridge.setImmersiveMode(enabled);
     return true;
+  } catch {
+    return false;
+  }
+}
+
+export function syncNativeMediaSession(
+  title: string,
+  subtitle: string,
+  isPlaying: boolean
+): boolean {
+  const bridge = getNativeDisplayBridge();
+  if (!bridge || typeof bridge.syncMediaSession !== 'function') {
+    return false;
+  }
+  try {
+    bridge.syncMediaSession(title, subtitle, isPlaying);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function stopNativeMediaSession(): boolean {
+  const bridge = getNativeDisplayBridge();
+  if (!bridge || typeof bridge.stopMediaSession !== 'function') {
+    return false;
+  }
+  try {
+    bridge.stopMediaSession();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function canOpenNativeBatterySettings(): boolean {
+  const bridge = getNativeDisplayBridge();
+  return Boolean(bridge && typeof bridge.openBatteryOptimizationSettings === 'function');
+}
+
+export function openNativeBatteryOptimizationSettings(): boolean {
+  const bridge = getNativeDisplayBridge();
+  if (!bridge || typeof bridge.openBatteryOptimizationSettings !== 'function') {
+    return false;
+  }
+  try {
+    return Boolean(bridge.openBatteryOptimizationSettings());
+  } catch {
+    return false;
+  }
+}
+
+export function isNativeIgnoringBatteryOptimizations(): boolean | null {
+  const bridge = getNativeDisplayBridge();
+  if (!bridge || typeof bridge.isIgnoringBatteryOptimizations !== 'function') {
+    return null;
+  }
+  try {
+    return Boolean(bridge.isIgnoringBatteryOptimizations());
+  } catch {
+    return null;
+  }
+}
+
+export function openNativeApkDownload(url: string, fileName: string): boolean {
+  const bridge = getNativeDisplayBridge();
+  if (!bridge || typeof bridge.downloadAndOpenApk !== 'function') {
+    return false;
+  }
+  if (!url.trim().startsWith('https://')) {
+    return false;
+  }
+  try {
+    return Boolean(bridge.downloadAndOpenApk(url, fileName));
   } catch {
     return false;
   }
